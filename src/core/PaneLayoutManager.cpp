@@ -108,14 +108,14 @@ std::vector<const Pane*> PaneLayoutManager::getPanesInColumn(int column) const
 
 Pane* PaneLayoutManager::getPane(const PaneId& paneId)
 {
-    auto it = std::ranges::find_if(panes_, [&paneId](const Pane& p) { return p.getId() == paneId; });
+    auto const it = std::ranges::find_if(panes_, [&paneId](const Pane& p) { return p.getId() == paneId; });
 
     return it != panes_.end() ? &(*it) : nullptr;
 }
 
 const Pane* PaneLayoutManager::getPane(const PaneId& paneId) const
 {
-    auto it = std::ranges::find_if(panes_, [&paneId](const Pane& p) { return p.getId() == paneId; });
+    auto const it = std::ranges::find_if(panes_, [&paneId](const Pane& p) { return p.getId() == paneId; });
 
     return it != panes_.end() ? &(*it) : nullptr;
 }
@@ -188,7 +188,7 @@ void PaneLayoutManager::movePaneToColumn(const PaneId& paneId, int targetColumn,
         }
         else
         {
-            auto panesInCol = getPanesInColumn(col);
+            auto const panesInCol = getPanesInColumn(col);
             for (auto* p : panesInCol)
             {
                 p->setOrderIndex(globalIndex++);
@@ -270,7 +270,7 @@ juce::Rectangle<int> PaneLayoutManager::getPaneBounds(int paneIndex, juce::Recta
     int const colWidth = availableArea.getWidth() / numColumns;
     int const column = pane.getColumnIndex();
     int const colX = availableArea.getX() + (column * colWidth);
-    auto columnArea = juce::Rectangle<int>(colX, availableArea.getY(), colWidth, availableArea.getHeight());
+    auto const columnArea = juce::Rectangle<int>(colX, availableArea.getY(), colWidth, availableArea.getHeight());
 
     return calculatePaneBoundsInColumn(getPanesInColumn(column), pane.getId(), columnArea);
 }

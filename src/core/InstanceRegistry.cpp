@@ -12,8 +12,6 @@
 namespace multiscoper
 {
 
-// Note: SourceId::generate() and InstanceId::generate() are implemented in Source.cpp
-
 InstanceRegistry::InstanceRegistry()
 {
     // Default dispatcher uses MessageManager::callAsync.
@@ -132,7 +130,6 @@ SourceId InstanceRegistry::insertNewSource(const juce::String& effectiveTrackId,
     info.sampleRate = sampleRate;
     info.buffer = captureBuffer;
     info.analysisEngine = analysisEngine;
-    info.active = true;
     sources_[sourceId] = info;
     trackToSourceMap_[effectiveTrackId] = sourceId;
 
@@ -212,7 +209,7 @@ void InstanceRegistry::unregisterInstance(const SourceId& sourceId)
     {
         const multiscoper::ScopedLock lock(mutex_);
 
-        auto it = sources_.find(sourceId);
+        auto const it = sources_.find(sourceId);
         if (it == sources_.end())
         {
             MULTISCOPER_LOG(REGISTRY, "unregisterInstance: sourceId=" << sourceId.id << " NOT FOUND");
@@ -257,7 +254,7 @@ std::optional<SourceInfo> InstanceRegistry::getSource(const SourceId& sourceId) 
 {
     const multiscoper::ScopedSharedLock lock(mutex_);
 
-    auto it = sources_.find(sourceId);
+    auto const it = sources_.find(sourceId);
     if (it != sources_.end())
         return it->second;
 
@@ -268,7 +265,7 @@ std::shared_ptr<IAudioBuffer> InstanceRegistry::getCaptureBuffer(const SourceId&
 {
     const multiscoper::ScopedSharedLock lock(mutex_);
 
-    auto it = sources_.find(sourceId);
+    auto const it = sources_.find(sourceId);
     if (it != sources_.end())
         return it->second.buffer.lock();
 
@@ -287,7 +284,7 @@ void InstanceRegistry::updateSource(const SourceId& sourceId, const juce::String
     {
         const multiscoper::ScopedLock lock(mutex_);
 
-        auto it = sources_.find(sourceId);
+        auto const it = sources_.find(sourceId);
         if (it == sources_.end())
         {
             MULTISCOPER_LOG(REGISTRY, "updateSource: sourceId=" << sourceId.id << " NOT FOUND");
@@ -351,9 +348,9 @@ void InstanceRegistry::dispatchNotification([[maybe_unused]] const char* eventNa
     }
     if (!dispatcherSnapshot)
         return; // Defensive: setDispatcher guards this, but avoid UB if a future path bypasses it.
-    auto weakThis = juce::WeakReference<InstanceRegistry>(this);
+    auto const weakThis = juce::WeakReference<InstanceRegistry>(this);
 
-    dispatcherSnapshot([weakThis, sourceId, callback]() {
+    dispatcherSnapshot([weakThis, sourceId, callback] {
         auto* self = weakThis.get();
         if (!self)
             return;

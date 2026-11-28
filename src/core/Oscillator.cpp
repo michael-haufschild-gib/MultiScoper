@@ -5,6 +5,7 @@
 
 #include "core/Oscillator.h"
 
+#include "core/DisplayName.h"
 #include "core/MultiScoperLog.h"
 #include "core/MultiScoperState.h"
 
@@ -15,7 +16,7 @@ OscillatorId OscillatorId::generate() { return OscillatorId{juce::Uuid().toStrin
 
 PaneId PaneId::generate() { return PaneId{juce::Uuid().toString()}; }
 
-Oscillator::Oscillator() : id_(OscillatorId::generate()), shaderId_("basic"), visualPresetId_("default") {}
+Oscillator::Oscillator() : id_(OscillatorId::generate()), visualPresetId_("default") {}
 
 Oscillator::Oscillator(const juce::ValueTree& state) : id_(OscillatorId::generate()) { fromValueTree(state); }
 
@@ -43,7 +44,6 @@ juce::ValueTree Oscillator::toValueTree() const
         state.setProperty(StateIds::TimeWindow, timeWindow_.value(), nullptr);
     }
 
-    state.setProperty(StateIds::ShaderId, shaderId_, nullptr);
     state.setProperty(StateIds::VisualPresetId, visualPresetId_, nullptr);
 
     // Serialize overrides
@@ -97,21 +97,20 @@ void Oscillator::fromValueTree(const juce::ValueTree& state)
     paneId_.id = state.getProperty(StateIds::PaneId, "");
     orderIndex_ = state.getProperty(StateIds::Order, 0);
     visible_ = state.getProperty(StateIds::Visible, true);
-    name_ = state.getProperty(StateIds::Name, "");
+    setName(state.getProperty(StateIds::Name, "").toString());
 
     lineWidth_ = state.getProperty(StateIds::LineWidth, DEFAULT_LINE_WIDTH);
     timeWindow_ = state.hasProperty(StateIds::TimeWindow)
                       ? std::optional<float>(static_cast<float>(state.getProperty(StateIds::TimeWindow)))
                       : std::nullopt;
 
-    auto sanitizeNaN = [](float value, float fallback) { return std::isnan(value) ? fallback : value; };
+    auto const sanitizeNaN = [](float value, float fallback) { return std::isnan(value) ? fallback : value; };
     lineWidth_ = juce::jlimit(MIN_LINE_WIDTH, MAX_LINE_WIDTH, sanitizeNaN(lineWidth_, DEFAULT_LINE_WIDTH));
     opacity_ = juce::jlimit(0.0f, 1.0f, sanitizeNaN(opacity_, 1.0f));
 
-    shaderId_ = state.getProperty(StateIds::ShaderId, "basic");
     visualPresetId_ = state.getProperty(StateIds::VisualPresetId, "default").toString();
 
-    auto overrides = state.getChildWithName("VisualOverrides");
+    auto const overrides = state.getChildWithName("VisualOverrides");
     visualOverrides_ = overrides.isValid() ? overrides.createCopy() : juce::ValueTree("VisualOverrides");
 
     schemaVersion_ = CURRENT_SCHEMA_VERSION;
@@ -120,7 +119,7 @@ void Oscillator::fromValueTree(const juce::ValueTree& state)
                                << id_.id << " name=" << name_ << " sourceId=" << sourceId_.id
                                << " paneId=" << paneId_.id << " state=" << static_cast<int>(state_)
                                << " mode=" << processingModeToString(processingMode_)
-                               << " visible=" << (visible_ ? "true" : "false") << " shader=" << shaderId_);
+                               << " visible=" << (visible_ ? "true" : "false") << " preset=" << visualPresetId_);
 }
 
 void Oscillator::setVisualOverride(const juce::Identifier& property, const juce::var& value)
@@ -165,18 +164,7 @@ void Oscillator::clearSource()
     // All other settings (colour, processingMode, etc.) are preserved
 }
 
-void Oscillator::setName(const juce::String& name)
-{
-    // Truncate to MAX_NAME_LENGTH if needed
-    if (name.length() > MAX_NAME_LENGTH)
-    {
-        name_ = name.substring(0, MAX_NAME_LENGTH);
-    }
-    else
-    {
-        name_ = name;
-    }
-}
+void Oscillator::setName(const juce::String& name) { name_ = toSingleLineName(name).substring(0, MAX_NAME_LENGTH); }
 
 bool Oscillator::isValidName(const juce::String& name)
 {

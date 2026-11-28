@@ -48,7 +48,6 @@ inline const juce::Identifier OscillatorState{"oscillatorState"};
 inline const juce::Identifier LineWidth{"lineWidth"};
 inline const juce::Identifier TimeWindow{"timeWindow"};
 inline const juce::Identifier Persistence{"persistence"};
-inline const juce::Identifier ShaderId{"shaderId"};
 inline const juce::Identifier VisualPresetId{"visualPresetId"};
 
 // Layout properties
@@ -71,7 +70,8 @@ inline const juce::Identifier HostSyncEnabled{"hostSyncEnabled"};
 // Window layout properties (PRD aligned)
 inline const juce::Identifier SidebarWidth{"sidebarWidth"};
 inline const juce::Identifier SidebarCollapsed{"sidebarCollapsed"};
-inline const juce::Identifier StatusBarVisible{"statusBarVisible"};
+inline const juce::Identifier EditorWidth{"editorWidth"};
+inline const juce::Identifier EditorHeight{"editorHeight"};
 
 // Display options
 inline const juce::Identifier ShowGrid{"showGrid"};
@@ -197,11 +197,17 @@ public:
     [[nodiscard]] bool isSidebarCollapsed() const;
     void setSidebarCollapsed(bool collapsed);
 
+    /// The plugin window's size, as the user left it in this project.
+    [[nodiscard]] int getEditorWidth() const;
+    [[nodiscard]] int getEditorHeight() const;
+    /// Record the window's size (the editor does on every resize).
+    void setEditorSize(int width, int height);
+    static constexpr int DEFAULT_EDITOR_WIDTH = 1200;
+    static constexpr int DEFAULT_EDITOR_HEIGHT = 800;
+
     /**
      * Get/set status bar visibility
      */
-    [[nodiscard]] bool isStatusBarVisible() const;
-    void setStatusBarVisible(bool visible);
 
     /**
      * Display options

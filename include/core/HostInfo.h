@@ -71,7 +71,7 @@ struct TimeSignature
     static TimeSignature fromString(const juce::String& str)
     {
         TimeSignature ts;
-        auto parts = juce::StringArray::fromTokens(str, "/", "");
+        auto const parts = juce::StringArray::fromTokens(str, "/", "");
         if (parts.size() == 2)
         {
             ts.numerator = parts[0].getIntValue();
@@ -125,7 +125,7 @@ struct HostInfo
     {
         if (auto bpmOpt = posInfo.getBpm())
         {
-            double bpmValue = *bpmOpt;
+            double const bpmValue = *bpmOpt;
             if (std::isfinite(bpmValue))
             {
                 bpm = static_cast<float>(

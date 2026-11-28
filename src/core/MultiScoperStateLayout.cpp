@@ -26,7 +26,7 @@ void MultiScoperState::setTrackIdentifier(const juce::String& trackIdentifier)
 
 juce::String MultiScoperState::getThemeName() const
 {
-    auto themeNode = state_.getChildWithName(StateIds::Theme);
+    auto const themeNode = state_.getChildWithName(StateIds::Theme);
     return themeNode.getProperty(StateIds::ThemeName, "Dark Professional");
 }
 
@@ -43,7 +43,7 @@ void MultiScoperState::setThemeName(const juce::String& themeName)
 
 ColumnLayout MultiScoperState::getColumnLayout() const
 {
-    auto layoutNode = getLayoutNode();
+    auto const layoutNode = getLayoutNode();
     int const cols = layoutNode.getProperty(StateIds::Columns, 1);
     return static_cast<ColumnLayout>(std::clamp(cols, 1, 3));
 }
@@ -58,7 +58,7 @@ void MultiScoperState::setColumnLayout(ColumnLayout layout)
 
 int MultiScoperState::getSidebarWidth() const
 {
-    auto layoutNode = getLayoutNode();
+    auto const layoutNode = getLayoutNode();
     return layoutNode.getProperty(StateIds::SidebarWidth, 300);
 }
 
@@ -70,7 +70,7 @@ void MultiScoperState::setSidebarWidth(int width)
 
 bool MultiScoperState::isSidebarCollapsed() const
 {
-    auto layoutNode = getLayoutNode();
+    auto const layoutNode = getLayoutNode();
     return layoutNode.getProperty(StateIds::SidebarCollapsed, false);
 }
 
@@ -80,21 +80,26 @@ void MultiScoperState::setSidebarCollapsed(bool collapsed)
     layoutNode.setProperty(StateIds::SidebarCollapsed, collapsed, nullptr);
 }
 
-bool MultiScoperState::isStatusBarVisible() const
+int MultiScoperState::getEditorWidth() const
 {
-    auto layoutNode = getLayoutNode();
-    return layoutNode.getProperty(StateIds::StatusBarVisible, true);
+    return getLayoutNode().getProperty(StateIds::EditorWidth, DEFAULT_EDITOR_WIDTH);
 }
 
-void MultiScoperState::setStatusBarVisible(bool visible)
+int MultiScoperState::getEditorHeight() const
+{
+    return getLayoutNode().getProperty(StateIds::EditorHeight, DEFAULT_EDITOR_HEIGHT);
+}
+
+void MultiScoperState::setEditorSize(int width, int height)
 {
     auto layoutNode = getOrCreateLayoutNode();
-    layoutNode.setProperty(StateIds::StatusBarVisible, visible, nullptr);
+    layoutNode.setProperty(StateIds::EditorWidth, width, nullptr);
+    layoutNode.setProperty(StateIds::EditorHeight, height, nullptr);
 }
 
 bool MultiScoperState::isShowGridEnabled() const
 {
-    auto layoutNode = getLayoutNode();
+    auto const layoutNode = getLayoutNode();
     return layoutNode.getProperty(StateIds::ShowGrid, true);
 }
 
@@ -106,7 +111,7 @@ void MultiScoperState::setShowGridEnabled(bool enabled)
 
 bool MultiScoperState::isAutoScaleEnabled() const
 {
-    auto layoutNode = getLayoutNode();
+    auto const layoutNode = getLayoutNode();
     return layoutNode.getProperty(StateIds::AutoScale, true);
 }
 
@@ -118,7 +123,7 @@ void MultiScoperState::setAutoScaleEnabled(bool enabled)
 
 float MultiScoperState::getGainDb() const
 {
-    auto layoutNode = getLayoutNode();
+    auto const layoutNode = getLayoutNode();
     return static_cast<float>(layoutNode.getProperty(StateIds::GainDb, 0.0));
 }
 
@@ -130,7 +135,7 @@ void MultiScoperState::setGainDb(float dB)
 
 bool MultiScoperState::isGpuRenderingEnabled() const
 {
-    auto layoutNode = getLayoutNode();
+    auto const layoutNode = getLayoutNode();
 // Default to true if OpenGL is available at compile time
 #if MULTISCOPER_ENABLE_OPENGL
     return layoutNode.getProperty(StateIds::GpuRenderingEnabled, true);
@@ -147,7 +152,7 @@ void MultiScoperState::setGpuRenderingEnabled(bool enabled)
 
 CaptureQualityConfig MultiScoperState::getCaptureQualityConfig() const
 {
-    auto qualityNode = getCaptureQualityNode();
+    auto const qualityNode = getCaptureQualityNode();
     if (!qualityNode.isValid())
     {
         return {}; // Return defaults

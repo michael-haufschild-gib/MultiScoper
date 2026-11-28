@@ -61,7 +61,7 @@ juce::String MultiScoperState::toXmlString()
 void MultiScoperState::syncLayoutManagerToState()
 {
     // Remove existing Panes node and replace with current layoutManager state
-    auto existingPanes = state_.getChildWithName(StateIds::Panes);
+    auto const existingPanes = state_.getChildWithName(StateIds::Panes);
     if (existingPanes.isValid())
     {
         state_.removeChild(existingPanes, nullptr);
@@ -79,7 +79,7 @@ bool MultiScoperState::fromXmlString(const juce::String& xmlString)
         return false;
     }
 
-    auto xml = juce::XmlDocument::parse(xmlString);
+    auto const xml = juce::XmlDocument::parse(xmlString);
     if (!xml)
     {
         juce::Logger::writeToLog("MultiScoperState::fromXmlString: XML parse failed (" +
@@ -111,13 +111,13 @@ bool MultiScoperState::fromXmlString(const juce::String& xmlString)
     state_ = loadedState;
 
     // Load layout manager state
-    auto panesNode = getPanesNode();
+    auto const panesNode = getPanesNode();
     if (panesNode.isValid())
     {
         layoutManager_.fromValueTree(panesNode);
     }
 
-    auto layoutNode = getLayoutNode();
+    auto const layoutNode = getLayoutNode();
     if (layoutNode.isValid())
     {
         int const cols = layoutNode.getProperty(StateIds::Columns, 1);
@@ -133,7 +133,7 @@ std::vector<Oscillator> MultiScoperState::getOscillators() const
 {
     std::vector<Oscillator> result;
 
-    auto oscillatorsNode = getOscillatorsNode();
+    auto const oscillatorsNode = getOscillatorsNode();
     for (int i = 0; i < oscillatorsNode.getNumChildren(); ++i)
     {
         auto child = oscillatorsNode.getChild(i);
@@ -194,7 +194,7 @@ void MultiScoperState::removeOscillator(const OscillatorId& oscillatorId)
 
 void MultiScoperState::updateOscillator(const Oscillator& oscillator)
 {
-    auto oscillatorsNode = getOrCreateOscillatorsNode();
+    auto const oscillatorsNode = getOrCreateOscillatorsNode();
 
     for (int i = 0; i < oscillatorsNode.getNumChildren(); ++i)
     {
@@ -206,7 +206,7 @@ void MultiScoperState::updateOscillator(const Oscillator& oscillator)
                                                            << " pane=" << oscillator.getPaneId().id
                                                            << " vis=" << (int) oscillator.isVisible());
             // Update properties and children from the oscillator's ValueTree
-            auto srcTree = oscillator.toValueTree();
+            auto const srcTree = oscillator.toValueTree();
             child.copyPropertiesFrom(srcTree, nullptr);
 
             // copyPropertiesFrom does NOT copy children, so we must do it manually
@@ -239,7 +239,7 @@ void MultiScoperState::reorderOscillators(int oldIndex, int newIndex)
                       [](const Oscillator& a, const Oscillator& b) { return a.getOrderIndex() < b.getOrderIndex(); });
 
     // Move the item from oldIndex to newIndex
-    auto movedOsc = oscillators[static_cast<size_t>(oldIndex)];
+    auto const movedOsc = oscillators[static_cast<size_t>(oldIndex)];
     oscillators.erase(oscillators.begin() + oldIndex);
     oscillators.insert(oscillators.begin() + newIndex, movedOsc);
 
@@ -253,11 +253,11 @@ void MultiScoperState::reorderOscillators(int oldIndex, int newIndex)
 
 std::optional<Oscillator> MultiScoperState::getOscillator(const OscillatorId& oscillatorId) const
 {
-    auto oscillatorsNode = getOscillatorsNode();
+    auto const oscillatorsNode = getOscillatorsNode();
 
     for (int i = 0; i < oscillatorsNode.getNumChildren(); ++i)
     {
-        auto child = oscillatorsNode.getChild(i);
+        auto const child = oscillatorsNode.getChild(i);
         if (child.getProperty(StateIds::Id).toString() == oscillatorId.id)
         {
             return Oscillator(child);

@@ -49,10 +49,10 @@ size_t MemoryBudgetManager::getBufferMemoryUsage(const juce::String& id) const
     std::scoped_lock const lock(buffersMutex_);
     pruneExpiredBuffersLocked();
 
-    auto it = buffers_.find(id);
+    auto const it = buffers_.find(id);
     if (it != buffers_.end())
     {
-        if (auto buffer = it->second.buffer.lock())
+        if (auto const buffer = it->second.buffer.lock())
             return buffer->getMemoryUsageBytes();
         return it->second.lastKnownMemoryBytes;
     }
@@ -69,15 +69,7 @@ MemoryUsageSnapshot MemoryBudgetManager::getMemorySnapshot() const
 
     snapshot.budgetBytes = globalConfig_.memoryBudget.totalBudgetBytes;
     snapshot.numBuffers = static_cast<int>(buffers_.size());
-    if (globalConfig_.autoAdjustQuality)
-    {
-        // Use internal method to avoid lock re-entry (we already hold buffersMutex_).
-        snapshot.effectiveQuality = getRecommendedQualityForCount(snapshot.numBuffers);
-    }
-    else
-    {
-        snapshot.effectiveQuality = globalConfig_.qualityPreset;
-    }
+    snapshot.effectiveQuality = globalConfig_.getEffectiveQuality(snapshot.numBuffers, sourceRate_);
 
     for (const auto& [id, info] : buffers_)
     {
@@ -85,7 +77,7 @@ MemoryUsageSnapshot MemoryBudgetManager::getMemorySnapshot() const
         usage.id = id;
         usage.hasOverride = (info.qualityOverride != QualityOverride::UseGlobal);
 
-        if (auto buffer = info.buffer.lock())
+        if (auto const buffer = info.buffer.lock())
         {
             usage.memoryBytes = buffer->getMemoryUsageBytes();
             usage.quality = buffer->getConfig().qualityPreset;
@@ -157,22 +149,16 @@ QualityPreset MemoryBudgetManager::getEffectiveQuality(const juce::String& id) c
     std::scoped_lock const lock(buffersMutex_);
     pruneExpiredBuffersLocked();
 
-    auto it = buffers_.find(id);
-    if (it != buffers_.end())
+    auto const it = buffers_.find(id);
+    if ((it != buffers_.end()) && (it->second.qualityOverride != QualityOverride::UseGlobal))
+
     {
-        if (it->second.qualityOverride != QualityOverride::UseGlobal)
-        {
-            return resolveQualityOverride(it->second.qualityOverride, globalConfig_.qualityPreset);
-        }
+        return resolveQualityOverride(it->second.qualityOverride, globalConfig_.qualityPreset);
     }
 
-    // Use recommended quality (considering auto-adjust based on memory budget)
-    if (globalConfig_.autoAdjustQuality)
-    {
-        return getRecommendedQualityForCount(static_cast<int>(buffers_.size()));
-    }
-
-    return globalConfig_.qualityPreset;
+    // What applyRecommendedQuality() gives a buffer: the configured preset, lowered
+    // to the budget's recommendation when auto-adjust is on
+    return globalConfig_.getEffectiveQuality(static_cast<int>(buffers_.size()), sourceRate_);
 }
 
 //==============================================================================
@@ -249,7 +235,7 @@ void MemoryBudgetManager::updateCachedUsage() const
 
     for (auto& [id, info] : buffers_)
     {
-        if (auto buffer = info.buffer.lock())
+        if (auto const buffer = info.buffer.lock())
         {
             info.lastKnownMemoryBytes = buffer->getMemoryUsageBytes();
         }
@@ -264,7 +250,7 @@ void MemoryBudgetManager::postNotification(std::function<void(MemoryBudgetManage
     if (shuttingDown_.load(std::memory_order_acquire))
         return;
 
-    auto* messageManager = juce::MessageManager::getInstanceWithoutCreating();
+    auto const* messageManager = juce::MessageManager::getInstanceWithoutCreating();
     if (messageManager == nullptr)
         return;
 

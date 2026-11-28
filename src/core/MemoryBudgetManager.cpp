@@ -19,7 +19,7 @@ void MemoryBudgetManager::setGlobalConfig(const CaptureQualityConfig& config, in
     jassert(!juce::MessageManager::getInstanceWithoutCreating() ||
             juce::MessageManager::getInstance()->isThisTheMessageThread());
 
-    bool const configChanged = [&]() {
+    bool const configChanged = [&] {
         std::scoped_lock const lock(buffersMutex_);
         bool const changed = (globalConfig_ != config) || (sourceRate_ != sourceRate);
         globalConfig_ = config;
@@ -74,7 +74,7 @@ void MemoryBudgetManager::unregisterBuffer(const juce::String& id)
     jassert(!juce::MessageManager::getInstanceWithoutCreating() ||
             juce::MessageManager::getInstance()->isThisTheMessageThread());
 
-    bool const removed = [&]() {
+    bool const removed = [&] {
         std::scoped_lock const lock(buffersMutex_);
         bool const erased = buffers_.erase(id) > 0;
         if (erased)
@@ -107,7 +107,7 @@ void MemoryBudgetManager::setBufferQualityOverride(const juce::String& id, Quali
         std::scoped_lock const lock(buffersMutex_);
         pruneExpiredBuffersLocked();
 
-        auto it = buffers_.find(id);
+        auto const it = buffers_.find(id);
         if (it == buffers_.end())
             return;
 
@@ -132,7 +132,7 @@ void MemoryBudgetManager::setBufferQualityOverride(const juce::String& id, Quali
 
     {
         std::scoped_lock const lock(buffersMutex_);
-        auto it = buffers_.find(id);
+        auto const it = buffers_.find(id);
         if (it != buffers_.end())
             it->second.lastKnownMemoryBytes = bufferToReconfigure->getMemoryUsageBytes();
         usageCacheDirty_ = true;
@@ -145,7 +145,7 @@ QualityOverride MemoryBudgetManager::getBufferQualityOverride(const juce::String
 {
     std::scoped_lock const lock(buffersMutex_);
 
-    auto it = buffers_.find(id);
+    auto const it = buffers_.find(id);
     if (it != buffers_.end())
         return it->second.qualityOverride;
 
@@ -185,14 +185,14 @@ void MemoryBudgetManager::reconfigureBuffersImpl(
     }
 
     // Configure outside the lock — this allocates memory and may be slow.
-    for (auto& job : jobs)
+    for (auto const& job : jobs)
         job.buffer->configure(job.config, srcRate);
 
     {
         std::scoped_lock const lock(buffersMutex_);
-        for (auto& job : jobs)
+        for (auto const& job : jobs)
         {
-            auto it = buffers_.find(job.id);
+            auto const it = buffers_.find(job.id);
             if (it != buffers_.end())
                 it->second.lastKnownMemoryBytes = job.buffer->getMemoryUsageBytes();
         }

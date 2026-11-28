@@ -5,6 +5,11 @@
 
 #include "core/GlobalPreferences.h"
 
+#include "core/MultiScoperState.h"
+#include "core/UserDataDirectory.h"
+
+#include <utility>
+
 namespace multiscoper
 {
 
@@ -13,36 +18,35 @@ namespace multiscoper
 static constexpr int SIDEBAR_MIN = 200;
 static constexpr int SIDEBAR_MAX = 800;
 static constexpr int SIDEBAR_DEFAULT = 300;
+// Window size bounds — must match WindowLayout::MIN/MAX_WINDOW_WIDTH/HEIGHT; defaults
+// are MultiScoperState's.
+static constexpr int EDITOR_MIN_WIDTH = 800;
+static constexpr int EDITOR_MAX_WIDTH = 3840;
+static constexpr int EDITOR_MIN_HEIGHT = 600;
+static constexpr int EDITOR_MAX_HEIGHT = 2160;
 
-GlobalPreferences::GlobalPreferences()
+GlobalPreferences::GlobalPreferences() : GlobalPreferences(getUserPreferencesFile()) {}
+
+GlobalPreferences::GlobalPreferences(juce::File file) : file_(std::move(file)), preferences_("GlobalPreferences")
 {
-    preferences_ = juce::ValueTree("GlobalPreferences");
     load();
 }
 
-GlobalPreferences::~GlobalPreferences() {}
+GlobalPreferences::~GlobalPreferences() = default;
 
-juce::File GlobalPreferences::getPreferencesFile() const
-{
-    auto appDataDir = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
-#if JUCE_MAC
-    appDataDir = appDataDir.getChildFile("Application Support");
-#endif
-    return appDataDir.getChildFile("MultiScoper").getChildFile("preferences.xml");
-}
+juce::File GlobalPreferences::getUserPreferencesFile() { return userDataDirectory().getChildFile("preferences.xml"); }
 
 void GlobalPreferences::load()
 {
     std::scoped_lock const lock(mutex_);
-    auto file = getPreferencesFile();
-    if (!file.existsAsFile())
+    if (!file_.existsAsFile())
         return;
 
-    auto xml = juce::XmlDocument::parse(file);
+    auto const xml = juce::XmlDocument::parse(file_);
     if (!xml)
         return; // Malformed XML — keep the default-constructed tree.
 
-    auto loaded = juce::ValueTree::fromXml(*xml);
+    auto const loaded = juce::ValueTree::fromXml(*xml);
     // Only adopt the loaded tree when it matches our canonical root type.
     // A valid-but-wrong-type tree (from format drift or a tampered file) is
     // rejected to prevent persisting with the wrong root on the next save().
@@ -61,12 +65,13 @@ void GlobalPreferences::save()
 
 void GlobalPreferences::saveUnlocked()
 {
-    auto file = getPreferencesFile();
+    if (file_ == juce::File{})
+        return; // Kept in memory only
 
-    auto parentDir = file.getParentDirectory();
+    auto const parentDir = file_.getParentDirectory();
     if (!parentDir.exists())
     {
-        auto result = parentDir.createDirectory();
+        auto const result = parentDir.createDirectory();
         if (result.failed())
         {
             DBG("GlobalPreferences::save() - Failed to create directory: " << result.getErrorMessage());
@@ -76,9 +81,9 @@ void GlobalPreferences::saveUnlocked()
 
     if (auto xml = preferences_.createXml())
     {
-        if (!xml->writeTo(file))
+        if (!xml->writeTo(file_))
         {
-            DBG("GlobalPreferences::save() - Failed to write preferences to: " << file.getFullPathName());
+            DBG("GlobalPreferences::save() - Failed to write preferences to: " << file_.getFullPathName());
         }
     }
     else
@@ -99,14 +104,38 @@ void GlobalPreferences::setDefaultColumnLayout(int columns) { setPref("defaultCo
 bool GlobalPreferences::getShowStatusBar() const { return getPref<bool>("showStatusBar", true); }
 void GlobalPreferences::setShowStatusBar(bool show) { setPref("showStatusBar", show); }
 
-bool GlobalPreferences::getReducedMotion() const { return getPref<bool>("reducedMotion", false); }
-void GlobalPreferences::setReducedMotion(bool reduced) { setPref("reducedMotion", reduced); }
-
-bool GlobalPreferences::getUIAudioFeedback() const { return getPref<bool>("uiAudioFeedback", false); }
-void GlobalPreferences::setUIAudioFeedback(bool enabled) { setPref("uiAudioFeedback", enabled); }
-
 bool GlobalPreferences::getTooltipsEnabled() const { return getPref<bool>("tooltipsEnabled", true); }
 void GlobalPreferences::setTooltipsEnabled(bool enabled) { setPref("tooltipsEnabled", enabled); }
+
+int GlobalPreferences::getDefaultEditorWidth() const
+{
+    return juce::jlimit(EDITOR_MIN_WIDTH, EDITOR_MAX_WIDTH,
+                        getPref<int>("defaultEditorWidth", MultiScoperState::DEFAULT_EDITOR_WIDTH));
+}
+
+int GlobalPreferences::getDefaultEditorHeight() const
+{
+    return juce::jlimit(EDITOR_MIN_HEIGHT, EDITOR_MAX_HEIGHT,
+                        getPref<int>("defaultEditorHeight", MultiScoperState::DEFAULT_EDITOR_HEIGHT));
+}
+
+void GlobalPreferences::setDefaultEditorSize(int width, int height)
+{
+    setPref("defaultEditorWidth", juce::jlimit(EDITOR_MIN_WIDTH, EDITOR_MAX_WIDTH, width));
+    setPref("defaultEditorHeight", juce::jlimit(EDITOR_MIN_HEIGHT, EDITOR_MAX_HEIGHT, height));
+}
+
+void GlobalPreferences::resetToDefaults()
+{
+    {
+        std::scoped_lock const lock(mutex_);
+        if (preferences_.getNumProperties() == 0)
+            return;
+        preferences_.removeAllProperties(nullptr);
+        saveUnlocked();
+    }
+    listeners_.call([](Listener& listener) { listener.globalPreferencesChanged(); });
+}
 
 int GlobalPreferences::getDefaultSidebarWidth() const
 {
@@ -121,7 +150,7 @@ void GlobalPreferences::clampPersistedValues()
 {
     // Sanitize values loaded from disk so out-of-range data from older versions
     // or manual edits cannot propagate through the rest of the application.
-    auto clampInt = [this](const juce::Identifier& key, int lo, int hi, int fallback) {
+    auto const clampInt = [this](const juce::Identifier& key, int lo, int hi, int fallback) {
         int const raw = static_cast<int>(preferences_.getProperty(key, fallback));
         int const clamped = juce::jlimit(lo, hi, raw);
         if (clamped != raw)
@@ -130,6 +159,8 @@ void GlobalPreferences::clampPersistedValues()
 
     clampInt("defaultColumns", 1, 3, 1);
     clampInt("defaultSidebarWidth", SIDEBAR_MIN, SIDEBAR_MAX, SIDEBAR_DEFAULT);
+    clampInt("defaultEditorWidth", EDITOR_MIN_WIDTH, EDITOR_MAX_WIDTH, MultiScoperState::DEFAULT_EDITOR_WIDTH);
+    clampInt("defaultEditorHeight", EDITOR_MIN_HEIGHT, EDITOR_MAX_HEIGHT, MultiScoperState::DEFAULT_EDITOR_HEIGHT);
 }
 
 } // namespace multiscoper

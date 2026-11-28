@@ -1,19 +1,23 @@
 /*
     MultiScoper - Decimating Capture Buffer Implementation
-    Uses JUCE 8's dsp::FIR::Filter for high-quality anti-aliasing
+    Anti-aliasing: a Kaiser-window lowpass (JUCE FilterDesign) computed only at the kept samples
 */
 
 #include "core/DecimatingCaptureBuffer.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
+#include <thread>
+#include <utility>
 
 namespace multiscoper
 {
 
 namespace
 {
+
 int64_t scaleTimelineTimestamp(int64_t timestamp, int sourceRate, int targetRate)
 {
     if (timestamp <= 0)
@@ -39,16 +43,11 @@ int64_t scaleTimelineTimestamp(int64_t timestamp, int sourceRate, int targetRate
 
 //==============================================================================
 // DecimationFilter Implementation
-// Uses JUCE's FIR::Filter with Kaiser window for optimal anti-aliasing
+// A Kaiser-window lowpass (JUCE FilterDesign) run as a decimating FIR: every input
+// enters the delay line, only kept samples are computed
 //==============================================================================
 
-DecimationFilter::DecimationFilter() : coefficients_(new juce::dsp::FIR::Coefficients<float>(1))
-{
-    // Create a passthrough filter by default
-
-    coefficients_->getRawCoefficients()[0] = 1.0f;
-    filter_.coefficients = coefficients_;
-}
+DecimationFilter::DecimationFilter() = default; // A single unit tap: passthrough
 
 void DecimationFilter::configure(int decimationRatio, double sourceRate)
 {
@@ -57,72 +56,101 @@ void DecimationFilter::configure(int decimationRatio, double sourceRate)
     if (decimationRatio_ <= 1 || sourceRate <= 0)
     {
         // No filtering needed - passthrough
-        coefficients_ = new juce::dsp::FIR::Coefficients<float>(1);
-        coefficients_->getRawCoefficients()[0] = 1.0f;
-        filter_.coefficients = coefficients_;
+        taps_.assign(1, 1.0f);
+        history_.assign(2, 0.0f);
         reset();
         return;
     }
 
-    // Calculate cutoff frequency for anti-aliasing
-    double const targetRate = sourceRate / static_cast<double>(decimationRatio_);
-    double const targetNyquist = targetRate / 2.0;
-    double const cutoffFrequency = targetNyquist * 0.9;
+    // Pass band to 1 - 2 * TRANSITION_WIDTH_RATIO of the output Nyquist, stop band from
+    // the output Nyquist: what
+    // reaches the stop band is down by STOPBAND_ATTENUATION_DB, and the transition
+    // band lies below the output Nyquist, so nothing folds back into the display.
+    double const targetNyquist = sourceRate / static_cast<double>(decimationRatio_) / 2.0;
+    double const cutoffFrequency = targetNyquist * (1.0 - TRANSITION_WIDTH_RATIO); // centre of the transition band
+    double const transitionWidth =                                                 // in cycles per source sample
+        juce::jlimit(0.01, 0.49, (2.0 * TRANSITION_WIDTH_RATIO * targetNyquist) / sourceRate);
 
-    double const sourceNyquist = sourceRate / 2.0;
-    double const transitionBand = targetNyquist - cutoffFrequency;
+    // Kaiser's order and beta for the attenuation (the formulas behind JUCE's
+    // designFIRLowpassKaiserMethod), with the order rounded up to even: JUCE's window
+    // method places the centre tap correctly only for even orders, and an even order
+    // gives a whole-sample delay.
+    static_assert(STOPBAND_ATTENUATION_DB < -50.0f, "beta formula below is Kaiser's for attenuation above 50 dB");
+    double const attenuationDb = -static_cast<double>(STOPBAND_ATTENUATION_DB);
+    auto const beta = static_cast<float>(0.1102 * (attenuationDb - 8.7));
+    int order = static_cast<int>(
+        std::ceil((attenuationDb - 7.95) / (2.285 * juce::MathConstants<double>::twoPi * transitionWidth)));
+    order += order % 2;
 
-    auto const normalisedTransitionWidth = static_cast<float>(juce::jlimit(0.01, 0.49, transitionBand / sourceNyquist));
+    auto const design = juce::dsp::FilterDesign<float>::designFIRLowpassWindowMethod(
+        static_cast<float>(cutoffFrequency), sourceRate, static_cast<size_t>(order),
+        juce::dsp::WindowingFunction<float>::kaiser, beta);
+    auto const* const designed = design->getRawCoefficients();
+    taps_.assign(designed, designed + design->getFilterOrder() + 1);
 
-    coefficients_ = juce::dsp::FilterDesign<float>::designFIRLowpassKaiserMethod(
-        static_cast<float>(cutoffFrequency), sourceRate, normalisedTransitionWidth, STOPBAND_ATTENUATION_DB);
+    // The windowed sinc's taps sum to only about 1: normalise them so a level passes
+    // through unchanged (the scope's readings are measurements)
+    double sum = 0.0;
+    for (float const tap : taps_)
+        sum += static_cast<double>(tap);
+    for (float& tap : taps_)
+        tap = static_cast<float>(static_cast<double>(tap) / sum);
 
-    filter_.coefficients = coefficients_;
+    history_.assign(2 * taps_.size(), 0.0f);
     reset();
-    // Logging removed for real-time safety (configure may be called from audio-adjacent paths)
 }
 
-float DecimationFilter::processSample(float sample) { return filter_.processSample(sample); }
-
-void DecimationFilter::reset() { filter_.reset(); }
-
-size_t DecimationFilter::getFilterOrder() const
+void DecimationFilter::push(float sample)
 {
-    if (coefficients_)
-        return coefficients_->getFilterOrder();
-    return 0;
+    auto const size = taps_.size();
+    newest_ = (newest_ == 0 ? size : newest_) - 1; // Older inputs now sit one slot further on
+    history_[newest_] = sample;
+    history_[newest_ + size] = sample;
 }
 
-size_t DecimationFilter::getMemoryUsageBytes() const
+float DecimationFilter::output() const
 {
-    size_t bytes = 0;
-
-    if (coefficients_)
-    {
-        bytes += (coefficients_->getFilterOrder() + 1) * sizeof(float);
-        bytes += (coefficients_->getFilterOrder() + 1) * sizeof(float);
-    }
-
-    return bytes;
+    // Four running sums keep the multiply-adds independent of one another
+    float const* const input = history_.data() + newest_;
+    float const* const taps = taps_.data();
+    size_t const size = taps_.size();
+    std::array<float, 4> sums{};
+    size_t k = 0;
+    for (; k + 4 <= size; k += 4)
+        for (size_t lane = 0; lane < 4; ++lane)
+            sums[lane] += taps[k + lane] * input[k + lane];
+    for (; k < size; ++k)
+        sums[0] += taps[k] * input[k];
+    return (sums[0] + sums[1]) + (sums[2] + sums[3]);
 }
+
+float DecimationFilter::processSample(float sample)
+{
+    push(sample);
+    return output();
+}
+
+void DecimationFilter::reset()
+{
+    std::ranges::fill(history_, 0.0f);
+    newest_ = 0;
+}
+
+size_t DecimationFilter::getFilterOrder() const { return taps_.size() - 1; }
+
+size_t DecimationFilter::getMemoryUsageBytes() const { return (taps_.size() + history_.size()) * sizeof(float); }
 
 //==============================================================================
 // DecimatingCaptureBuffer Implementation
 //==============================================================================
 
-DecimatingCaptureBuffer::DecimatingCaptureBuffer()
-    : buffer_(std::make_shared<SharedCaptureBuffer>())
-    , context_(std::make_shared<ProcessingContext>())
-{
-    reconfigure();
-}
+DecimatingCaptureBuffer::DecimatingCaptureBuffer() { reconfigure(sourceRate_.load(), Contents::Discard); }
 
 DecimatingCaptureBuffer::DecimatingCaptureBuffer(const CaptureQualityConfig& config, int sourceRate)
     : config_(config)
     , sourceRate_(sourceRate)
-    , context_(std::make_shared<ProcessingContext>())
 {
-    reconfigure();
+    reconfigure(sourceRate, Contents::Discard);
 }
 
 void DecimatingCaptureBuffer::configure(const CaptureQualityConfig& config, int sourceRate)
@@ -135,23 +163,18 @@ void DecimatingCaptureBuffer::configure(const CaptureQualityConfig& config, int 
     jassert(sourceRate > 0);
 
     config_ = config;
-    sourceRate_.store(sourceRate, std::memory_order_relaxed);
-    reconfigure();
+    reconfigure(sourceRate, Contents::KeepIfLayoutUnchanged);
 }
 
 void DecimatingCaptureBuffer::setQualityPreset(QualityPreset preset, int sourceRate)
 {
     config_.qualityPreset = preset;
-    sourceRate_.store(sourceRate, std::memory_order_relaxed);
-    reconfigure();
+    reconfigure(sourceRate, Contents::KeepIfLayoutUnchanged);
 }
 
-std::shared_ptr<DecimatingCaptureBuffer::ProcessingContext> DecimatingCaptureBuffer::createProcessingContext()
+std::shared_ptr<DecimatingCaptureBuffer::ProcessingContext>
+DecimatingCaptureBuffer::createProcessingContext(int srcRate, int decRatio)
 {
-    // Read atomics once on message thread — these are the authoritative values.
-    const int srcRate = sourceRate_.load(std::memory_order_relaxed);
-    const int decRatio = decimationRatio_.load(std::memory_order_relaxed);
-
     auto newContext = std::make_shared<ProcessingContext>();
 
     for (auto& filter : newContext->filters)
@@ -173,30 +196,31 @@ std::shared_ptr<DecimatingCaptureBuffer::ProcessingContext> DecimatingCaptureBuf
     return newContext;
 }
 
-void DecimatingCaptureBuffer::reconfigure()
+void DecimatingCaptureBuffer::reconfigure(int sourceRate, Contents contents)
 {
     jassert(!juce::MessageManager::getInstanceWithoutCreating() ||
             juce::MessageManager::getInstance()->isThisTheMessageThread());
 
-    static constexpr size_t kGraveyardCapacity = 100;
-    if (graveyard_.capacity() < kGraveyardCapacity)
-        graveyard_.reserve(kGraveyardCapacity);
-
-    const int srcRate = sourceRate_.load(std::memory_order_relaxed);
-    const int newDecRatio = config_.getDecimationRatio(srcRate);
-    const int newCapRate = (srcRate > 0 && newDecRatio > 0) ? juce::jmax(1, srcRate / newDecRatio)
-                                                            : juce::jmax(1, config_.getCaptureRate(srcRate));
+    const int newDecRatio = config_.getDecimationRatio(sourceRate);
+    const int newCapRate = (sourceRate > 0 && newDecRatio > 0) ? juce::jmax(1, sourceRate / newDecRatio)
+                                                               : juce::jmax(1, config_.getCaptureRate(sourceRate));
 
     size_t const bufferSamples = config_.calculateBufferSizeSamples(newCapRate);
     size_t powerOf2Size = 1;
     while (powerOf2Size < bufferSamples && powerOf2Size <= (SIZE_MAX / 2))
         powerOf2Size *= 2;
 
+    // buffer_ is written only here, on this thread, so it is read without the lock
+    if (contents == Contents::KeepIfLayoutUnchanged && buffer_ != nullptr &&
+        sourceRate == sourceRate_.load(std::memory_order_relaxed) &&
+        newDecRatio == decimationRatio_.load(std::memory_order_relaxed) &&
+        newCapRate == captureRate_.load(std::memory_order_relaxed) && powerOf2Size == buffer_->getCapacity())
+        return;
+
     auto newBuffer = std::make_shared<SharedCaptureBuffer>(powerOf2Size);
-    auto newContext = createProcessingContext();
+    auto newContext = createProcessingContext(sourceRate, newDecRatio);
 
-    double const timestamp = juce::Time::getMillisecondCounterHiRes();
-
+    RetiredResources replaced;
     {
         const juce::SpinLock::ScopedLockType sl(bufferSwapLock_);
 
@@ -206,6 +230,7 @@ void DecimatingCaptureBuffer::reconfigure()
 
         // Publish rate atomics and raw pointers for the audio thread's
         // lock-free seqlock read path.
+        sourceRate_.store(sourceRate, std::memory_order_relaxed);
         decimationRatio_.store(newDecRatio, std::memory_order_relaxed);
         captureRate_.store(newCapRate, std::memory_order_relaxed);
         publishedBuffer_.store(newBuffer.get(), std::memory_order_relaxed);
@@ -213,31 +238,51 @@ void DecimatingCaptureBuffer::reconfigure()
 
         configSeq_.fetch_add(1, std::memory_order_release); // → even
 
-        // Retire old shared_ptrs to the graveyard so the audio thread's raw
-        // pointers remain valid until well after the next swap.
-        if (buffer_ || context_)
-        {
-            graveyard_.push_back({.buffer = buffer_, .context = context_, .timestampMs = timestamp});
-        }
-
-        buffer_ = newBuffer;
-        context_ = newContext;
+        replaced = {.buffer = std::exchange(buffer_, std::move(newBuffer)),
+                    .context = std::exchange(context_, std::move(newContext))};
     }
 
-    cleanUpGarbage();
+    if (!waitForRawAccesses())
+    {
+        // An access is stalled with the old pointers: keep them until a later grace period
+        const juce::SpinLock::ScopedLockType sl(bufferSwapLock_);
+        retired_.push_back(std::move(replaced));
+        return;
+    }
+
+    // No access can be using any replaced pair: free them (outside the lock, as
+    // readers holding a copy may also be the last owner)
+    std::vector<RetiredResources> released;
+    {
+        const juce::SpinLock::ScopedLockType sl(bufferSwapLock_);
+        released.swap(retired_);
+    }
 }
 
-void DecimatingCaptureBuffer::cleanUpGarbage()
+DecimatingCaptureBuffer::RawAccessScope::RawAccessScope(const DecimatingCaptureBuffer& owner) noexcept
+    : count_(&owner.rawAccessesInFlight_)
 {
-    double const now = juce::Time::getMillisecondCounterHiRes();
-    // Keep items for at least 2 seconds to be safe
-    // This ensures that even if the audio thread held a reference just before the swap,
-    // it will have finished its block long before we delete the object.
-    static constexpr double RETENTION_MS = 2000.0;
+    count_->fetch_add(1, std::memory_order_relaxed);
+    // Pairs with the fence in waitForRawAccesses(): either reconfigure() sees
+    // this access in flight, or this access reads the newly published pointers.
+    std::atomic_thread_fence(std::memory_order_seq_cst);
+}
 
-    // Remove old items
-    const juce::SpinLock::ScopedLockType sl(bufferSwapLock_);
-    std::erase_if(graveyard_, [now](const GraveyardItem& item) { return (now - item.timestampMs) > RETENTION_MS; });
+DecimatingCaptureBuffer::RawAccessScope::~RawAccessScope() { count_->fetch_sub(1, std::memory_order_release); }
+
+bool DecimatingCaptureBuffer::waitForRawAccesses() const
+{
+    // Pairs with the fence in RawAccessScope: see rawAccessesInFlight_
+    std::atomic_thread_fence(std::memory_order_seq_cst);
+
+    double const deadline = juce::Time::getMillisecondCounterHiRes() + kGracePeriodLimitMs;
+    while (rawAccessesInFlight_.load(std::memory_order_acquire) != 0)
+    {
+        if (juce::Time::getMillisecondCounterHiRes() > deadline)
+            return false;
+        std::this_thread::yield();
+    }
+    return true;
 }
 
 void DecimatingCaptureBuffer::write(const juce::AudioBuffer<float>& buffer, const CaptureFrameMetadata& metadata)
@@ -257,6 +302,10 @@ void DecimatingCaptureBuffer::write(const juce::AudioBuffer<float>& buffer, cons
 void DecimatingCaptureBuffer::write(const float* const* samples, int numSamples, int numChannels,
                                     const CaptureFrameMetadata& metadata)
 {
+    // Counted as in flight before the pointers are read, so reconfigure() frees
+    // a replaced buffer only after this write is done with it.
+    const RawAccessScope rawAccess(*this);
+
     // Lock-free seqlock read: snapshot published pointers and rates without
     // touching the SpinLock.  If reconfigure() is mid-update (odd sequence)
     // or finishes between our two reads (sequence mismatch), drop the frame.
@@ -301,10 +350,10 @@ int DecimatingCaptureBuffer::decimateChannel(const float* src, float* dest, Deci
     int writeIdx = 0;
     for (int i = 0; i < numSamples; ++i)
     {
-        float const filtered = filter.processSample(src ? src[i] : 0.0f);
+        filter.push(src ? src[i] : 0.0f);
         if (++counter >= decRatio)
         {
-            dest[writeIdx++] = filtered;
+            dest[writeIdx++] = filter.output(); // Only the kept samples are filtered
             counter = 0;
         }
     }

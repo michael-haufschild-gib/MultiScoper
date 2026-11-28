@@ -121,7 +121,7 @@ private:
         {
             Added,
             Updated,
-            Rejected
+            Rejected,
         };
         SourceId sourceId = SourceId::invalid();
         Kind kind = Kind::Rejected;

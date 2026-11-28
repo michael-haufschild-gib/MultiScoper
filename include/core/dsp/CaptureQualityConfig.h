@@ -51,7 +51,7 @@ struct MemoryBudget
 
         // Calculate required bytes for each quality level at given duration
         // Formula: captureRate * duration * 2 channels * 4 bytes per sample
-        auto bytesRequired = [bufferDurationSec](int captureRate) -> size_t {
+        auto const bytesRequired = [bufferDurationSec](int captureRate) -> size_t {
             return static_cast<size_t>(static_cast<float>(captureRate) * bufferDurationSec * 2.0f *
                                        static_cast<float>(sizeof(float)));
         };
@@ -83,9 +83,9 @@ struct MemoryBudget
  */
 struct CaptureQualityConfig
 {
+    MemoryBudget memoryBudget; // First: the 1-byte fields below pack after it
     QualityPreset qualityPreset = QualityPreset::Standard;
     BufferDuration bufferDuration = BufferDuration::Medium;
-    MemoryBudget memoryBudget;
     bool autoAdjustQuality = true; // Automatically reduce quality when tracks increase
 
     //==========================================================================

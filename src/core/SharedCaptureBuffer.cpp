@@ -108,6 +108,7 @@ void SharedCaptureBuffer::publishMetadata(const CaptureFrameMetadata& metadata, 
     CaptureFrameMetadata meta = metadata;
     meta.numSamples = numSamples;
     meta.numChannels = actualChannels;
+    meta.writtenAtMs = juce::Time::getMillisecondCounter(); // Lock-free clock read: safe on the audio thread
     metadata_.write(meta);
 }
 

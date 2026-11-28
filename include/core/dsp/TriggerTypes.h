@@ -20,7 +20,7 @@ enum class TriggerMode : std::uint8_t
     FREE_RUNNING, // Continuous display without sync
     HOST_SYNC,    // Sync to host transport (play/stop)
     TRIGGERED,    // Trigger on signal threshold
-    MIDI          // Trigger on MIDI Note On
+    MIDI,         // Trigger on MIDI Note On
 };
 
 inline juce::String triggerModeToString(TriggerMode mode)
@@ -57,7 +57,7 @@ enum class TriggerEdge : std::uint8_t
 {
     Rising,
     Falling,
-    Both
+    Both,
 };
 
 inline juce::String triggerEdgeToString(TriggerEdge edge)
@@ -90,7 +90,8 @@ enum class WaveformMode : std::uint8_t
 {
     FreeRunning,   // Waveforms keep running continuously
     RestartOnPlay, // Waveforms reset when playback starts
-    RestartOnNote  // Waveforms reset on MIDI note
+    RestartOnNote, // Waveforms reset on MIDI note
+    Triggered,     // Each frame starts at a signal edge crossing (edge/level/hysteresis)
 };
 
 inline juce::String waveformModeToString(WaveformMode mode)
@@ -103,6 +104,8 @@ inline juce::String waveformModeToString(WaveformMode mode)
             return "Restart on Play";
         case WaveformMode::RestartOnNote:
             return "Restart on Note";
+        case WaveformMode::Triggered:
+            return "Triggered";
     }
     return "Free Running";
 }
@@ -113,6 +116,8 @@ inline WaveformMode stringToWaveformMode(const juce::String& str)
         return WaveformMode::RestartOnPlay;
     if (str == "Restart on Note")
         return WaveformMode::RestartOnNote;
+    if (str == "Triggered")
+        return WaveformMode::Triggered;
     return WaveformMode::FreeRunning;
 }
 

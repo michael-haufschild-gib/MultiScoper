@@ -32,7 +32,7 @@ enum class MigrationResult : int
     Success = 0,
     UnsupportedFromVersion = 1,
     UnsupportedToVersion = 2,
-    DowngradeUnsupported = 3
+    DowngradeUnsupported = 3,
 };
 
 /// Convert MigrationResult to a short diagnostic string.

@@ -12,6 +12,7 @@
 #include <juce_core/juce_core.h>
 
 #include <atomic>
+#include <cstdint>
 #include <cstring>
 #include <optional>
 #include <span>
@@ -31,6 +32,8 @@ struct CaptureFrameMetadata
     int numSamples = 0;
     bool isPlaying = false;
     double bpm = 120.0;
+    std::uint32_t writtenAtMs =
+        0; // Stamped by the buffer at each write (juce::Time::getMillisecondCounter()); 0 = never written
 };
 
 /**

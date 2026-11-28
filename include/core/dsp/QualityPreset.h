@@ -34,9 +34,6 @@ static constexpr int MAX_SOURCE_RATE = 192000;
 /**
  * Quality presets for waveform capture resolution (audio capture sample rate).
  *
- * Related but distinct from:
- * - QualityLevel (RenderCommon.h): controls which post-processing effects are active
- *
  * Eco:      11kHz capture - Minimal memory (~180KB/track for 4s)
  *           Best for: Laptop users, 20+ tracks, limited RAM
  *
@@ -54,7 +51,7 @@ enum class QualityPreset : std::uint8_t
     Eco,
     Standard,
     High,
-    Ultra
+    Ultra,
 };
 
 inline juce::String qualityPresetToString(QualityPreset preset)
@@ -110,10 +107,10 @@ inline juce::String qualityPresetToDisplayName(QualityPreset preset)
  */
 enum class BufferDuration : std::uint8_t
 {
-    Short,   // 1 second - minimal memory
-    Medium,  // 4 seconds - covers most timing intervals (default)
-    Long,    // 10 seconds - extended history
-    VeryLong // 30 seconds - maximum history
+    Short,    // 1 second - minimal memory
+    Medium,   // 4 seconds - covers most timing intervals (default)
+    Long,     // 10 seconds - extended history
+    VeryLong, // 30 seconds - maximum history
 };
 
 inline float bufferDurationToSeconds(BufferDuration duration)

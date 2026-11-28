@@ -51,11 +51,11 @@ int DecimatingCaptureBuffer::readBlocking(juce::AudioBuffer<float>& output, int 
 
 // Snapshot paths are real-time safe: they must NOT take the bufferSwapLock_
 // SpinLock. Instead they use the lock-free publishedBuffer_ atomic (which
-// is already used by the audio-thread write path). The graveyard keeps
-// swapped-out buffers alive for ~2s so the raw pointer remains valid even
-// if reconfigure() ran between the load and the dereference.
+// is already used by the audio-thread write path). Each counts itself as a raw
+// access, so reconfigure() keeps a swapped-out buffer alive until it is done.
 std::optional<int> DecimatingCaptureBuffer::readSnapshot(float* output, int numSamples, int channel) const
 {
+    const RawAccessScope rawAccess(*this);
     const SharedCaptureBuffer* const buf = publishedBuffer_.load(std::memory_order_acquire);
     if (buf == nullptr)
         return std::nullopt;
@@ -64,6 +64,7 @@ std::optional<int> DecimatingCaptureBuffer::readSnapshot(float* output, int numS
 
 std::optional<int> DecimatingCaptureBuffer::readSnapshot(std::span<float> output, int channel) const
 {
+    const RawAccessScope rawAccess(*this);
     const SharedCaptureBuffer* const buf = publishedBuffer_.load(std::memory_order_acquire);
     if (buf == nullptr)
         return std::nullopt;
@@ -72,6 +73,7 @@ std::optional<int> DecimatingCaptureBuffer::readSnapshot(std::span<float> output
 
 std::optional<int> DecimatingCaptureBuffer::readSnapshot(juce::AudioBuffer<float>& output, int numSamples) const
 {
+    const RawAccessScope rawAccess(*this);
     const SharedCaptureBuffer* const buf = publishedBuffer_.load(std::memory_order_acquire);
     if (buf == nullptr)
         return std::nullopt;
@@ -112,8 +114,8 @@ size_t DecimatingCaptureBuffer::getMemoryUsageBytes() const
     size_t total = 0;
     const juce::SpinLock::ScopedLockType sl(bufferSwapLock_);
 
-    auto accumulateMemory = [&total](const std::shared_ptr<SharedCaptureBuffer>& buf,
-                                     const std::shared_ptr<ProcessingContext>& ctx) {
+    auto const accumulateMemory = [&total](const std::shared_ptr<SharedCaptureBuffer>& buf,
+                                           const std::shared_ptr<ProcessingContext>& ctx) {
         if (buf)
             total += buf->getCapacity() * SharedCaptureBuffer::MAX_CHANNELS * sizeof(float);
 
@@ -125,7 +127,7 @@ size_t DecimatingCaptureBuffer::getMemoryUsageBytes() const
     };
 
     accumulateMemory(buffer_, context_);
-    for (const auto& item : graveyard_)
+    for (const auto& item : retired_)
         accumulateMemory(item.buffer, item.context);
 
     return total;
@@ -135,11 +137,9 @@ juce::String DecimatingCaptureBuffer::getMemoryUsageString() const { return form
 
 void DecimatingCaptureBuffer::clear()
 {
-    // Delegate to reconfigure() which safely swaps in fresh buffer + context
-    // via the graveyard pattern. The old approach mutated the existing
-    // ProcessingContext (filters, counters) while the audio thread could be
-    // using the same object through its shared_ptr copy — a data race.
-    reconfigure();
+    // Swap in a fresh buffer + context rather than mutating the ones the audio
+    // thread may be writing through (filters, counters): see reconfigure().
+    reconfigure(sourceRate_.load(std::memory_order_relaxed), Contents::Discard);
 }
 
 std::shared_ptr<SharedCaptureBuffer> DecimatingCaptureBuffer::getInternalBuffer() const

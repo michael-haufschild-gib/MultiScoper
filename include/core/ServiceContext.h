@@ -12,6 +12,7 @@ class IInstanceRegistry;
 class IThemeService;
 class ShaderRegistry;
 class PresetManager;
+class FramePacer;
 
 struct ServiceContext
 {
@@ -19,6 +20,7 @@ struct ServiceContext
     IThemeService& themeService;
     ShaderRegistry& shaderRegistry;
     PresetManager& presetManager;
+    FramePacer& framePacer;
 };
 
 } // namespace multiscoper

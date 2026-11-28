@@ -7,6 +7,7 @@
 
 #include "core/Pane.h"
 
+#include "core/DisplayName.h"
 #include "core/MultiScoperState.h"
 
 #include <cmath>
@@ -32,6 +33,8 @@ juce::ValueTree Pane::toValueTree() const
     return state;
 }
 
+void Pane::setName(const juce::String& name) { name_ = toSingleLineName(name); }
+
 void Pane::fromValueTree(const juce::ValueTree& state)
 {
     // PaneIds::Pane and StateIds::Pane are both "Pane" (interned by juce::Identifier)
@@ -44,7 +47,7 @@ void Pane::fromValueTree(const juce::ValueTree& state)
 
     orderIndex_ = state.getProperty(PaneIds::OrderIndex, state.getProperty(StateIds::Order, 0));
     collapsed_ = state.getProperty(PaneIds::Collapsed, state.getProperty(StateIds::Collapsed, false));
-    name_ = state.getProperty(PaneIds::Name, state.getProperty(StateIds::Name, ""));
+    setName(state.getProperty(PaneIds::Name, state.getProperty(StateIds::Name, "")).toString());
     heightRatio_ = state.getProperty(PaneIds::HeightRatio, DEFAULT_HEIGHT_RATIO);
     columnIndex_ = state.getProperty(PaneIds::ColumnIndex, 0);
 

@@ -5,10 +5,11 @@
 
 #pragma once
 
-#include "core/Source.h"
+#include "core/SourceId.h"
 #include "core/WaveformColorPalette.h"
 
 #include <juce_core/juce_core.h>
+#include <juce_data_structures/juce_data_structures.h>
 #include <juce_graphics/juce_graphics.h>
 
 #include <cmath>
@@ -28,8 +29,13 @@ enum class ProcessingMode : std::uint8_t
     Mid,        // Mid component M=(L+R)/2 (single trace)
     Side,       // Side component S=(L-R)/2 (single trace)
     Left,       // Left channel only
-    Right       // Right channel only
+    Right,      // Right channel only
+    Goniometer, // Stereo field (XY): each L/R pair plotted as mid (vertical) against side (horizontal)
 };
+
+/// The highest ProcessingMode value; selectors validate incoming ids against it.
+inline constexpr ProcessingMode LAST_PROCESSING_MODE = ProcessingMode::Goniometer;
+inline constexpr int NUM_PROCESSING_MODES = static_cast<int>(LAST_PROCESSING_MODE) + 1;
 
 /**
  * Convert ProcessingMode to string for serialization
@@ -50,8 +56,18 @@ inline juce::String processingModeToString(ProcessingMode mode)
             return "Left";
         case ProcessingMode::Right:
             return "Right";
+        case ProcessingMode::Goniometer:
+            return "Goniometer";
     }
     return "FullStereo";
+}
+
+/**
+ * The mode as the UI names it ("Stereo" for FullStereo); not for serialization.
+ */
+inline juce::String processingModeLabel(ProcessingMode mode)
+{
+    return mode == ProcessingMode::FullStereo ? juce::String("Stereo") : processingModeToString(mode);
 }
 
 /**
@@ -71,6 +87,8 @@ inline ProcessingMode stringToProcessingMode(const juce::String& str)
         return ProcessingMode::Left;
     if (str == "Right")
         return ProcessingMode::Right;
+    if (str == "Goniometer")
+        return ProcessingMode::Goniometer;
     return ProcessingMode::FullStereo;
 }
 
@@ -130,8 +148,8 @@ struct PaneIdHash
  */
 enum class OscillatorState : std::uint8_t
 {
-    ACTIVE,   // Source is assigned and providing data
-    NO_SOURCE // Source disconnected, preserving config for reconnection
+    ACTIVE,    // Source is assigned and providing data
+    NO_SOURCE, // Source disconnected, preserving config for reconnection
 };
 
 /**
@@ -184,7 +202,6 @@ public:
     [[nodiscard]] OscillatorState getState() const noexcept { return state_; }
     [[nodiscard]] float getLineWidth() const noexcept { return lineWidth_; }
     [[nodiscard]] std::optional<float> getTimeWindow() const noexcept { return timeWindow_; }
-    [[nodiscard]] juce::String getShaderId() const noexcept { return shaderId_; }
     [[nodiscard]] juce::String getVisualPresetId() const noexcept { return visualPresetId_; }
 
     // Setters
@@ -199,6 +216,7 @@ public:
     void setPaneId(const PaneId& paneId) noexcept { paneId_ = paneId; }
     void setOrderIndex(int index) noexcept { orderIndex_ = index; }
     void setVisible(bool visible) noexcept { visible_ = visible; }
+    /// Stores the name as one line (see toSingleLineName) of at most MAX_NAME_LENGTH characters.
     void setName(const juce::String& name);
     void setLineWidth(float width) noexcept
     {
@@ -206,7 +224,6 @@ public:
         lineWidth_ = juce::jlimit(MIN_LINE_WIDTH, MAX_LINE_WIDTH, safeWidth);
     }
     void setTimeWindow(std::optional<float> window) noexcept { timeWindow_ = window; }
-    void setShaderId(const juce::String& shaderId) noexcept { shaderId_ = shaderId; }
     void setVisualPresetId(const juce::String& presetId) noexcept { visualPresetId_ = presetId; }
 
     // Visual overrides
@@ -270,7 +287,6 @@ private:
     // PRD extended display properties
     float lineWidth_ = DEFAULT_LINE_WIDTH;
     std::optional<float> timeWindow_;                    // Per-oscillator time window override (seconds)
-    juce::String shaderId_ = "basic";                    // Shader for GPU rendering
     juce::String visualPresetId_ = "default";            // Visual preset for render effects
     juce::ValueTree visualOverrides_{"VisualOverrides"}; // Custom visual settings
 

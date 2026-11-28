@@ -10,6 +10,7 @@
 #include <juce_core/juce_core.h>
 
 #include <cstdint>
+#include <optional>
 
 namespace multiscoper
 {
@@ -36,7 +37,7 @@ enum class EngineNoteInterval : std::uint8_t
     NOTE_DOTTED_1_4TH,
     NOTE_TRIPLET_1_2,
     NOTE_DOTTED_1_2,
-    NOTE_TRIPLET_1_8TH
+    NOTE_TRIPLET_1_8TH,
 };
 
 /**
@@ -50,8 +51,43 @@ enum class WaveformTriggerMode : std::uint8_t
     Level,
     Midi,
     Manual,
-    BothEdges
+    BothEdges,
 };
+
+/// Engine trigger mode that implements a display edge trigger.
+constexpr WaveformTriggerMode waveformTriggerModeForEdge(TriggerEdge edge)
+{
+    switch (edge)
+    {
+        case TriggerEdge::Rising:
+            return WaveformTriggerMode::RisingEdge;
+        case TriggerEdge::Falling:
+            return WaveformTriggerMode::FallingEdge;
+        case TriggerEdge::Both:
+            return WaveformTriggerMode::BothEdges;
+    }
+    return WaveformTriggerMode::RisingEdge;
+}
+
+/// Display edge for an engine edge-trigger mode; std::nullopt for every other mode.
+constexpr std::optional<TriggerEdge> edgeForWaveformTriggerMode(WaveformTriggerMode mode)
+{
+    switch (mode)
+    {
+        case WaveformTriggerMode::RisingEdge:
+            return TriggerEdge::Rising;
+        case WaveformTriggerMode::FallingEdge:
+            return TriggerEdge::Falling;
+        case WaveformTriggerMode::BothEdges:
+            return TriggerEdge::Both;
+        case WaveformTriggerMode::None:
+        case WaveformTriggerMode::Level:
+        case WaveformTriggerMode::Midi:
+        case WaveformTriggerMode::Manual:
+            return std::nullopt;
+    }
+    return std::nullopt;
+}
 
 /**
  * Convert EngineNoteInterval to beats (quarter notes).
@@ -243,12 +279,18 @@ struct EngineTimingConfig
     float hostBPM = 120.0f;
     float actualIntervalMs = 500.0f;
     WaveformTriggerMode triggerMode = WaveformTriggerMode::None;
-    float triggerThreshold = 0.1f;
+    float triggerThreshold = DEFAULT_TRIGGER_LEVEL; // Signed level, full-scale units
     int triggerChannel = 0;
     float triggerHysteresis = 0.01f;
     int midiTriggerNote = -1;
     int midiTriggerChannel = 0;
     double lastSyncTimestamp = 0.0;
+
+    // Edge triggers cross a signed level (falling edges below zero are common);
+    // Level mode compares |sample| against |level|.
+    static constexpr float MIN_TRIGGER_LEVEL = -1.0f;
+    static constexpr float MAX_TRIGGER_LEVEL = 1.0f;
+    static constexpr float DEFAULT_TRIGGER_LEVEL = 0.0f;
 
     static constexpr float MIN_TIME_INTERVAL_MS = 0.1f;
     static constexpr float MAX_TIME_INTERVAL_MS = 4000.0f;
@@ -275,7 +317,7 @@ struct HostTimingInfo
         STOPPED,
         PLAYING,
         RECORDING,
-        PAUSED
+        PAUSED,
     };
     TransportState transportState = TransportState::STOPPED;
 };

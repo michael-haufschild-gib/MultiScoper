@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "core/Source.h"
+#include "core/SourceId.h"
 #include "core/interfaces/IAudioBuffer.h"
 
 #include <juce_core/juce_core.h>
@@ -45,7 +45,7 @@ struct SourceInfo
     double sampleRate = 44100.0;
     std::weak_ptr<IAudioBuffer> buffer;             // Non-owning ref; see ownership contract above
     std::shared_ptr<AnalysisEngine> analysisEngine; // Analysis engine for this source
-    bool active = true;
+    // Whether it is sending audio is read live from the buffer: measureSourceActivity (core/SourceActivity.h)
 };
 
 /**

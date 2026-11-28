@@ -35,7 +35,7 @@ void TransientDetector::updateCoefficients(double sampleRate)
 
     // Convert time constants to coefficients: coef = exp(-1 / (time * sampleRate))
     // For time in ms: coef = exp(-1000 / (timeMs * sampleRate))
-    auto msToCoef = [sampleRate](float timeMs) -> float {
+    auto const msToCoef = [sampleRate](float timeMs) -> float {
         if (timeMs <= 0.0f)
             return 0.0f;
         return std::exp(-1000.0f / (timeMs * static_cast<float>(sampleRate)));

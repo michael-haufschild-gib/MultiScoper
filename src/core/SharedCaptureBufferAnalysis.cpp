@@ -42,7 +42,7 @@ float SharedCaptureBuffer::getPeakLevel(int channel, int numSamples) const
 
         float peak = 0.0f;
 
-        auto analyzeChunk = [&](size_t start, size_t count) {
+        auto const analyzeChunk = [&](size_t start, size_t count) {
             for (size_t i = 0; i < count; ++i)
             {
                 float const val = std::abs(buffer_[channelOffset + start + i]);
@@ -96,7 +96,7 @@ float SharedCaptureBuffer::getRMSLevel(int channel, int numSamples) const
 
         double sumSquares = 0.0;
 
-        auto analyzeChunk = [&](size_t start, size_t count) {
+        auto const analyzeChunk = [&](size_t start, size_t count) {
             for (size_t i = 0; i < count; ++i)
             {
                 float const val = buffer_[channelOffset + start + i];

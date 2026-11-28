@@ -48,6 +48,7 @@ void SignalProcessor::process(std::span<const float> leftChannel, std::span<cons
     switch (mode)
     {
         case ProcessingMode::FullStereo:
+        case ProcessingMode::Goniometer: // Plotted as L/R pairs; a mono source duplicates left
             processFullStereo(leftChannel, rightChannel, output);
             break;
 

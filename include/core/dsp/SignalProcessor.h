@@ -39,7 +39,7 @@ struct ProcessedSignal
         // This check works in both debug AND release builds for safety.
         // Use getInstanceWithoutCreating() to avoid creating a MessageManager
         // in non-JUCE contexts (e.g. unit tests without a JUCE event loop).
-        auto* mm = juce::MessageManager::getInstanceWithoutCreating();
+        auto const* mm = juce::MessageManager::getInstanceWithoutCreating();
         if (mm != nullptr && !mm->isThisTheMessageThread())
         {
             jassertfalse; // Trigger in debug for investigation

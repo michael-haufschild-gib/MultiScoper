@@ -23,12 +23,13 @@ namespace multiscoper
 
 /**
  * Anti-aliasing lowpass filter for decimation
- * Uses JUCE's FIR::Filter with Kaiser window design for optimal anti-aliasing
+ * A Kaiser-window lowpass (JUCE FilterDesign) run as a decimating FIR: every input enters the
+ * delay line, and only the samples the decimator keeps are computed
  *
  * Design principles:
- * - Linear phase response (critical for accurate waveform display)
- * - -60dB stopband attenuation (eliminates visible aliasing artifacts)
- * - Narrow transition band for flat passband response
+ * - Linear phase, even order (a whole-sample delay; critical for accurate waveform display)
+ * - Unity gain at DC: the taps are normalised, so a level reads what it is
+ * - -60dB stopband from the output Nyquist (nothing aliases into the display)
  * - Kaiser window provides best control over stopband/transition tradeoff
  */
 class DecimationFilter
@@ -37,27 +38,31 @@ public:
     // -60dB stopband ensures aliased frequencies are inaudible and invisible
     static constexpr float STOPBAND_ATTENUATION_DB = -60.0f;
 
-    // Transition width as fraction of Nyquist (0.1 = 10%)
-    // Narrower = more taps but flatter passband
-    static constexpr float TRANSITION_WIDTH_RATIO = 0.1f;
+    // Half the transition band as a fraction of the output Nyquist: at 0.1 the pass band
+    // ends at 0.8 and the stop band starts at 1.0. Narrower = more taps.
+    static constexpr double TRANSITION_WIDTH_RATIO = 0.1;
 
     /// Create a default decimation filter with no decimation (ratio = 1).
     DecimationFilter();
 
     /**
-     * Configure filter for given decimation parameters
-     * Uses JUCE's FilterDesign::designFIRLowpassKaiserMethod for optimal coefficients
+     * Configure filter for given decimation parameters: a Kaiser-window lowpass
+     * (JUCE FilterDesign window method, even order), normalised to unity DC gain
      *
      * @param decimationRatio The decimation factor (2 = half rate, 4 = quarter rate, etc.)
      * @param sourceRate Source sample rate in Hz
      */
     void configure(int decimationRatio, double sourceRate);
 
-    /**
-     * Process a single sample through the filter
-     * @param sample Input sample
-     * @return Filtered sample
-     */
+    /// Feed one input sample into the delay line. Computes nothing: a decimator asks for
+    /// output() only at the samples it keeps, so filtering costs 1/ratio of running the
+    /// filter at the input rate.
+    void push(float sample);
+
+    /// The filtered value at the newest pushed sample.
+    [[nodiscard]] float output() const;
+
+    /// push() then output(): one filtered sample per input.
     float processSample(float sample);
 
     /**
@@ -87,8 +92,11 @@ public:
 
 private:
     int decimationRatio_ = 1;
-    juce::dsp::FIR::Filter<float> filter_;
-    juce::dsp::FIR::Coefficients<float>::Ptr coefficients_;
+    std::vector<float> taps_{1.0f}; // Impulse response; a single unit tap passes the input through
+    /// Delay line held twice over, so the newest taps_.size() inputs are always contiguous:
+    /// history_[newest_ + k] is the input k samples ago.
+    std::vector<float> history_ = std::vector<float>(2, 0.0f);
+    size_t newest_ = 0;
 };
 
 /**
@@ -132,15 +140,18 @@ public:
     //==========================================================================
 
     /**
-     * Configure the buffer for a specific quality and source rate
-     * This may reallocate the internal buffer - do NOT call from audio thread
+     * Configure the buffer for a specific quality and source rate.
+     * Reallocates (and so starts empty) only when the capture layout changes:
+     * source rate, decimation, capture rate or capacity. A configure that
+     * keeps the layout keeps the captured audio. Message thread only.
      * @param config Quality configuration
      * @param sourceRate Source audio sample rate in Hz
      */
     void configure(const CaptureQualityConfig& config, int sourceRate);
 
     /**
-     * Update quality preset only (less disruptive than full configure)
+     * Update the quality preset only; reallocates only when the layout changes,
+     * as configure() does.
      * @param preset New quality preset
      * @param sourceRate Source audio sample rate
      */
@@ -286,12 +297,6 @@ public:
      */
     [[nodiscard]] std::shared_ptr<SharedCaptureBuffer> getInternalBuffer() const;
 
-    /**
-     * Explicitly clean up old buffers
-     * Should be called from Message Thread periodically or during shutdown
-     */
-    void cleanUpGarbage();
-
 private:
     // Thread-safe processing context
     // Encapsulates all state required for the audio thread write operation
@@ -311,13 +316,41 @@ private:
         int sourceRate;
     };
 
-    void reconfigure();
+    /// What reconfigure() does with captured audio when the layout it computes is
+    /// the one already in use.
+    enum class Contents
+    {
+        KeepIfLayoutUnchanged,
+        Discard
+    };
+
+    void reconfigure(int sourceRate, Contents contents);
+    /// Waits, bounded by kGracePeriodLimitMs, until no raw-pointer access is in flight.
+    [[nodiscard]] bool waitForRawAccesses() const;
+
+    /// Counts an access through the published raw pointers (write(), snapshot
+    /// reads) as in flight for its whole duration: see rawAccessesInFlight_.
+    class RawAccessScope
+    {
+    public:
+        /// Counts the access in owner's rawAccessesInFlight_ until destruction.
+        explicit RawAccessScope(const DecimatingCaptureBuffer& owner) noexcept;
+        ~RawAccessScope();
+
+        RawAccessScope(const RawAccessScope&) = delete;
+        RawAccessScope& operator=(const RawAccessScope&) = delete;
+        RawAccessScope(RawAccessScope&&) = delete;
+        RawAccessScope& operator=(RawAccessScope&&) = delete;
+
+    private:
+        std::atomic<int>* count_;
+    };
     void processAndWriteDecimated(SharedCaptureBuffer& buf, ProcessingContext& ctx, const float* const* samples,
                                   int numSamples, int numChannels, const CaptureFrameMetadata& metadata,
                                   const RateSnapshot& rates);
     static int decimateChannel(const float* src, float* dest, DecimationFilter& filter, int& counter, int numSamples,
                                int decRatio);
-    std::shared_ptr<ProcessingContext> createProcessingContext();
+    [[nodiscard]] static std::shared_ptr<ProcessingContext> createProcessingContext(int srcRate, int decRatio);
 
     // Configuration — config_ is message-thread-only (protected by jassert).
     // sourceRate_, captureRate_, decimationRatio_ are written on message thread
@@ -330,7 +363,8 @@ private:
     // Lock-free seqlock for the audio thread write() path.
     // configSeq_ is odd while reconfigure() is updating, even otherwise.
     // publishedBuffer_/publishedContext_ are raw pointers to the objects owned
-    // by buffer_/context_; the graveyard ensures they remain valid for 2s.
+    // by buffer_/context_; grace-period reclamation (below) keeps a replaced
+    // pair alive until no write can still be using it.
     std::atomic<uint32_t> configSeq_{0};
     std::atomic<SharedCaptureBuffer*> publishedBuffer_{nullptr};
     std::atomic<ProcessingContext*> publishedContext_{nullptr};
@@ -341,14 +375,22 @@ private:
     mutable juce::SpinLock bufferSwapLock_;
     std::shared_ptr<ProcessingContext> context_;
 
-    // Safety mechanism to prevent audio thread from deleting shared resources
-    struct GraveyardItem
+    // Grace-period reclamation. Every access through the published raw pointers
+    // (the audio thread's write(), lock-free snapshot reads) counts itself in
+    // rawAccessesInFlight_ before it reads them; reconfigure() publishes the new
+    // pair and frees the old one once it sees no access in flight: each access
+    // then either has finished or reads the new pointers (a seq_cst fence on
+    // each side). Accesses last microseconds, so the wait is short. One stalled
+    // past kGracePeriodLimitMs leaves the old pair in retired_, freed by the next
+    // reconfigure that sees no access in flight, or with this object.
+    static constexpr double kGracePeriodLimitMs = 200.0;
+    mutable std::atomic<int> rawAccessesInFlight_{0};
+    struct RetiredResources
     {
         std::shared_ptr<SharedCaptureBuffer> buffer;
         std::shared_ptr<ProcessingContext> context;
-        double timestampMs;
     };
-    std::vector<GraveyardItem> graveyard_;
+    std::vector<RetiredResources> retired_; // guarded by bufferSwapLock_
 };
 
 } // namespace multiscoper

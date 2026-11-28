@@ -42,7 +42,7 @@ private:
     {
         Idle,            // Waiting for transient onset
         MeasuringAttack, // Transient detected, measuring rise to peak
-        MeasuringDecay   // Peak passed, measuring fall to baseline
+        MeasuringDecay,  // Peak passed, measuring fall to baseline
     };
 
     State state_ = State::Idle;

@@ -25,8 +25,8 @@ namespace multiscoper
  */
 enum class TimingMode : std::uint8_t
 {
-    TIME,   // Millisecond-based timing
-    MELODIC // Musical note-based timing (requires BPM)
+    TIME,    // Millisecond-based timing
+    MELODIC, // Musical note-based timing (requires BPM)
 };
 
 inline juce::String timingModeToString(TimingMode mode) { return mode == TimingMode::TIME ? "TIME" : "MELODIC"; }
@@ -90,7 +90,7 @@ struct TimingConfig
      */
     void calculateActualInterval()
     {
-        auto sanitizeNaN = [](float value, float fallback) { return std::isnan(value) ? fallback : value; };
+        auto const sanitizeNaN = [](float value, float fallback) { return std::isnan(value) ? fallback : value; };
 
         if (timingMode == TimingMode::TIME)
         {
@@ -205,7 +205,7 @@ struct TimingConfig
         if (!tree.isValid())
             return;
 
-        auto sanitizeFloat = [](float value, float fallback) { return std::isfinite(value) ? value : fallback; };
+        auto const sanitizeFloat = [](float value, float fallback) { return std::isfinite(value) ? value : fallback; };
 
         timingMode = stringToTimingMode(tree.getProperty("timingMode", "TIME").toString());
         triggerMode = stringToTriggerMode(tree.getProperty("triggerMode", "FREE_RUNNING").toString());

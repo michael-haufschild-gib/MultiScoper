@@ -20,7 +20,7 @@ void TimingEngine::updateHostBPM(const juce::AudioPlayHead::PositionInfo& positi
     if (!bpm)
         return;
 
-    auto newBPM = juce::jlimit<double>(EngineTimingConfig::MIN_BPM, EngineTimingConfig::MAX_BPM, *bpm);
+    auto const newBPM = juce::jlimit<double>(EngineTimingConfig::MIN_BPM, EngineTimingConfig::MAX_BPM, *bpm);
     if (std::abs(audioThreadHostInfo_.bpm - newBPM) <= 0.01)
         return;
 
@@ -28,7 +28,7 @@ void TimingEngine::updateHostBPM(const juce::AudioPlayHead::PositionInfo& positi
     // Publish immediately so recalculateInterval() sees updated BPM
     hostInfoLock_.write(audioThreadHostInfo_);
 
-    auto cfg = configLock_.readBlocking();
+    auto const cfg = configLock_.readBlocking();
     if (cfg.timingMode == TimingMode::MELODIC)
         recalculateInterval();
 
@@ -43,7 +43,7 @@ void TimingEngine::updateSyncState(bool wasPlaying, bool isPlaying, const juce::
                                    int64_t previousTimeInSamples)
 {
     bool const playStateChanged = (wasPlaying != isPlaying);
-    auto cfg = configLock_.readBlocking();
+    auto const cfg = configLock_.readBlocking();
 
     if ((cfg.hostSyncEnabled || cfg.syncToPlayhead) && playStateChanged)
     {
@@ -129,7 +129,7 @@ bool TimingEngine::processBlock(const juce::AudioBuffer<float>& buffer)
         previousSample_ = 0.0f;
     }
 
-    auto cfg = configLock_.readBlocking();
+    auto const cfg = configLock_.readBlocking();
 
     if (cfg.triggerMode == WaveformTriggerMode::None)
         return true;
@@ -173,8 +173,8 @@ void TimingEngine::recalculateInterval()
 {
     float newInterval = 0.0f;
 
-    auto cfg = configLock_.readBlocking();
-    auto hostInfo = hostInfoLock_.readBlocking();
+    auto const cfg = configLock_.readBlocking();
+    auto const hostInfo = hostInfoLock_.readBlocking();
 
     switch (cfg.timingMode)
     {
@@ -192,7 +192,7 @@ void TimingEngine::recalculateInterval()
             if (!std::isfinite(effectiveBPM))
                 effectiveBPM = EngineTimingConfig::MIN_BPM;
 
-            auto bpm = static_cast<double>(juce::jmax(effectiveBPM, EngineTimingConfig::MIN_BPM));
+            auto const bpm = static_cast<double>(juce::jmax(effectiveBPM, EngineTimingConfig::MIN_BPM));
             newInterval = static_cast<float>((beats * 60000.0) / bpm);
             break;
         }
@@ -209,14 +209,14 @@ void TimingEngine::recalculateInterval()
 
 bool TimingEngine::processMidi(const juce::MidiBuffer& midiMessages)
 {
-    auto cfg = configLock_.readBlocking();
+    auto const cfg = configLock_.readBlocking();
 
     if (cfg.triggerMode != WaveformTriggerMode::Midi)
         return false;
 
     for (const auto metadata : midiMessages)
     {
-        auto msg = metadata.getMessage();
+        auto const msg = metadata.getMessage();
         if (msg.isNoteOn())
         {
             if (cfg.midiTriggerChannel != 0 && msg.getChannel() != cfg.midiTriggerChannel)
@@ -235,6 +235,21 @@ bool TimingEngine::processMidi(const juce::MidiBuffer& midiMessages)
     return false;
 }
 
+DisplayTriggerSettings TimingEngine::getDisplayTrigger() const
+{
+    const auto cfg = configLock_.readBlocking();
+
+    DisplayTriggerSettings settings;
+    settings.level = cfg.triggerThreshold;
+    settings.hysteresis = cfg.triggerHysteresis;
+    if (const auto edge = edgeForWaveformTriggerMode(cfg.triggerMode))
+    {
+        settings.enabled = true;
+        settings.edge = *edge;
+    }
+    return settings;
+}
+
 bool TimingEngine::checkAndClearManualTrigger() { return manualTrigger_.exchange(false, std::memory_order_relaxed); }
 
 bool TimingEngine::checkAndClearTrigger()
@@ -249,7 +264,7 @@ void TimingEngine::requestManualTrigger()
 {
     manualTrigger_.store(true, std::memory_order_relaxed);
     triggered_.store(true, std::memory_order_relaxed);
-    auto hostInfo = hostInfoLock_.readBlocking();
+    auto const hostInfo = hostInfoLock_.readBlocking();
     atomicLastSyncTimestamp_.store(static_cast<double>(hostInfo.timeInSamples), std::memory_order_relaxed);
 }
 
@@ -331,15 +346,16 @@ bool TimingEngine::detectBothEdges(float sample, const TimingConfigData& cfg) co
 bool TimingEngine::detectLevel(float sample, const TimingConfigData& cfg)
 {
     float const absLevel = std::abs(sample);
+    float const threshold = std::abs(cfg.triggerThreshold);
     bool const wasBelow = !previousTriggerState_;
-    bool const isAbove = absLevel > cfg.triggerThreshold;
+    bool const isAbove = absLevel > threshold;
 
     if (wasBelow && isAbove)
     {
         previousTriggerState_ = true;
         return true;
     }
-    if (!isAbove && absLevel < (cfg.triggerThreshold - cfg.triggerHysteresis))
+    if (!isAbove && absLevel < (threshold - cfg.triggerHysteresis))
     {
         previousTriggerState_ = false;
     }
@@ -371,7 +387,7 @@ void TimingEngine::dispatchPendingUpdates()
 
     if ((flags & kPendingTimingMode) != 0)
     {
-        auto cfg = configLock_.readBlocking();
+        auto const cfg = configLock_.readBlocking();
         listeners_.call([mode = cfg.timingMode](Listener& l) { l.timingModeChanged(mode); });
     }
 
@@ -383,24 +399,27 @@ void TimingEngine::dispatchPendingUpdates()
 
     if ((flags & kPendingHostBPM) != 0)
     {
-        auto hostInfo = hostInfoLock_.readBlocking();
-        auto bpm = static_cast<float>(hostInfo.bpm);
+        auto const hostInfo = hostInfoLock_.readBlocking();
+        auto const bpm = static_cast<float>(hostInfo.bpm);
         listeners_.call([bpm](Listener& l) { l.hostBPMChanged(bpm); });
     }
 
     if ((flags & kPendingHostSync) != 0)
     {
-        auto cfg = configLock_.readBlocking();
+        auto const cfg = configLock_.readBlocking();
         listeners_.call([enabled = cfg.hostSyncEnabled](Listener& l) { l.hostSyncStateChanged(enabled); });
     }
 
     if ((flags & kPendingTimeSignature) != 0)
     {
-        auto hostInfo = hostInfoLock_.readBlocking();
+        auto const hostInfo = hostInfoLock_.readBlocking();
         listeners_.call([num = hostInfo.timeSigNumerator, den = hostInfo.timeSigDenominator](Listener& l) {
             l.timeSignatureChanged(num, den);
         });
     }
+
+    if ((flags & kPendingStateRestored) != 0)
+        listeners_.call([](Listener& l) { l.stateRestored(); });
 }
 
 void TimingEngine::notifyTimingModeChanged() { pendingFlags_.fetch_or(kPendingTimingMode, std::memory_order_relaxed); }

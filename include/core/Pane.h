@@ -8,6 +8,7 @@
 #include "core/Oscillator.h"
 
 #include <juce_core/juce_core.h>
+#include <juce_data_structures/juce_data_structures.h>
 
 #include <cmath>
 #include <cstdint>
@@ -61,7 +62,8 @@ public:
     // Setters
     void setOrderIndex(int index) noexcept { orderIndex_ = index; }
     void setCollapsed(bool collapsed) noexcept { collapsed_ = collapsed; }
-    void setName(const juce::String& name) noexcept { name_ = name; }
+    /// Stores the name as one line (see toSingleLineName).
+    void setName(const juce::String& name);
     void setHeightRatio(float ratio) noexcept
     {
         float const safeRatio = std::isnan(ratio) ? DEFAULT_HEIGHT_RATIO : ratio;
@@ -151,7 +153,7 @@ enum class ColumnLayout : std::uint8_t
 {
     Single = 1,
     Double = 2,
-    Triple = 3
+    Triple = 3,
 };
 
 /**

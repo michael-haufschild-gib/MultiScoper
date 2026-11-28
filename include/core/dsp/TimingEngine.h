@@ -7,6 +7,7 @@
 #pragma once
 
 #include "core/SeqLock.h"
+#include "core/dsp/TriggerLocator.h"
 
 #include "TimingEngineTypes.h"
 
@@ -31,7 +32,7 @@ struct TimingConfigData
     EngineNoteInterval noteInterval = EngineNoteInterval::NOTE_1_4TH;
     float internalBPM = 120.0f;
     WaveformTriggerMode triggerMode = WaveformTriggerMode::None;
-    float triggerThreshold = 0.1f;
+    float triggerThreshold = EngineTimingConfig::DEFAULT_TRIGGER_LEVEL;
     int triggerChannel = 0;
     float triggerHysteresis = 0.01f;
     int midiTriggerNote = -1;
@@ -117,6 +118,12 @@ public:
     [[nodiscard]] HostTimingInfo getHostInfo() const;
 
     /**
+     * Display edge-trigger settings derived from the trigger mode, level and
+     * hysteresis. Enabled only for the edge modes (rising, falling, both).
+     */
+    [[nodiscard]] DisplayTriggerSettings getDisplayTrigger() const;
+
+    /**
      * Set sample rate (thread-safe)
      */
     void setSampleRate(double sampleRate);
@@ -164,7 +171,7 @@ public:
      */
     [[nodiscard]] NoteInterval getNoteIntervalAsEntity() const
     {
-        auto cfg = configLock_.readBlocking();
+        auto const cfg = configLock_.readBlocking();
         return engineToEntityNoteInterval(cfg.noteInterval);
     }
 
@@ -195,6 +202,8 @@ public:
         virtual void hostBPMChanged(float /*bpm*/) {}
         virtual void hostSyncStateChanged(bool /*enabled*/) {}
         virtual void timeSignatureChanged(int /*numerator*/, int /*denominator*/) {}
+        /// The whole configuration was replaced from saved state (fromValueTree).
+        virtual void stateRestored() {}
     };
 
     void addListener(Listener* listener);
@@ -247,6 +256,7 @@ private:
     static constexpr uint8_t kPendingHostBPM = 1 << 2;
     static constexpr uint8_t kPendingHostSync = 1 << 3;
     static constexpr uint8_t kPendingTimeSignature = 1 << 4;
+    static constexpr uint8_t kPendingStateRestored = 1 << 5;
     std::atomic<uint8_t> pendingFlags_{0};
 
     // Trigger detection

@@ -44,7 +44,7 @@ enum class NoteInterval : std::uint8_t
     TRIPLET_EIGHTH,  // Eighth note triplet — same duration as TWELFTH (1/3 quarter note);
                      //                       kept as separate entry for triplet-notation UI ("1/8T")
     TRIPLET_QUARTER, // Quarter note triplet
-    TRIPLET_HALF     // Half note triplet
+    TRIPLET_HALF,    // Half note triplet
 };
 
 inline juce::String noteIntervalToString(NoteInterval interval)

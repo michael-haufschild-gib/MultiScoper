@@ -38,8 +38,8 @@ float sanitizeFloat(float value, float defaultVal, float minVal, float maxVal)
 
 EngineTimingConfig TimingEngine::getConfig() const
 {
-    auto cfg = configLock_.readBlocking();
-    auto hostInfo = hostInfoLock_.readBlocking();
+    auto const cfg = configLock_.readBlocking();
+    auto const hostInfo = hostInfoLock_.readBlocking();
 
     EngineTimingConfig result;
     result.timingMode = cfg.timingMode;
@@ -78,7 +78,8 @@ void TimingEngine::setConfig(const EngineTimingConfig& config)
         sanitizeFloat(config.internalBPM, 120.0f, EngineTimingConfig::MIN_BPM, EngineTimingConfig::MAX_BPM);
     cfg.triggerMode = config.triggerMode;
     cfg.triggerChannel = juce::jmax(0, config.triggerChannel);
-    cfg.triggerThreshold = sanitizeFloat(config.triggerThreshold, 0.1f, 0.0f, 1.0f);
+    cfg.triggerThreshold = sanitizeFloat(config.triggerThreshold, EngineTimingConfig::DEFAULT_TRIGGER_LEVEL,
+                                         EngineTimingConfig::MIN_TRIGGER_LEVEL, EngineTimingConfig::MAX_TRIGGER_LEVEL);
     cfg.triggerHysteresis = sanitizeFloat(config.triggerHysteresis, 0.01f, 0.0f, 1.0f);
     cfg.midiTriggerNote = juce::jlimit(-1, 127, config.midiTriggerNote);
     cfg.midiTriggerChannel = juce::jlimit(0, 16, config.midiTriggerChannel);
@@ -162,13 +163,22 @@ void TimingEngine::setNoteInterval(EngineNoteInterval interval)
 void TimingEngine::setWaveformTriggerMode(WaveformTriggerMode mode)
 {
     auto cfg = configLock_.readBlocking();
+    if (cfg.triggerMode == mode)
+        return;
+
     cfg.triggerMode = mode;
     configLock_.write(cfg);
+
+    // A detection latched under the previous mode (edge triggers fire every period)
+    // must not restart the display the moment a restart mode is selected.
+    triggered_.store(false, std::memory_order_relaxed);
+    resetTriggerHistoryPending_.store(true, std::memory_order_relaxed);
 }
 
 void TimingEngine::setTriggerThreshold(float threshold)
 {
-    threshold = juce::jlimit(0.0f, 1.0f, threshold);
+    threshold = sanitizeFloat(threshold, EngineTimingConfig::DEFAULT_TRIGGER_LEVEL,
+                              EngineTimingConfig::MIN_TRIGGER_LEVEL, EngineTimingConfig::MAX_TRIGGER_LEVEL);
     auto cfg = configLock_.readBlocking();
     cfg.triggerThreshold = threshold;
     configLock_.write(cfg);
@@ -215,7 +225,7 @@ void TimingEngine::setSyncToPlayhead(bool enabled)
 juce::ValueTree TimingEngine::toValueTree() const
 {
     juce::ValueTree state(TimingIds::Timing);
-    auto cfg = configLock_.readBlocking();
+    auto const cfg = configLock_.readBlocking();
 
     state.setProperty(TimingIds::TimingMode, static_cast<int>(cfg.timingMode), nullptr);
     state.setProperty(TimingIds::HostSyncEnabled, cfg.hostSyncEnabled, nullptr);
@@ -271,7 +281,10 @@ void TimingEngine::loadTimingProperties(const juce::ValueTree& state)
         static_cast<int>(WaveformTriggerMode::None), static_cast<int>(WaveformTriggerMode::BothEdges),
         static_cast<int>(WaveformTriggerMode::None)));
 
-    cfg.triggerThreshold = sanitizeFloat(state.getProperty(TimingIds::TriggerThreshold, 0.1f), 0.1f, 0.0f, 1.0f);
+    cfg.triggerThreshold =
+        sanitizeFloat(state.getProperty(TimingIds::TriggerThreshold, EngineTimingConfig::DEFAULT_TRIGGER_LEVEL),
+                      EngineTimingConfig::DEFAULT_TRIGGER_LEVEL, EngineTimingConfig::MIN_TRIGGER_LEVEL,
+                      EngineTimingConfig::MAX_TRIGGER_LEVEL);
     cfg.midiTriggerNote = juce::jlimit(-1, 127, static_cast<int>(state.getProperty(TimingIds::MidiTriggerNote, -1)));
     cfg.midiTriggerChannel = juce::jlimit(0, 16, static_cast<int>(state.getProperty(TimingIds::MidiTriggerChannel, 0)));
     cfg.internalBPM = sanitizeFloat(state.getProperty(TimingIds::InternalBPM, 120.0f), 120.0f,
@@ -290,11 +303,15 @@ void TimingEngine::fromValueTree(const juce::ValueTree& state)
         // decide whether to reset — see PluginProcessor::setStateInformation)
         // and clear only the runtime latches.
         resetRuntimeStateForLoad();
+        pendingFlags_.fetch_or(kPendingStateRestored, std::memory_order_relaxed);
         return;
     }
 
     loadTimingProperties(state);
     resetRuntimeStateForLoad();
+    // Editors mirror every timing control (mode, waveform mode, trigger) from the engine;
+    // a restore replaces all of them at once, so announce it as one event.
+    pendingFlags_.fetch_or(kPendingStateRestored, std::memory_order_relaxed);
 }
 
 // === Entity Integration Methods ===
@@ -394,8 +411,8 @@ void convertTriggerMode(const TimingConfigData& cfg, TimingConfig& out)
 
 TimingConfig TimingEngine::toEntityConfig() const
 {
-    auto cfg = configLock_.readBlocking();
-    auto hostInfo = hostInfoLock_.readBlocking();
+    auto const cfg = configLock_.readBlocking();
+    auto const hostInfo = hostInfoLock_.readBlocking();
 
     TimingConfig entityConfig;
     entityConfig.timingMode = cfg.timingMode;
@@ -407,7 +424,8 @@ TimingConfig TimingEngine::toEntityConfig() const
 
     convertTriggerMode(cfg, entityConfig);
 
-    entityConfig.triggerThreshold = 20.0f * std::log10(juce::jmax(0.0001f, cfg.triggerThreshold));
+    // The entity config stores a dBFS magnitude, so the level's sign does not survive this view.
+    entityConfig.triggerThreshold = 20.0f * std::log10(juce::jmax(0.0001f, std::abs(cfg.triggerThreshold)));
     entityConfig.midiTriggerNote = cfg.midiTriggerNote;
     entityConfig.midiTriggerChannel = cfg.midiTriggerChannel;
     entityConfig.actualIntervalMs = atomicActualIntervalMs_.load(std::memory_order_relaxed);

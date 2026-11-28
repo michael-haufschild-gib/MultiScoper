@@ -187,7 +187,7 @@ void AnalysisEngine::processChannel(const float* samples, int numSamples, Channe
     if (!std::isfinite(state.dcSmooth))
         state.dcSmooth = 0.0f;
 
-    auto stats = computeSampleStats(samples, numSamples);
+    auto const stats = computeSampleStats(samples, numSamples);
 
     state.rmsSmooth = (state.rmsSmooth * (1.0f - config_.rmsSmoothing)) + (stats.rms * config_.rmsSmoothing);
     state.dcSmooth = (state.dcSmooth * (1.0f - config_.dcSmoothing)) + (stats.dc * config_.dcSmoothing);

@@ -24,7 +24,7 @@ enum class QualityOverride : std::uint8_t
     Eco,
     Standard,
     High,
-    Ultra
+    Ultra,
 };
 
 inline juce::String qualityOverrideToString(QualityOverride override)
