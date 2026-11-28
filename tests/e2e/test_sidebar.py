@@ -18,34 +18,17 @@ from page_objects import SidebarPage
 class TestAccordion:
     """Accordion section expand/collapse behavior."""
 
-    def test_timing_section_expand_reveals_content(
-        self, editor: MultiScoperTestClient, sidebar_page: SidebarPage
-    ):
+    def test_timing_section_expand_reveals_content(self, editor: MultiScoperTestClient, sidebar_page: SidebarPage):
         """
         Bug caught: accordion click handler not toggling content visibility.
         """
         sidebar_page.expand_timing()
 
-        # Look for a content element that should appear
-        content_elements = [
-            "sidebar_timing_modeToggle",
-            "sidebar_timing_intervalField",
-        ]
-        found = False
-        for eid in content_elements:
-            if editor.element_exists(eid):
-                try:
-                    editor.wait_for_visible(eid, timeout_s=2.0)
-                    found = True
-                    break
-                except TimeoutError:
-                    continue
+        # The section's controls show: the mode toggle and, in the default TIME mode, the interval
+        for eid in ["sidebar_timing_modeToggle", "sidebar_timing_intervalField"]:
+            editor.wait_for_visible(eid, timeout_s=2.0)
 
-        assert found, "No timing section content became visible after expanding"
-
-    def test_timing_section_collapse_hides_content(
-        self, editor: MultiScoperTestClient, sidebar_page: SidebarPage
-    ):
+    def test_timing_section_collapse_hides_content(self, editor: MultiScoperTestClient, sidebar_page: SidebarPage):
         """
         Bug caught: accordion not collapsing on second click.
         PRODUCTION BUG: accordion child elements remain visible/registered
@@ -53,51 +36,27 @@ class TestAccordion:
         """
         # Ensure expanded
         sidebar_page.expand_timing()
-        content_id = None
-        for eid in ["sidebar_timing_modeToggle", "sidebar_timing_intervalField"]:
-            if editor.element_exists(eid):
-                content_id = eid
-                break
-        if content_id is None:
-            pytest.fail("No timing content element found after expand")
-
+        content_id = "sidebar_timing_modeToggle"
         editor.wait_for_visible(content_id, timeout_s=2.0)
 
         # Collapse
         sidebar_page.collapse_timing()
         editor.wait_for_not_visible(content_id, timeout_s=2.0)
 
-    def test_options_section_expand(
-        self, editor: MultiScoperTestClient, sidebar_page: SidebarPage
-    ):
+    def test_options_section_expand(self, editor: MultiScoperTestClient, sidebar_page: SidebarPage):
         """
         Bug caught: options section not wired to accordion.
         """
         sidebar_page.expand_options()
 
-        content_ids = [
-            "sidebar_options_themeDropdown",
-            "sidebar_options_gpuRenderingToggle",
-        ]
-        found = False
-        for eid in content_ids:
-            if editor.element_exists(eid):
-                try:
-                    editor.wait_for_visible(eid, timeout_s=2.0)
-                    found = True
-                    break
-                except TimeoutError:
-                    continue
-
-        assert found, "No options content became visible after expanding"
+        for eid in ["sidebar_options_themeDropdown", "sidebar_options_gpuRenderingToggle"]:
+            editor.wait_for_visible(eid, timeout_s=2.0)
 
 
 class TestOscillatorListSelection:
     """Selecting oscillators in the sidebar list."""
 
-    def test_clicking_item_expands_it(
-        self, editor: MultiScoperTestClient, two_oscillators, sidebar_page: SidebarPage
-    ):
+    def test_clicking_item_expands_it(self, editor: MultiScoperTestClient, two_oscillators, sidebar_page: SidebarPage):
         """
         Bug caught: click handler not setting selection state, or expanded
         height calculation wrong.
@@ -130,8 +89,7 @@ class TestOscillatorListSelection:
         el_after = editor.get_element(item0)
         assert el_after is not None
         assert el_after.height > height_before, (
-            f"Selected item 0 should be taller than when unselected; "
-            f"before={height_before}, after={el_after.height}"
+            f"Selected item 0 should be taller than when unselected; before={height_before}, after={el_after.height}"
         )
 
     def test_selecting_different_item_switches_expansion(
@@ -153,15 +111,16 @@ class TestOscillatorListSelection:
 
         sidebar_page.select_oscillator(1)
         editor.wait_until(
-            lambda: (e := editor.get_element(sidebar_page.item_id(1)))
-            and e.height >= item0_selected_height,
+            lambda: (e := editor.get_element(sidebar_page.item_id(1))) and e.height >= item0_selected_height,
             timeout_s=2.0,
             desc="item 1 to reach selected height after switching",
         )
 
         el0 = editor.get_element(sidebar_page.item_id(0))
         el1 = editor.get_element(sidebar_page.item_id(1))
-        assert el0 is not None and el1 is not None and el1.visible
+        assert el0 is not None
+        assert el1 is not None
+        assert el1.visible
         # Item 1 is now selected, so it MUST be the tall one. Item 0 must
         # have collapsed back — if both are at the selected height, the
         # list is multi-expanding (the actual bug).
@@ -178,16 +137,14 @@ class TestOscillatorListSelection:
 class TestListItemButtons:
     """Verify list item action buttons are present and sized correctly."""
 
-    BUTTONS = [
+    BUTTONS = (
         ("sidebar_oscillators_item_0_delete", "Delete"),
         ("sidebar_oscillators_item_0_settings", "Settings"),
         ("sidebar_oscillators_item_0_vis_btn", "Visibility"),
-    ]
+    )
 
-    @pytest.mark.parametrize("btn_id,label", BUTTONS)
-    def test_button_exists_and_has_size(
-        self, editor: MultiScoperTestClient, oscillator: str, btn_id: str, label: str
-    ):
+    @pytest.mark.parametrize(("btn_id", "label"), BUTTONS)
+    def test_button_exists_and_has_size(self, editor: MultiScoperTestClient, oscillator: str, btn_id: str, label: str):
         """
         Bug caught: button not rendered, or has zero width/height due to
         layout calculation error.
@@ -201,7 +158,7 @@ class TestListItemButtons:
             else:
                 pytest.fail(f"{label} button not registered (tried _vis_btn and _vis_toggle)")
         elif not editor.element_exists(btn_id):
-            assert False, f"{label} button '{btn_id}' must be registered"
+            raise AssertionError(f"{label} button '{btn_id}' must be registered")
 
         el = editor.get_element(btn_id)
         assert el is not None
@@ -240,9 +197,7 @@ class TestSidebarResize:
             pytest.fail("Sidebar width did not change -- resize may not be supported")
 
         sidebar_after = editor.get_element("sidebar")
-        assert sidebar_after.width != width_before, (
-            f"Expected width to change from {width_before}"
-        )
+        assert sidebar_after.width != width_before, f"Expected width to change from {width_before}"
 
 
 class TestOscillatorReorder:
@@ -263,9 +218,5 @@ class TestOscillatorReorder:
         oscs_after = editor.get_oscillators()
         id_order_after = [o["id"] for o in oscs_after]
 
-        assert id_order_after != id_order_before, (
-            "Oscillator order should change after reorder"
-        )
-        assert set(id_order_after) == set(id_order_before), (
-            "Reorder should not add or remove oscillators"
-        )
+        assert id_order_after != id_order_before, "Oscillator order should change after reorder"
+        assert set(id_order_after) == set(id_order_before), "Reorder should not add or remove oscillators"

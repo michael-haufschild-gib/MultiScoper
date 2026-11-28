@@ -13,23 +13,21 @@ What bugs these tests catch:
 import pytest
 from multiscoper_test_utils import MultiScoperTestClient
 
+STATUS_BAR_LABELS = (
+    ("statusBar_fps", "FPS"),
+    ("statusBar_cpu", "CPU"),
+    ("statusBar_mem", "Memory"),
+    ("statusBar_osc", "Oscillator count"),
+    ("statusBar_src", "Source count"),
+    ("statusBar_mode", "Render mode"),
+)
+
 
 class TestStatusBarVisibility:
     """Verify status bar labels are registered and visible."""
 
-    STATUS_BAR_LABELS = [
-        ("statusBar_fps", "FPS"),
-        ("statusBar_cpu", "CPU"),
-        ("statusBar_mem", "Memory"),
-        ("statusBar_osc", "Oscillator count"),
-        ("statusBar_src", "Source count"),
-        ("statusBar_mode", "Render mode"),
-    ]
-
-    @pytest.mark.parametrize("label_id,description", STATUS_BAR_LABELS)
-    def test_label_exists(
-        self, editor: MultiScoperTestClient, label_id: str, description: str
-    ):
+    @pytest.mark.parametrize(("label_id", "description"), STATUS_BAR_LABELS)
+    def test_label_exists(self, editor: MultiScoperTestClient, label_id: str, description: str):
         """
         Bug caught: status bar label not registered in element registry,
         making it impossible for tests to verify metrics display.
@@ -45,9 +43,7 @@ class TestStatusBarVisibility:
 class TestStatusBarContent:
     """Verify status bar labels show meaningful content."""
 
-    def test_oscillator_count_updates(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_oscillator_count_updates(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: oscillator count label not updating after add operation.
         """
@@ -63,9 +59,7 @@ class TestStatusBarContent:
         # Status bar is updated by a timer-based metrics controller; poll
         # until the label reflects the new oscillator count.
         editor.wait_until(
-            lambda: (el := editor.get_element(osc_label))
-            and el.extra.get("text")
-            and "1" in el.extra["text"],
+            lambda: (el := editor.get_element(osc_label)) and el.extra.get("text") and "1" in el.extra["text"],
             timeout_s=3.0,
             desc="oscillator count label to update",
         )
@@ -94,9 +88,7 @@ class TestStatusBarContent:
 class TestStatusBarDuringPlayback:
     """Verify status bar labels update meaningfully during audio activity."""
 
-    def test_fps_positive_during_playback(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_fps_positive_during_playback(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: FPS counter stuck at 0 when rendering is active because
         the metrics controller timer is not started.
@@ -109,17 +101,17 @@ class TestStatusBarDuringPlayback:
         assert osc_id is not None
 
         editor.transport_play()
-        editor.wait_until(
-            lambda: editor.is_playing(), timeout_s=2.0, desc="transport playing"
-        )
+        editor.wait_until(editor.is_playing, timeout_s=2.0, desc="transport playing")
         editor.set_track_audio(0, waveform="sine", frequency=440.0, amplitude=0.8)
 
         # FPS label should eventually show a positive value
         try:
             editor.wait_until(
-                lambda: (el := editor.get_element(fps_label))
-                and el.extra.get("text")
-                and any(c.isdigit() and c != "0" for c in el.extra["text"]),
+                lambda: (
+                    (el := editor.get_element(fps_label))
+                    and el.extra.get("text")
+                    and any(c.isdigit() and c != "0" for c in el.extra["text"])
+                ),
                 timeout_s=5.0,
                 desc="FPS label to show positive value",
             )
@@ -130,9 +122,40 @@ class TestStatusBarDuringPlayback:
         finally:
             editor.transport_stop()
 
-    def test_oscillator_count_after_delete(
+    def test_fps_reads_idle_when_nothing_moves_and_counts_frames_when_it_does(
         self, editor: MultiScoperTestClient, source_id: str
     ):
+        """
+        Bug caught: the readout counted the editor's ticks, so it showed about 60 FPS while
+        nothing was drawn (frames are drawn only when the picture changes) and "0.0 FPS" in the
+        error colour before its first reading.
+        """
+        fps_label = "statusBar_fps"
+
+        def text() -> str:
+            el = editor.get_element(fps_label)
+            return el.extra.get("text", "") if el else ""
+
+        assert editor.add_oscillator(source_id, name="Idle Test")
+        editor.wait_for_oscillator_count(1, timeout_s=3.0)
+        assert editor.set_track_audio(0, waveform="silence")
+        editor.transport_stop()
+        editor.wait_until(
+            lambda: text() == "Idle", timeout_s=6.0, desc=f"an idle display reading Idle (got '{text()}')"
+        )
+
+        editor.transport_play()
+        try:
+            assert editor.set_track_audio(0, waveform="sine", frequency=440.0, amplitude=0.8)
+            editor.wait_until(
+                lambda: text().endswith(" FPS") and int(text().split()[0]) >= 20,
+                timeout_s=6.0,
+                desc=f"a moving trace counted in frames (got '{text()}')",
+            )
+        finally:
+            editor.transport_stop()
+
+    def test_oscillator_count_after_delete(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: oscillator count label not decrementing after deletion.
         """
@@ -141,20 +164,14 @@ class TestStatusBarDuringPlayback:
             pytest.fail("Oscillator count label not registered")
 
         id1 = editor.add_oscillator(source_id, name="Count Del 1")
-        id2 = editor.add_oscillator(source_id, name="Count Del 2")
+        assert editor.add_oscillator(source_id, name="Count Del 2")
         editor.wait_for_oscillator_count(2, timeout_s=3.0)
 
-        # Wait for label to show 2
-        try:
-            editor.wait_until(
-                lambda: (el := editor.get_element(osc_label))
-                and el.extra.get("text")
-                and "2" in el.extra["text"],
-                timeout_s=3.0,
-                desc="osc count to show 2",
-            )
-        except TimeoutError:
-            pass
+        editor.wait_until(
+            lambda: (el := editor.get_element(osc_label)) and el.extra.get("text") and "2" in el.extra["text"],
+            timeout_s=3.0,
+            desc="osc count to show 2",
+        )
 
         # Delete one
         editor.delete_oscillator(id1)
@@ -163,9 +180,7 @@ class TestStatusBarDuringPlayback:
         # Wait for label to update
         try:
             editor.wait_until(
-                lambda: (el := editor.get_element(osc_label))
-                and el.extra.get("text")
-                and "1" in el.extra["text"],
+                lambda: (el := editor.get_element(osc_label)) and el.extra.get("text") and "1" in el.extra["text"],
                 timeout_s=3.0,
                 desc="osc count to update after delete",
             )
@@ -174,9 +189,7 @@ class TestStatusBarDuringPlayback:
             text = el.extra.get("text", "") if el else ""
             pytest.fail(f"Osc count label did not update after delete, got '{text}'")
 
-    def test_render_mode_label_updates_after_gpu_toggle(
-        self, editor: MultiScoperTestClient
-    ):
+    def test_render_mode_label_updates_after_gpu_toggle(self, editor: MultiScoperTestClient):
         """
         Bug caught: render mode label showing stale value after GPU toggle.
         """
@@ -193,34 +206,23 @@ class TestStatusBarDuringPlayback:
         if not editor.element_exists(toggle_id):
             pytest.fail("GPU toggle not registered")
 
-        # Record current mode text
-        el_before = editor.get_element(mode_label)
-        text_before = el_before.extra.get("text", "") if el_before else ""
+        def label_text():
+            el = editor.get_element(mode_label)
+            return el.extra.get("text", "") if el else ""
 
-        # Toggle
-        editor.click(toggle_id)
+        text_before = label_text()
+        assert text_before in ("OpenGL", "Software"), f"unexpected render mode label '{text_before}'"
+        toggled = "Software" if text_before == "OpenGL" else "OpenGL"
 
-        # Wait for mode label to change
-        try:
-            editor.wait_until(
-                lambda: (el := editor.get_element(mode_label))
-                and el.extra.get("text", "") != text_before,
-                timeout_s=3.0,
-                desc="render mode label to update",
-            )
-        except TimeoutError:
-            pass  # Label may not change if text format doesn't include mode name
+        assert editor.click(toggle_id)
+        editor.wait_until(lambda: label_text() == toggled, timeout_s=3.0, desc=f"render mode label to read {toggled}")
 
-        # Toggle back
-        editor.click(toggle_id)
+        assert editor.click(toggle_id)
+        editor.wait_until(
+            lambda: label_text() == text_before, timeout_s=3.0, desc=f"render mode label back to {text_before}"
+        )
 
-        # System should be stable
-        state = editor.get_transport_state()
-        assert state is not None
-
-    def test_all_labels_have_text_during_activity(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_all_labels_have_text_during_activity(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: status bar labels showing empty strings during active
         rendering, indicating the metrics controller is not feeding data.
@@ -229,35 +231,19 @@ class TestStatusBarDuringPlayback:
         assert osc_id is not None
 
         editor.transport_play()
-        editor.wait_until(
-            lambda: editor.is_playing(), timeout_s=2.0, desc="transport playing"
-        )
+        editor.wait_until(editor.is_playing, timeout_s=2.0, desc="transport playing")
         editor.set_track_audio(0, waveform="sine", frequency=440.0, amplitude=0.8)
 
-        # Wait for metrics to populate
-        try:
-            editor.wait_until(
-                lambda: (el := editor.get_element("statusBar_fps"))
-                and el.extra.get("text"),
-                timeout_s=5.0,
-                desc="FPS label to have text",
-            )
-        except TimeoutError:
-            pass
+        def empty_labels():
+            return [
+                label_id
+                for label_id, _ in STATUS_BAR_LABELS
+                if not ((el := editor.get_element(label_id)) and el.extra.get("text"))
+            ]
 
-        labels_with_text = 0
-        for label_id in ["statusBar_fps", "statusBar_cpu", "statusBar_mem",
-                         "statusBar_osc", "statusBar_src", "statusBar_mode"]:
-            el = editor.get_element(label_id)
-            if el and el.extra.get("text"):
-                labels_with_text += 1
-
+        # Metrics refresh on a timer; every label must have text within a few ticks.
+        editor.wait_until(lambda: not empty_labels(), timeout_s=5.0, desc="every status bar label to have text")
         editor.transport_stop()
-
-        assert labels_with_text >= 3, (
-            f"At least 3 status bar labels should have text during activity, "
-            f"got {labels_with_text}"
-        )
 
     def test_labels_survive_editor_lifecycle(self, client: MultiScoperTestClient):
         """
@@ -267,17 +253,18 @@ class TestStatusBarDuringPlayback:
         client.reset_state()
         client.wait_until(
             lambda: len(client.get_oscillators()) == 0,
-            timeout_s=3.0, desc="state reset",
+            timeout_s=3.0,
+            desc="state reset",
         )
         client.open_editor()
 
         labels = ["statusBar_fps", "statusBar_osc", "statusBar_src"]
-        found_before = sum(1 for l in labels if client.element_exists(l))
+        found_before = sum(1 for label in labels if client.element_exists(label))
 
         client.close_editor()
         client.open_editor()
 
-        found_after = sum(1 for l in labels if client.element_exists(l))
+        found_after = sum(1 for label in labels if client.element_exists(label))
         client.close_editor()
 
         assert found_after >= found_before, (

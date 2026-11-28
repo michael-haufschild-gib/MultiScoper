@@ -41,11 +41,11 @@ Assertions
 
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 
 import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
 
 
@@ -80,7 +80,8 @@ def two_track_session(client: MultiScoperTestClient):
 
     t0 = client.add_track("Track A")
     t1 = client.add_track("Track B")
-    assert t0 is not None and t1 is not None, "add_track must succeed"
+    assert t0 is not None, "add_track must succeed"
+    assert t1 is not None, "add_track must succeed"
 
     client.open_editor(track_id=0)
     yield client
@@ -92,15 +93,12 @@ def two_track_session(client: MultiScoperTestClient):
 
 
 class TestProjectSaveReload:
-    def test_bundle_contains_one_entry_per_track(
-        self, two_track_session: MultiScoperTestClient, bundle_path: str
-    ):
+    def test_bundle_contains_one_entry_per_track(self, two_track_session: MultiScoperTestClient, bundle_path: str):
         """``/project/save`` writes a JSON bundle whose ``tracks`` array
         has exactly one entry per live track, with ``xml`` populated."""
         data = _post(two_track_session, "/project/save", {"path": bundle_path})
         assert data.get("trackCount") == 2, data
 
-        import json
         with open(bundle_path) as f:
             bundle = json.load(f)
         assert "tracks" in bundle
@@ -112,9 +110,7 @@ class TestProjectSaveReload:
             # what lets sessions recreate the same SourceIds.
             assert "trackIdentifier" in entry["xml"], entry["xml"][:200]
 
-    def test_close_tears_down_every_track(
-        self, two_track_session: MultiScoperTestClient, bundle_path: str
-    ):
+    def test_close_tears_down_every_track(self, two_track_session: MultiScoperTestClient, bundle_path: str):
         """After /project/close the DAW has no live tracks and the shared
         InstanceRegistry is empty."""
         _post(two_track_session, "/project/save", {"path": bundle_path})
@@ -125,9 +121,7 @@ class TestProjectSaveReload:
         # get_sources hits the shared registry — expected empty after close.
         assert two_track_session.get_sources() == []
 
-    def test_reopen_restores_same_source_ids(
-        self, two_track_session: MultiScoperTestClient, bundle_path: str
-    ):
+    def test_reopen_restores_same_source_ids(self, two_track_session: MultiScoperTestClient, bundle_path: str):
         """Reopening a saved bundle registers each track under the SAME
         SourceId it had before close. This is the invariant that lets
         cross-instance oscillator bindings survive a project reload."""
@@ -159,6 +153,7 @@ class TestProjectSaveReload:
         tracks = two_track_session.get_tracks()
         track_a_source = next(t["sourceId"] for t in tracks if t["index"] == 0)
         track_b_source = next(t["sourceId"] for t in tracks if t["index"] == 1)
+        assert track_a_source != track_b_source, "precondition: each track publishes its own source"
 
         # Track 0's editor auto-creates a default oscillator on open; clear
         # so the test owns the state entirely.
@@ -190,8 +185,7 @@ class TestProjectSaveReload:
         post_tracks = two_track_session.get_tracks()
         track_b_source_after = next(t["sourceId"] for t in post_tracks if t["index"] == 1)
         assert track_b_source_after == track_b_source, (
-            "Track B's sourceId must be stable across save/reopen — otherwise the "
-            "whole fix is meaningless."
+            "Track B's sourceId must be stable across save/reopen — otherwise the whole fix is meaningless."
         )
 
         post_oscs = two_track_session.get_oscillators_for_track(0)

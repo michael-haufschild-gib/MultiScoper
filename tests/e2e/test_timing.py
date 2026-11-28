@@ -22,6 +22,7 @@ def wait_for_samples(client: MultiScoperTestClient, predicate, desc: str, timeou
         desc=desc,
     )
 
+
 # Actual test IDs from TimingSidebarSection.cpp:
 #   sidebar_timing_modeToggle          (parent bar)
 #   sidebar_timing_modeToggle_time     (TIME segment button)
@@ -111,9 +112,7 @@ class TestTimeIntervalField:
         assert c.set_slider(INTERVAL_FIELD, 50.0), "Field should accept value 50"
         assert c.set_slider(INTERVAL_FIELD, 200.0), "Field should accept value 200"
 
-    def test_interval_change_affects_display_samples(
-        self, timing_section: MultiScoperTestClient, source_id: str
-    ):
+    def test_interval_change_affects_display_samples(self, timing_section: MultiScoperTestClient, source_id: str):
         """
         Bug caught: changing time interval does not recalculate displaySamples.
         """
@@ -137,9 +136,7 @@ class TestTimeIntervalField:
             desc="display samples to be positive at 100ms interval",
         )
         samples_100 = c.get_display_samples()
-        assert samples_100 > 0, (
-            f"displaySamples should be positive at 100ms interval, got {samples_100}"
-        )
+        assert samples_100 > 0, f"displaySamples should be positive at 100ms interval, got {samples_100}"
 
         c.set_slider(INTERVAL_FIELD, 200.0)
         # Wait for display samples to change from the 100ms value
@@ -152,8 +149,7 @@ class TestTimeIntervalField:
 
         # 200ms should produce roughly 2x the samples of 100ms
         assert samples_200 > samples_100, (
-            f"200ms interval should have more samples than 100ms: "
-            f"{samples_200} vs {samples_100}"
+            f"200ms interval should have more samples than 100ms: {samples_200} vs {samples_100}"
         )
 
     def test_extreme_values(self, timing_section: MultiScoperTestClient):
@@ -194,21 +190,15 @@ class TestMelodicMode:
         # Ensure Time mode and record samples
         c.click(TIME_SEG)
         time_samples = c.get_display_samples()
-        assert time_samples > 0, (
-            f"Time mode should produce positive displaySamples, got {time_samples}"
-        )
+        assert time_samples > 0, f"Time mode should produce positive displaySamples, got {time_samples}"
 
         # Switch to Melodic
         c.click(MELODIC_SEG)
 
         melodic_samples = c.get_display_samples()
-        assert melodic_samples > 0, (
-            f"Melodic mode should produce positive displaySamples, got {melodic_samples}"
-        )
+        assert melodic_samples > 0, f"Melodic mode should produce positive displaySamples, got {melodic_samples}"
 
-    def test_bpm_change_affects_melodic_samples(
-        self, timing_section: MultiScoperTestClient, source_id: str
-    ):
+    def test_bpm_change_affects_melodic_samples(self, timing_section: MultiScoperTestClient, source_id: str):
         """
         Bug caught: BPM changes not recalculating displaySamples in melodic mode.
         Known failure: displaySamples does not change after BPM change in melodic mode.
@@ -239,9 +229,7 @@ class TestMelodicMode:
             desc="display samples positive at 120 BPM",
         )
         samples_120 = c.get_display_samples()
-        assert samples_120 > 0, (
-            f"displaySamples should be positive at 120 BPM, got {samples_120}"
-        )
+        assert samples_120 > 0, f"displaySamples should be positive at 120 BPM, got {samples_120}"
 
         # Set BPM to 60 (half speed = double samples per beat)
         c.set_bpm(60.0)
@@ -254,15 +242,12 @@ class TestMelodicMode:
         samples_60 = c.get_display_samples()
 
         assert samples_60 > samples_120, (
-            f"60 BPM should have more samples than 120 BPM "
-            f"(got {samples_60} vs {samples_120})"
+            f"60 BPM should have more samples than 120 BPM (got {samples_60} vs {samples_120})"
         )
 
         c.set_bpm(120.0)
 
-    def test_note_dropdown_exists_in_melodic_mode(
-        self, timing_section: MultiScoperTestClient
-    ):
+    def test_note_dropdown_exists_in_melodic_mode(self, timing_section: MultiScoperTestClient):
         """
         Bug caught: note interval dropdown not rendered when switching
         to melodic mode, leaving the user unable to select a note interval.
@@ -309,49 +294,26 @@ class TestMelodicMode:
         # Record samples with first item
         c.wait_until(
             lambda: c.get_display_samples() > 0,
-            timeout_s=3.0, desc="display samples positive",
+            timeout_s=3.0,
+            desc="display samples positive",
         )
         samples_first = c.get_display_samples()
 
-        # Cycle through candidate items — at least one must produce a
-        # displaySamples change. If no item changes the sample count, the
-        # dropdown is cosmetic (the bug this test catches). Previously the
-        # wait was wrapped in `except TimeoutError: pass`, which silently
-        # passed the test even when the dropdown was completely disconnected
-        # from the timing engine — the exact regression the docstring claims
-        # to detect.
+        # Any note other than the selected one is a different length, so it must change
+        # displaySamples; a dropdown that does not is cosmetic (the bug this test catches)
         def _item_id(itm):
             return str(itm.get("id", itm) if isinstance(itm, dict) else itm)
 
-        # Candidate list: first and last differ in nearly all musical-note
-        # dropdowns. If only one is selectable-distinct (e.g. current is
-        # already items[-1]), the other will change things.
-        candidates = [items[0], items[-1]] if len(items) >= 2 else list(items)
-        changed = False
-        samples_after = samples_first
-        for candidate in candidates:
-            c.select_dropdown_item(NOTE_DROPDOWN, _item_id(candidate))
-            try:
-                c.wait_until(
-                    lambda: c.get_display_samples() != samples_first,
-                    timeout_s=2.0,
-                    desc="display samples to change after note selection",
-                )
-                changed = True
-                samples_after = c.get_display_samples()
-                break
-            except TimeoutError:
-                continue
-
-        tried = [_item_id(c) for c in candidates]
-        assert changed, (
-            f"Selecting note interval items must change displaySamples — "
-            f"tried {tried!r}, samples stayed at {samples_first} "
-            f"(dropdown appears cosmetic)"
+        selected = str(el.extra.get("selectedId", ""))
+        other = next(_item_id(itm) for itm in items if _item_id(itm) != selected)
+        assert c.select_dropdown_item(NOTE_DROPDOWN, other)
+        c.wait_until(
+            lambda: c.get_display_samples() != samples_first,
+            timeout_s=2.0,
+            desc=f"displaySamples to change from {samples_first} after selecting note {other!r}",
         )
-        assert samples_after > 0, (
-            f"displaySamples should be positive after note selection, got {samples_after}"
-        )
+        samples_after = c.get_display_samples()
+        assert samples_after > 0, f"displaySamples should be positive after note selection, got {samples_after}"
 
 
 class TestWaveformModeDropdown:
@@ -369,9 +331,7 @@ class TestWaveformModeDropdown:
         assert el is not None
         assert el.visible, "Waveform mode dropdown should be visible"
 
-    def test_waveform_mode_selection_does_not_crash(
-        self, timing_section: MultiScoperTestClient
-    ):
+    def test_waveform_mode_selection_does_not_crash(self, timing_section: MultiScoperTestClient):
         """
         Bug caught: selecting a waveform mode causes null dereference or
         enum mismatch in the rendering pipeline.
@@ -391,9 +351,7 @@ class TestWaveformModeDropdown:
 
         # Core assertion: harness survived cycling all waveform modes
         state = c.get_transport_state()
-        assert state is not None, (
-            "Harness should be responsive after cycling waveform modes"
-        )
+        assert state is not None, "Harness should be responsive after cycling waveform modes"
 
 
 class TestHostSyncToggle:
@@ -414,9 +372,7 @@ class TestHostSyncToggle:
         state = c.get_transport_state()
         assert state is not None, "Harness should be responsive after sync toggle"
 
-    def test_sync_toggle_does_not_crash_during_playback(
-        self, timing_section: MultiScoperTestClient, source_id: str
-    ):
+    def test_sync_toggle_does_not_crash_during_playback(self, timing_section: MultiScoperTestClient, source_id: str):
         """
         Bug caught: toggling host sync while audio is playing causes the
         timing engine to switch between BPM sources mid-calculation,
@@ -431,7 +387,7 @@ class TestHostSyncToggle:
         c.wait_for_oscillator_count(1, timeout_s=3.0)
 
         c.transport_play()
-        c.wait_until(lambda: c.is_playing(), timeout_s=2.0, desc="transport playing")
+        c.wait_until(c.is_playing, timeout_s=2.0, desc="transport playing")
 
         # Toggle sync while playing
         c.click(SYNC_TOGGLE)
@@ -439,9 +395,7 @@ class TestHostSyncToggle:
         # System should remain stable
         assert c.is_playing(), "Transport should still be playing after sync toggle"
         samples = c.get_display_samples()
-        assert samples > 0, (
-            f"displaySamples should be positive after sync toggle, got {samples}"
-        )
+        assert samples > 0, f"displaySamples should be positive after sync toggle, got {samples}"
 
         # Toggle back
         c.click(SYNC_TOGGLE)
@@ -466,8 +420,9 @@ class TestHostSyncToggle:
         # Wait for state change
         try:
             c.wait_until(
-                lambda: (e := c.get_element(SYNC_TOGGLE))
-                and e.extra.get("toggled", e.extra.get("value")) != toggled_before,
+                lambda: (
+                    (e := c.get_element(SYNC_TOGGLE)) and e.extra.get("toggled", e.extra.get("value")) != toggled_before
+                ),
                 timeout_s=2.0,
                 desc="sync toggle state to change",
             )
@@ -480,8 +435,7 @@ class TestHostSyncToggle:
         toggled_after = el_after.extra.get("toggled", el_after.extra.get("value")) if el_after else None
 
         assert toggled_after != toggled_before, (
-            f"Sync toggle state must change on click: "
-            f"before={toggled_before}, after={toggled_after}"
+            f"Sync toggle state must change on click: before={toggled_before}, after={toggled_after}"
         )
 
         # Toggle back to restore
@@ -491,17 +445,14 @@ class TestHostSyncToggle:
         toggled_restored = el_restored.extra.get("toggled", el_restored.extra.get("value")) if el_restored else None
 
         assert toggled_restored == toggled_before, (
-            f"Sync toggle should restore on second click: "
-            f"expected={toggled_before}, got={toggled_restored}"
+            f"Sync toggle should restore on second click: expected={toggled_before}, got={toggled_restored}"
         )
 
 
 class TestTimingPersistence:
     """Timing settings survive oscillator selection and editor close/reopen."""
 
-    def test_selecting_oscillator_does_not_reset_timing(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_selecting_oscillator_does_not_reset_timing(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: the specific regression where clicking an oscillator
         in the sidebar reset the timing interval to default ~46ms.
@@ -525,22 +476,17 @@ class TestTimingPersistence:
         editor.set_slider(INTERVAL_FIELD, 10.0)
 
         samples_before = editor.get_display_samples()
-        assert samples_before > 0, (
-            f"displaySamples should be positive after setting interval, got {samples_before}"
-        )
+        assert samples_before > 0, f"displaySamples should be positive after setting interval, got {samples_before}"
 
         # Click on an oscillator
         editor.click("sidebar_oscillators_item_0")
 
         samples_after = editor.get_display_samples()
-        assert samples_after > 0, (
-            f"displaySamples should be positive after clicking oscillator, got {samples_after}"
-        )
+        assert samples_after > 0, f"displaySamples should be positive after clicking oscillator, got {samples_after}"
 
         ratio = samples_after / samples_before
         assert 0.5 < ratio < 2.0, (
-            f"Timing reset after oscillator click: "
-            f"{samples_before} -> {samples_after} (ratio {ratio:.2f})"
+            f"Timing reset after oscillator click: {samples_before} -> {samples_after} (ratio {ratio:.2f})"
         )
 
     def test_timing_survives_editor_close_reopen(self, client: MultiScoperTestClient):
@@ -550,7 +496,8 @@ class TestTimingPersistence:
         client.reset_state()
         client.wait_until(
             lambda: len(client.get_oscillators()) == 0,
-            timeout_s=3.0, desc="state reset",
+            timeout_s=3.0,
+            desc="state reset",
         )
         client.open_editor()
 
@@ -567,9 +514,7 @@ class TestTimingPersistence:
 
         client.set_slider(INTERVAL_FIELD, 75.0)
         samples_before = client.get_display_samples()
-        assert samples_before > 0, (
-            f"displaySamples should be positive after setting interval, got {samples_before}"
-        )
+        assert samples_before > 0, f"displaySamples should be positive after setting interval, got {samples_before}"
 
         client.close_editor()
         client.open_editor()
@@ -580,11 +525,7 @@ class TestTimingPersistence:
         samples_after = client.get_display_samples()
         client.close_editor()
 
-        assert samples_after > 0, (
-            f"displaySamples should be positive after reopen, got {samples_after}"
-        )
+        assert samples_after > 0, f"displaySamples should be positive after reopen, got {samples_after}"
 
         ratio = samples_after / samples_before
-        assert 0.5 < ratio < 2.0, (
-            f"Timing changed after reopen: {samples_before} -> {samples_after}"
-        )
+        assert 0.5 < ratio < 2.0, f"Timing changed after reopen: {samples_before} -> {samples_after}"

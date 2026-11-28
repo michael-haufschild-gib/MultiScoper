@@ -23,9 +23,7 @@ class TestSourceListAPI:
         test harness, making oscillator creation impossible.
         """
         sources = client.get_sources()
-        assert len(sources) > 0, (
-            "Test harness should register at least 1 audio source"
-        )
+        assert len(sources) > 0, "Test harness should register at least 1 audio source"
 
     def test_source_has_id(self, client: MultiScoperTestClient):
         """
@@ -36,9 +34,7 @@ class TestSourceListAPI:
             pytest.fail("No sources available")
 
         for source in sources:
-            assert "id" in source and source["id"], (
-                f"Source should have non-empty id, got: {source}"
-            )
+            assert source.get("id"), f"Source should have non-empty id, got: {source}"
 
     def test_source_ids_are_unique(self, client: MultiScoperTestClient):
         """
@@ -50,9 +46,7 @@ class TestSourceListAPI:
             pytest.fail("Need 2+ sources to test uniqueness")
 
         ids = [s["id"] for s in sources]
-        assert len(ids) == len(set(ids)), (
-            f"Source IDs should be unique, got duplicates: {ids}"
-        )
+        assert len(ids) == len(set(ids)), f"Source IDs should be unique, got duplicates: {ids}"
 
     def test_source_has_name(self, client: MultiScoperTestClient):
         """
@@ -64,17 +58,13 @@ class TestSourceListAPI:
             pytest.fail("No sources available")
 
         for source in sources:
-            assert "name" in source, (
-                f"Source should have name field, got keys: {list(source.keys())}"
-            )
+            assert "name" in source, f"Source should have name field, got keys: {list(source.keys())}"
 
 
 class TestSourceBinding:
     """Verify oscillators bind correctly to sources."""
 
-    def test_oscillator_bound_to_specified_source(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_oscillator_bound_to_specified_source(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: oscillator creation ignoring the sourceId parameter
         and binding to a random/default source.
@@ -85,13 +75,10 @@ class TestSourceBinding:
         osc = editor.get_oscillator_by_id(osc_id)
         assert osc is not None
         assert osc.get("sourceId") == source_id, (
-            f"Oscillator should be bound to source '{source_id}', "
-            f"got '{osc.get('sourceId')}'"
+            f"Oscillator should be bound to source '{source_id}', got '{osc.get('sourceId')}'"
         )
 
-    def test_multiple_oscillators_same_source(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_multiple_oscillators_same_source(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: source binding uses a one-to-one mapping that prevents
         multiple oscillators from using the same source.
@@ -106,9 +93,7 @@ class TestSourceBinding:
         assert osc1.get("sourceId") == source_id
         assert osc2.get("sourceId") == source_id
 
-    def test_source_in_diagnostic_snapshot(
-        self, editor: MultiScoperTestClient
-    ):
+    def test_source_in_diagnostic_snapshot(self, editor: MultiScoperTestClient):
         """
         Bug caught: sources section missing from diagnostic snapshot,
         making scenario-based tests unable to verify source state.
@@ -118,6 +103,4 @@ class TestSourceBinding:
             pytest.fail("Snapshot API not available")
 
         sources = snap.get("sources", [])
-        assert len(sources) > 0, (
-            "Diagnostic snapshot should include sources"
-        )
+        assert len(sources) > 0, "Diagnostic snapshot should include sources"

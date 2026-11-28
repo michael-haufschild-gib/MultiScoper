@@ -22,10 +22,6 @@ What bugs these tests catch:
 
 from __future__ import annotations
 
-import os
-
-import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
 
 
@@ -37,28 +33,18 @@ def _write_xml(tmp_path, name: str, content: str) -> str:
 
 
 class TestEmptyAndTrivialXML:
-    def test_empty_file_fails_cleanly(
-        self, editor: MultiScoperTestClient, tmp_path
-    ):
+    def test_empty_file_fails_cleanly(self, editor: MultiScoperTestClient, tmp_path):
         """Bug caught: empty file crashes the XML parser."""
         path = _write_xml(tmp_path, "empty.xml", "")
-        ok = editor.load_state(path)
-        # Either reject (False) or silently succeed with no-op — must
-        # not crash.  The harness must remain responsive.
+        assert editor.load_state(path) is False, "an empty file is not a session"
         assert editor.health_check()["data"]["status"] == "ok"
-        # State should be coherent regardless of accept/reject.
-        _ = editor.get_oscillators()
 
-    def test_whitespace_only_file(
-        self, editor: MultiScoperTestClient, tmp_path
-    ):
+    def test_whitespace_only_file(self, editor: MultiScoperTestClient, tmp_path):
         path = _write_xml(tmp_path, "whitespace.xml", "   \n\t  \r\n  ")
         editor.load_state(path)
         assert editor.health_check()["data"]["status"] == "ok"
 
-    def test_non_xml_content(
-        self, editor: MultiScoperTestClient, tmp_path
-    ):
+    def test_non_xml_content(self, editor: MultiScoperTestClient, tmp_path):
         """Bug caught: XML parser accepts JSON because it's looking for
         any '<' and silently treats everything else as CDATA."""
         path = _write_xml(tmp_path, "json.xml", '{"oscillators": [], "panes": []}')
@@ -67,9 +53,7 @@ class TestEmptyAndTrivialXML:
 
 
 class TestTruncatedXML:
-    def test_truncated_midway(
-        self, editor: MultiScoperTestClient, source_id: str, tmp_path
-    ):
+    def test_truncated_midway(self, editor: MultiScoperTestClient, source_id: str, tmp_path):
         """Save a real state, truncate it, load — must not leave
         plugin partially-initialized."""
         editor.add_oscillator(source_id, name="Full")
@@ -98,54 +82,43 @@ class TestTruncatedXML:
 
 
 class TestMalformedStructure:
-    def test_root_element_wrong(
-        self, editor: MultiScoperTestClient, tmp_path
-    ):
+    def test_root_element_wrong(self, editor: MultiScoperTestClient, tmp_path):
         path = _write_xml(tmp_path, "wrong_root.xml", "<RandomRoot></RandomRoot>")
         editor.load_state(path)
         assert editor.health_check()["data"]["status"] == "ok"
 
-    def test_unclosed_tag(
-        self, editor: MultiScoperTestClient, tmp_path
-    ):
+    def test_unclosed_tag(self, editor: MultiScoperTestClient, tmp_path):
         path = _write_xml(tmp_path, "unclosed.xml", "<MultiScoperState><Oscillator")
         editor.load_state(path)
         assert editor.health_check()["data"]["status"] == "ok"
 
-    def test_mismatched_closing_tag(
-        self, editor: MultiScoperTestClient, tmp_path
-    ):
-        path = _write_xml(tmp_path, "mismatch.xml",
-                          "<MultiScoperState><Oscillator/></Panes>")
+    def test_mismatched_closing_tag(self, editor: MultiScoperTestClient, tmp_path):
+        path = _write_xml(tmp_path, "mismatch.xml", "<MultiScoperState><Oscillator/></Panes>")
         editor.load_state(path)
         assert editor.health_check()["data"]["status"] == "ok"
 
 
 class TestNonexistentPath:
-    def test_load_missing_file(self, editor: MultiScoperTestClient):
+    def test_load_missing_file(self, editor: MultiScoperTestClient, tmp_path):
         """Loading a path that does not exist must fail cleanly."""
-        ok = editor.load_state("/tmp/multiscoper_e2e_does_not_exist.xml")
+        ok = editor.load_state(str(tmp_path / "multiscoper_e2e_does_not_exist.xml"))
         assert not ok, "load_state of missing path must return False"
         assert editor.health_check()["data"]["status"] == "ok"
 
-    def test_state_still_usable_after_failed_load(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_state_still_usable_after_failed_load(self, editor: MultiScoperTestClient, source_id: str, tmp_path):
         """After a failed load, the plugin must remain usable."""
-        editor.load_state("/tmp/multiscoper_e2e_still_not_here.xml")
+        assert editor.load_state(str(tmp_path / "multiscoper_e2e_still_not_here.xml")) is False
         new_id = editor.add_oscillator(source_id, name="PostFailedLoad")
         assert new_id is not None
         editor.wait_for_oscillator_count(1, timeout_s=3.0)
 
 
 class TestRepeatedFailedLoads:
-    def test_ten_failed_loads_in_a_row(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_ten_failed_loads_in_a_row(self, editor: MultiScoperTestClient, source_id: str, tmp_path):
         """Rapid failed-load storm must not leak resources or clog the
         state machine."""
         for i in range(10):
-            editor.load_state(f"/tmp/msloop_does_not_exist_{i}.xml")
+            assert editor.load_state(str(tmp_path / f"missing_{i}.xml")) is False
 
         # Plugin must still accept an add.
         osc_id = editor.add_oscillator(source_id, name="StillAlive")

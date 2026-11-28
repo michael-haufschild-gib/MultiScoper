@@ -16,8 +16,6 @@ What bugs these tests catch:
 
 from __future__ import annotations
 
-import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
 
 
@@ -35,9 +33,7 @@ class TestFocusableElementsRegisterCorrectly:
     editor so typing lands in the text buffer.
     """
 
-    def test_add_dialog_buttons_focusable(
-        self, editor: MultiScoperTestClient
-    ):
+    def test_add_dialog_buttons_focusable(self, editor: MultiScoperTestClient):
         """OK and Cancel buttons in add dialog are focusable — the
         floor-level accessibility requirement for modals."""
         editor.click("sidebar_addOscillator")
@@ -49,46 +45,32 @@ class TestFocusableElementsRegisterCorrectly:
             ):
                 el = editor.get_element(test_id)
                 assert el is not None, f"{test_id} must be registered"
-                assert el.extra.get("focusable", False) is True, (
-                    f"{test_id} must advertise focusable=True"
-                )
+                assert el.extra.get("focusable", False) is True, f"{test_id} must advertise focusable=True"
         finally:
             editor.click("addOscillatorDialog_cancelBtn")
             editor.wait_for_not_visible("addOscillatorDialog", timeout_s=3.0)
 
-    def test_config_popup_buttons_focusable(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_config_popup_buttons_focusable(self, editor: MultiScoperTestClient, oscillator: str):
         editor.click("sidebar_oscillators_item_0_settings")
         editor.wait_for_visible("configPopup", timeout_s=3.0)
         try:
             el = editor.get_element("configPopup_closeBtn")
-            assert el is not None and el.extra.get("focusable", False) is True, (
-                "configPopup_closeBtn must be focusable"
-            )
+            assert el is not None, "configPopup_closeBtn must be focusable"
+            assert el.extra.get("focusable", False) is True, "configPopup_closeBtn must be focusable"
         finally:
             editor.click("configPopup_closeBtn")
             editor.wait_for_not_visible("configPopup", timeout_s=3.0)
 
-    def test_multiscoper_textfield_wrapper_is_focusable(
-        self, editor: MultiScoperTestClient
-    ):
-        """MultiScoperTextField's outer wrapper now advertises
-        wantsKeyboardFocus=true so Tab / screen-reader traversal can
-        discover it.  focusGained on the wrapper redirects
-        grabKeyboardFocus() to the inner TextEditor so typing lands in
-        the buffer.  Previously this assertion expected False — the
-        accessibility gap documented here has been closed.
-        """
+    def test_multiscoper_textfield_is_focusable(self, editor: MultiScoperTestClient):
+        """A text field is reachable from the keyboard: its inner editor is its one Tab stop
+        (the wrapper is not a second one, which made Shift+Tab bounce back into the field)."""
         editor.click("sidebar_addOscillator")
         editor.wait_for_visible("addOscillatorDialog", timeout_s=3.0)
         try:
             el = editor.get_element("addOscillatorDialog_nameField")
             assert el is not None
             assert el.extra.get("focusable", False) is True, (
-                "MultiScoperTextField wrapper must advertise focusable=True "
-                "for keyboard / a11y discovery — setWantsKeyboardFocus(true) "
-                "may have regressed"
+                "a text field must be reachable from the keyboard (its inner editor takes focus)"
             )
         finally:
             editor.click("addOscillatorDialog_cancelBtn")
@@ -106,9 +88,7 @@ class TestExplicitFocusSet:
     would upgrade these to assert actual focus outcome.
     """
 
-    def test_focus_api_callable_on_add_dialog_controls(
-        self, editor: MultiScoperTestClient
-    ):
+    def test_focus_api_callable_on_add_dialog_controls(self, editor: MultiScoperTestClient):
         editor.click("sidebar_addOscillator")
         editor.wait_for_visible("addOscillatorDialog", timeout_s=3.0)
         try:
@@ -125,9 +105,7 @@ class TestExplicitFocusSet:
             editor.click("addOscillatorDialog_cancelBtn")
             editor.wait_for_not_visible("addOscillatorDialog", timeout_s=3.0)
 
-    def test_get_focused_always_returns_dict(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_get_focused_always_returns_dict(self, editor: MultiScoperTestClient, oscillator: str):
         """get_focused must return a dict (possibly with empty
         elementId) — never null.  Bug caught: helper throws on
         no-focus because it dereferences null."""
@@ -139,9 +117,7 @@ class TestExplicitFocusSet:
 class TestTabNavigationWithinModal:
     """Tab moves focus between controls within the open modal."""
 
-    def test_focus_next_callable_without_crash(
-        self, editor: MultiScoperTestClient
-    ):
+    def test_focus_next_callable_without_crash(self, editor: MultiScoperTestClient):
         """focus_next() is callable regardless of current focus state.
         Bug caught: handler crashes when no element has focus."""
         for _ in range(3):

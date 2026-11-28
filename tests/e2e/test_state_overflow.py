@@ -14,15 +14,11 @@ What bugs these tests catch:
 
 from __future__ import annotations
 
-import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
 
 
 class TestManyOscillators:
-    def test_many_oscillators_all_register(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_many_oscillators_all_register(self, editor: MultiScoperTestClient, source_id: str):
         """Bug caught: adding N > some-internal-cap silently fails
         without error.
 
@@ -52,15 +48,11 @@ class TestManyOscillators:
             test_id = f"sidebar_oscillators_item_{i}"
             if editor.element_exists(test_id):
                 unique_item_ids.add(test_id)
-        assert len(unique_item_ids) >= 5, (
-            f"at least the top of the list must be reachable, got {len(unique_item_ids)}"
-        )
+        assert len(unique_item_ids) >= 5, f"at least the top of the list must be reachable, got {len(unique_item_ids)}"
 
 
 class TestManyPanes:
-    def test_ten_panes_added_and_registered(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_ten_panes_added_and_registered(self, editor: MultiScoperTestClient, source_id: str):
         """Bug caught: pane container doesn't grow past the first
         visible area — new panes rendered off-screen."""
         editor.add_oscillator(source_id, name="PaneSeed")
@@ -70,23 +62,17 @@ class TestManyPanes:
             pid = editor.add_pane(f"Pane{i:02d}")
             if pid:
                 panes_added.append(pid)
-        assert len(panes_added) == 10, (
-            f"expected 10 new panes, got {len(panes_added)}"
-        )
+        assert len(panes_added) == 10, f"expected 10 new panes, got {len(panes_added)}"
         panes = editor.get_panes()
-        assert len(panes) >= 1 + len(panes_added), (
-            f"pane count must reflect additions, got {len(panes)}"
-        )
+        assert len(panes) >= 1 + len(panes_added), f"pane count must reflect additions, got {len(panes)}"
 
 
 class TestLargeStateRoundTrip:
-    def test_large_state_save_load(
-        self, editor: MultiScoperTestClient, source_id: str, tmp_path
-    ):
+    def test_large_state_save_load(self, editor: MultiScoperTestClient, source_id: str, tmp_path):
         TARGET = 10
         for i in range(TARGET):
             editor.add_oscillator(
-                source_id, name=f"R{i:02d}", colour=f"#{(i*7) % 256:02x}{(i*13) % 256:02x}{(i*23) % 256:02x}"
+                source_id, name=f"R{i:02d}", colour=f"#{(i * 7) % 256:02x}{(i * 13) % 256:02x}{(i * 23) % 256:02x}"
             )
         editor.wait_for_oscillator_count(TARGET, timeout_s=15.0)
         before_names = sorted(o["name"] for o in editor.get_oscillators())
@@ -98,6 +84,4 @@ class TestLargeStateRoundTrip:
         assert editor.load_state(path)
         editor.wait_for_oscillator_count(TARGET, timeout_s=20.0)
         after_names = sorted(o["name"] for o in editor.get_oscillators())
-        assert before_names == after_names, (
-            "large state must round-trip without loss or duplication"
-        )
+        assert before_names == after_names, "large state must round-trip without loss or duplication"

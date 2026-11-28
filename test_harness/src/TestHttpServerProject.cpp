@@ -13,8 +13,8 @@
 #include "core/MultiScoperState.h"
 #include "core/dsp/TimingEngine.h"
 
+#include "HarnessFilePaths.h"
 #include "TestHttpServer.h"
-#include "plugin/PluginEditor.h"
 
 namespace multiscoper::test
 {
@@ -32,8 +32,8 @@ json serializeTrackForBundle(TestTrack& track, int ordinal)
     // Sync timing into the state tree before serializing, matching the
     // production getStateInformation path via updateCachedState.
     auto& stateTree = processor.getState().getState();
-    auto timingState = processor.getTimingEngine().toValueTree();
-    auto existingTiming = stateTree.getChildWithName(StateIds::Timing);
+    auto const timingState = processor.getTimingEngine().toValueTree();
+    auto const existingTiming = stateTree.getChildWithName(StateIds::Timing);
     if (existingTiming.isValid())
         stateTree.removeChild(existingTiming, nullptr);
     stateTree.appendChild(timingState, nullptr);
@@ -58,14 +58,21 @@ void TestHttpServer::handleProjectSave(const httplib::Request& req, httplib::Res
 {
     try
     {
-        auto body = req.body.empty() ? json::object() : json::parse(req.body);
-        std::string path = body.value("path", "/tmp/multiscoper_project.json");
+        auto const body = req.body.empty() ? json::object() : json::parse(req.body);
+        std::string const path = body.value("path", "/tmp/multiscoper_project.json");
+        const auto target = resolvePathForWriting(path);
+        if (!target.ok())
+        {
+            res.status = 400;
+            res.set_content(errorResponse(target.error.toStdString()).dump(), "application/json");
+            return;
+        }
 
-        auto bundle = std::make_shared<json>(json::object());
+        auto const bundle = std::make_shared<json>(json::object());
         (*bundle)["tracks"] = json::array();
 
         const bool ok = runOnMessageThreadBlocking(
-            [this, bundle]() {
+            [this, bundle] {
                 int ordinal = 0;
                 for (int i = 0; i < daw_.getNumTracks(); ++i)
                 {
@@ -83,9 +90,8 @@ void TestHttpServer::handleProjectSave(const httplib::Request& req, httplib::Res
             return;
         }
 
-        juce::File file(path);
-        const bool written = file.replaceWithText(juce::String(bundle->dump()));
-        if (written && file.existsAsFile())
+        const bool written = target.file.replaceWithText(juce::String(bundle->dump()));
+        if (written && target.file.existsAsFile())
         {
             json data;
             data["path"] = path;
@@ -108,9 +114,9 @@ void TestHttpServer::handleProjectSave(const httplib::Request& req, httplib::Res
 // empty — matching what happens when a DAW closes a project.
 void TestHttpServer::handleProjectClose(const httplib::Request& /*req*/, httplib::Response& res)
 {
-    auto removedCount = std::make_shared<int>(0);
+    auto const removedCount = std::make_shared<int>(0);
     const bool ok = runOnMessageThreadBlocking(
-        [this, removedCount]() {
+        [this, removedCount] {
             // Iterate from the end so we don't have to worry about the
             // compaction semantics of removeTrack vs. slot reuse.
             for (int i = daw_.getNumTracks() - 1; i >= 0; --i)
@@ -148,8 +154,7 @@ int TestHttpServer::reopenTrackFromBundleEntry(const json& entry, std::string& f
         return -1;
     }
 
-    auto* editor = dynamic_cast<MultiScoperPluginEditor*>(track->getEditor());
-    if (!restoreLoadedState(track->getProcessor(), editor, juce::String(xml)))
+    if (!restoreLoadedState(track->getProcessor(), juce::String(xml)))
     {
         failureMessage = "restoreLoadedState failed for ordinal " + std::to_string(ordinal);
         return -1;
@@ -172,17 +177,19 @@ void TestHttpServer::handleProjectReopen(const httplib::Request& req, httplib::R
 {
     try
     {
-        auto body = json::parse(req.body);
-        std::string path = body.value("path", "/tmp/multiscoper_project.json");
+        auto const body = json::parse(req.body);
+        std::string const path = body.value("path", "/tmp/multiscoper_project.json");
 
-        juce::File file(path);
-        if (!file.existsAsFile())
+        const auto source = resolvePathForReading(path);
+        if (!source.ok())
         {
-            res.set_content(errorResponse("Bundle not found: " + path).dump(), "application/json");
+            res.status = 400;
+            res.set_content(errorResponse("Bundle not found: " + source.error.toStdString()).dump(),
+                            "application/json");
             return;
         }
 
-        auto bundle = std::make_shared<json>(json::parse(file.loadFileAsString().toStdString()));
+        auto const bundle = std::make_shared<json>(json::parse(source.file.loadFileAsString().toStdString()));
         if (!bundle->contains("tracks") || !(*bundle)["tracks"].is_array())
         {
             res.set_content(errorResponse("Bundle missing 'tracks' array").dump(), "application/json");
@@ -191,17 +198,17 @@ void TestHttpServer::handleProjectReopen(const httplib::Request& req, httplib::R
 
         // Preserve ordinal order so the reopened session mirrors the saved
         // session's track layout.
-        auto entries = std::make_shared<std::vector<json>>();
+        auto const entries = std::make_shared<std::vector<json>>();
         for (const auto& entry : (*bundle)["tracks"])
             entries->push_back(entry);
         std::sort(entries->begin(), entries->end(),
                   [](const json& a, const json& b) { return a.value("ordinal", 0) < b.value("ordinal", 0); });
 
-        auto createdIndices = std::make_shared<std::vector<int>>();
-        auto failures = std::make_shared<std::vector<std::string>>();
+        auto const createdIndices = std::make_shared<std::vector<int>>();
+        auto const failures = std::make_shared<std::vector<std::string>>();
 
         const bool ok = runOnMessageThreadBlocking(
-            [this, entries, createdIndices, failures]() {
+            [this, entries, createdIndices, failures] {
                 for (const auto& entry : *entries)
                 {
                     std::string failureMessage;

@@ -9,6 +9,8 @@
 #include "plugin/PluginEditor.h"
 #include "plugin/PluginFactory.h"
 
+#include <utility>
+
 namespace multiscoper::test
 {
 
@@ -46,10 +48,10 @@ void TestHttpServer::handlePaneAdd(const httplib::Request& req, httplib::Respons
         if (!trackIdOpt)
             return;
         const int trackId = *trackIdOpt;
-        auto body = json::parse(req.body);
-        std::string name = body.value("name", "");
+        auto const body = json::parse(req.body);
+        std::string const name = body.value("name", "");
 
-        auto pane = std::make_shared<Pane>();
+        auto const pane = std::make_shared<Pane>();
         const auto result = runOnTrackSync(
             trackId,
             [pane, name](TestTrack& track) {
@@ -121,16 +123,16 @@ void TestHttpServer::handlePaneRemove(const httplib::Request& req, httplib::Resp
         if (!trackIdOpt)
             return;
         const int trackId = *trackIdOpt;
-        auto body = json::parse(req.body);
-        std::string idStr = body.value("id", "");
+        auto const body = json::parse(req.body);
+        std::string const idStr = body.value("id", "");
         if (idStr.empty())
         {
             res.set_content(errorResponse("Pane 'id' is required").dump(), "application/json");
             return;
         }
 
-        PaneId paneId{juce::String(idStr)};
-        auto outcome = std::make_shared<RemovePaneOutcome>(RemovePaneOutcome::Removed);
+        PaneId const paneId{juce::String(idStr)};
+        auto const outcome = std::make_shared<RemovePaneOutcome>(RemovePaneOutcome::Removed);
 
         const auto result = runOnTrackSync(
             trackId, [paneId, outcome](TestTrack& track) { *outcome = removePaneOnTrack(track, paneId); }, 5000);
@@ -162,6 +164,34 @@ void TestHttpServer::handlePaneRemove(const httplib::Request& req, httplib::Resp
     }
 }
 
+namespace
+{
+
+enum class MoveOutcome
+{
+    Moved,
+    OscillatorMissing,
+    PaneMissing
+};
+
+/// Message thread: moves the oscillator to the pane and refreshes the open editor.
+MoveOutcome moveOscillatorToPane(TestTrack& track, const OscillatorId& oscId, const PaneId& targetPaneId)
+{
+    auto& state = track.getProcessor().getState();
+    auto oscillator = state.getOscillator(oscId);
+    if (!oscillator.has_value())
+        return MoveOutcome::OscillatorMissing;
+    if (state.getLayoutManager().getPane(targetPaneId) == nullptr)
+        return MoveOutcome::PaneMissing;
+    oscillator->setPaneId(targetPaneId);
+    state.updateOscillator(*oscillator);
+    if (auto* editor = dynamic_cast<MultiScoperPluginEditor*>(track.getEditor()))
+        editor->refreshPanels();
+    return MoveOutcome::Moved;
+}
+
+} // namespace
+
 void TestHttpServer::handleOscillatorMove(const httplib::Request& req, httplib::Response& res)
 {
     try
@@ -170,9 +200,9 @@ void TestHttpServer::handleOscillatorMove(const httplib::Request& req, httplib::
         if (!trackIdOpt)
             return;
         const int trackId = *trackIdOpt;
-        auto body = json::parse(req.body);
-        std::string idStr = body.value("id", "");
-        std::string paneIdStr = body.value("paneId", "");
+        auto const body = json::parse(req.body);
+        std::string const idStr = body.value("id", "");
+        std::string const paneIdStr = body.value("paneId", "");
 
         if (idStr.empty() || paneIdStr.empty())
         {
@@ -180,44 +210,25 @@ void TestHttpServer::handleOscillatorMove(const httplib::Request& req, httplib::
             return;
         }
 
-        OscillatorId oscId{juce::String(idStr)};
-        PaneId targetPaneId{juce::String(paneIdStr)};
+        OscillatorId const oscId{juce::String(idStr)};
+        PaneId const targetPaneId{juce::String(paneIdStr)};
 
-        auto oscMissing = std::make_shared<bool>(false);
-        auto targetPaneMissing = std::make_shared<bool>(false);
-
+        auto const outcome = std::make_shared<MoveOutcome>(MoveOutcome::Moved);
         const auto result = runOnTrackSync(
             trackId,
-            [oscId, targetPaneId, oscMissing, targetPaneMissing](TestTrack& track) {
-                auto& state = track.getProcessor().getState();
-                auto& layoutManager = state.getLayoutManager();
-                auto existingOsc = state.getOscillator(oscId);
-                if (!existingOsc.has_value())
-                {
-                    *oscMissing = true;
-                    return;
-                }
-                if (layoutManager.getPane(targetPaneId) == nullptr)
-                {
-                    *targetPaneMissing = true;
-                    return;
-                }
-                Oscillator osc = existingOsc.value();
-                osc.setPaneId(targetPaneId);
-                state.updateOscillator(osc);
-                if (auto* ed = dynamic_cast<MultiScoperPluginEditor*>(track.getEditor()))
-                    ed->refreshPanels();
+            [oscId, targetPaneId, outcome](TestTrack& track) {
+                *outcome = moveOscillatorToPane(track, oscId, targetPaneId);
             },
             5000);
 
         if (respondIfTrackCallFailed(result, res, "No track available", "Timeout moving oscillator"))
             return;
-        if (*oscMissing)
+        if (*outcome == MoveOutcome::OscillatorMissing)
         {
             res.set_content(errorResponse("Oscillator not found: " + idStr).dump(), "application/json");
             return;
         }
-        if (*targetPaneMissing)
+        if (*outcome == MoveOutcome::PaneMissing)
         {
             res.set_content(errorResponse("Target pane not found: " + paneIdStr).dump(), "application/json");
             return;
@@ -240,9 +251,9 @@ void TestHttpServer::handleLayoutInfo(const httplib::Request& req, httplib::Resp
     if (!trackIdOpt)
         return;
     const int trackId = *trackIdOpt;
-    auto data = std::make_shared<json>();
+    auto const data = std::make_shared<json>();
     const auto result = runOnTrackSync(trackId, [data](TestTrack& track) {
-        auto& layoutManager = track.getProcessor().getState().getLayoutManager();
+        auto const& layoutManager = track.getProcessor().getState().getLayoutManager();
         (*data)["columns"] = layoutManager.getColumnCount();
         (*data)["paneCount"] = static_cast<int>(layoutManager.getPaneCount());
     });
@@ -260,16 +271,16 @@ void TestHttpServer::handleSetLayout(const httplib::Request& req, httplib::Respo
         if (!trackIdOpt)
             return;
         const int trackId = *trackIdOpt;
-        auto body = json::parse(req.body);
-        int columns = body.value("columns", 1);
+        auto const body = json::parse(req.body);
+        int const columns = body.value("columns", 1);
         if (columns < 1 || columns > 3)
         {
             res.set_content(errorResponse("columns must be 1, 2, or 3").dump(), "application/json");
             return;
         }
 
-        auto layout = static_cast<ColumnLayout>(columns);
-        auto resolvedColumns = std::make_shared<int>(0);
+        auto const layout = static_cast<ColumnLayout>(columns);
+        auto const resolvedColumns = std::make_shared<int>(0);
 
         const auto result = runOnTrackSync(trackId, [layout, resolvedColumns](TestTrack& track) {
             track.getProcessor().getState().setColumnLayout(layout);
@@ -295,18 +306,21 @@ void TestHttpServer::handleSetLayout(const httplib::Request& req, httplib::Respo
 namespace
 {
 
-json buildAvailableArea(MultiScoperPluginEditor* editor)
+json buildAvailableArea(MultiScoperPluginEditor const* editor)
 {
-    int x = 0, y = 0, w = 0, h = 0;
+    int x = 0;
+    int y = 0;
+    int w = 0;
+    int h = 0;
     if (editor)
     {
         w = editor->getWidth();
         h = editor->getHeight();
 
-        auto& paneComps = editor->getPaneComponents();
+        const auto& paneComps = editor->getPaneComponents();
         if (!paneComps.empty() && paneComps[0] != nullptr)
         {
-            if (auto* parent = paneComps[0]->getParentComponent())
+            if (auto const* parent = paneComps[0]->getParentComponent())
             {
                 x = parent->getX();
                 y = parent->getY();
@@ -318,11 +332,11 @@ json buildAvailableArea(MultiScoperPluginEditor* editor)
     return {{"x", x}, {"y", y}, {"width", w}, {"height", h}};
 }
 
-json buildPaneBounds(const PaneId& paneId, MultiScoperPluginEditor* editor)
+json buildPaneBounds(const PaneId& paneId, MultiScoperPluginEditor const* editor)
 {
     if (editor)
     {
-        for (auto& comp : editor->getPaneComponents())
+        for (const auto& comp : editor->getPaneComponents())
         {
             if (comp && comp->getPaneId() == paneId)
                 return {{"x", comp->getX()},
@@ -343,17 +357,17 @@ void TestHttpServer::handlePaneLayout(const httplib::Request& req, httplib::Resp
         return;
     const int trackId = *trackIdOpt;
 
-    auto data = std::make_shared<json>();
+    auto const data = std::make_shared<json>();
     const auto result = runOnTrackSync(
         trackId,
         [data](TestTrack& track) {
-            auto& layoutManager = track.getProcessor().getState().getLayoutManager();
-            auto* editor = dynamic_cast<MultiScoperPluginEditor*>(track.getEditor());
+            auto const& layoutManager = track.getProcessor().getState().getLayoutManager();
+            auto const* editor = dynamic_cast<const MultiScoperPluginEditor*>(track.getEditor());
             (*data)["columns"] = layoutManager.getColumnCount();
             (*data)["availableArea"] = buildAvailableArea(editor);
 
             json panesJson = json::array();
-            for (int i = 0; i < static_cast<int>(layoutManager.getPanes().size()); ++i)
+            for (int i = 0; std::cmp_less(i, layoutManager.getPanes().size()); ++i)
             {
                 const auto& pane = layoutManager.getPanes()[static_cast<size_t>(i)];
                 panesJson.push_back({{"index", i},
@@ -380,9 +394,9 @@ void TestHttpServer::handlePaneMove(const httplib::Request& req, httplib::Respon
         if (!trackIdOpt)
             return;
         const int trackId = *trackIdOpt;
-        auto body = json::parse(req.body);
-        int fromIndex = body.value("fromIndex", -1);
-        int toIndex = body.value("toIndex", -1);
+        auto const body = json::parse(req.body);
+        int const fromIndex = body.value("fromIndex", -1);
+        int const toIndex = body.value("toIndex", -1);
 
         if (fromIndex < 0 || toIndex < 0)
         {
@@ -396,13 +410,13 @@ void TestHttpServer::handlePaneMove(const httplib::Request& req, httplib::Respon
             FromOutOfRange,
             ToOutOfRange
         };
-        auto rangeErr = std::make_shared<RangeErr>(RangeErr::None);
+        auto const rangeErr = std::make_shared<RangeErr>(RangeErr::None);
 
         const auto result = runOnTrackSync(
             trackId,
             [fromIndex, toIndex, rangeErr](TestTrack& track) {
                 auto& layoutManager = track.getProcessor().getState().getLayoutManager();
-                auto& panes = layoutManager.getPanes();
+                const auto& panes = layoutManager.getPanes();
                 const int paneCount = static_cast<int>(panes.size());
                 if (fromIndex >= paneCount)
                 {
@@ -448,10 +462,10 @@ void TestHttpServer::handleStatePanes(const httplib::Request& req, httplib::Resp
     if (!trackIdOpt)
         return;
     const int trackId = *trackIdOpt;
-    auto panes = std::make_shared<json>(json::array());
+    auto const panes = std::make_shared<json>(json::array());
 
     (void) runOnTrackSync(trackId, [panes](TestTrack& track) {
-        auto& layoutManager = track.getProcessor().getState().getLayoutManager();
+        auto const& layoutManager = track.getProcessor().getState().getLayoutManager();
         for (const auto& pane : layoutManager.getPanes())
         {
             json paneJson;
@@ -467,24 +481,6 @@ void TestHttpServer::handleStatePanes(const httplib::Request& req, httplib::Resp
     // NotFound or Timeout fall through to an empty array, preserving the
     // historical "best-effort" semantic this endpoint offered.
     res.set_content(successResponse(*panes).dump(), "application/json");
-}
-
-void TestHttpServer::handleStateSources(const httplib::Request&, httplib::Response& res)
-{
-    json sources = json::array();
-
-    auto allSources = PluginFactory::getInstance().getInstanceRegistry().getAllSources();
-    for (const auto& source : allSources)
-    {
-        json sourceJson;
-        sourceJson["id"] = source.sourceId.id.toStdString();
-        sourceJson["name"] = source.name.toStdString();
-        sourceJson["channels"] = source.channelCount;
-        sourceJson["sampleRate"] = source.sampleRate;
-        sources.push_back(sourceJson);
-    }
-
-    res.set_content(successResponse(sources).dump(), "application/json");
 }
 
 } // namespace multiscoper::test

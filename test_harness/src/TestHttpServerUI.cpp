@@ -47,12 +47,12 @@ void TestHttpServer::handleUIClick(const httplib::Request& req, httplib::Respons
     try
     {
         auto body = json::parse(req.body);
-        std::string elementId = body.value("elementId", "");
+        std::string const elementId = body.value("elementId", "");
 
         if (body.contains("trackId"))
             uiController_.setTrackScope(body["trackId"].get<int>(), &daw_);
 
-        bool ok = uiController_.click(elementId);
+        bool const ok = uiController_.click(elementId);
         uiController_.clearTrackScope();
 
         if (ok)
@@ -71,8 +71,8 @@ void TestHttpServer::handleUIDoubleClick(const httplib::Request& req, httplib::R
 {
     try
     {
-        auto body = json::parse(req.body);
-        std::string elementId = body.value("elementId", "");
+        auto const body = json::parse(req.body);
+        std::string const elementId = body.value("elementId", "");
 
         if (uiController_.doubleClick(elementId))
             res.set_content(successResponse().dump(), "application/json");
@@ -90,14 +90,14 @@ void TestHttpServer::handleUIClickAtOffset(const httplib::Request& req, httplib:
     try
     {
         auto body = json::parse(req.body);
-        std::string elementId = body.value("elementId", "");
-        int offsetX = body.value("offsetX", 0);
-        int offsetY = body.value("offsetY", 0);
+        std::string const elementId = body.value("elementId", "");
+        int const offsetX = body.value("offsetX", 0);
+        int const offsetY = body.value("offsetY", 0);
 
         if (body.contains("trackId"))
             uiController_.setTrackScope(body["trackId"].get<int>(), &daw_);
 
-        bool ok = uiController_.clickAtOffset(elementId, offsetX, offsetY);
+        bool const ok = uiController_.clickAtOffset(elementId, offsetX, offsetY);
         uiController_.clearTrackScope();
 
         if (ok)
@@ -117,14 +117,14 @@ void TestHttpServer::handleUIDoubleClickAtOffset(const httplib::Request& req, ht
     try
     {
         auto body = json::parse(req.body);
-        std::string elementId = body.value("elementId", "");
-        int offsetX = body.value("offsetX", 0);
-        int offsetY = body.value("offsetY", 0);
+        std::string const elementId = body.value("elementId", "");
+        int const offsetX = body.value("offsetX", 0);
+        int const offsetY = body.value("offsetY", 0);
 
         if (body.contains("trackId"))
             uiController_.setTrackScope(body["trackId"].get<int>(), &daw_);
 
-        bool ok = uiController_.doubleClickAtOffset(elementId, offsetX, offsetY);
+        bool const ok = uiController_.doubleClickAtOffset(elementId, offsetX, offsetY);
         uiController_.clearTrackScope();
 
         if (ok)
@@ -143,8 +143,8 @@ void TestHttpServer::handleUIRightClick(const httplib::Request& req, httplib::Re
 {
     try
     {
-        auto body = json::parse(req.body);
-        std::string elementId = body.value("elementId", "");
+        auto const body = json::parse(req.body);
+        std::string const elementId = body.value("elementId", "");
 
         if (uiController_.rightClick(elementId))
             res.set_content(successResponse().dump(), "application/json");
@@ -161,11 +161,14 @@ void TestHttpServer::handleUIHover(const httplib::Request& req, httplib::Respons
 {
     try
     {
-        auto body = json::parse(req.body);
-        std::string elementId = body.value("elementId", "");
-        int durationMs = body.value("durationMs", 500);
+        auto const body = json::parse(req.body);
+        std::string const elementId = body.value("elementId", "");
+        int const durationMs = body.value("durationMs", 500);
+        std::optional<juce::Point<int>> offset;
+        if (body.contains("offsetX") || body.contains("offsetY"))
+            offset = juce::Point<int>(body.value("offsetX", 0), body.value("offsetY", 0));
 
-        if (uiController_.hover(elementId, durationMs))
+        if (uiController_.hover(elementId, durationMs, offset))
             res.set_content(successResponse().dump(), "application/json");
         else
             res.set_content(errorResponse("Element not found: " + elementId).dump(), "application/json");
@@ -181,8 +184,8 @@ void TestHttpServer::handleUISelect(const httplib::Request& req, httplib::Respon
     try
     {
         auto body = json::parse(req.body);
-        std::string elementId = body.value("elementId", "");
-        std::string itemText = body.value("itemText", "");
+        std::string const elementId = body.value("elementId", "");
+        std::string const itemText = body.value("itemText", "");
 
         bool success = false;
 
@@ -190,12 +193,12 @@ void TestHttpServer::handleUISelect(const httplib::Request& req, httplib::Respon
         {
             if (body["itemId"].is_string())
             {
-                std::string itemIdStr = body["itemId"].get<std::string>();
+                std::string const itemIdStr = body["itemId"].get<std::string>();
                 success = uiController_.selectById(elementId, itemIdStr);
             }
             else if (body["itemId"].is_number_integer())
             {
-                int itemId = body["itemId"].get<int>();
+                int const itemId = body["itemId"].get<int>();
                 success = uiController_.select(elementId, itemId);
             }
         }
@@ -219,9 +222,9 @@ void TestHttpServer::handleUIToggle(const httplib::Request& req, httplib::Respon
 {
     try
     {
-        auto body = json::parse(req.body);
-        std::string elementId = body.value("elementId", "");
-        bool value = body.value("value", false);
+        auto const body = json::parse(req.body);
+        std::string const elementId = body.value("elementId", "");
+        bool const value = body.value("value", false);
 
         if (uiController_.toggle(elementId, value))
             res.set_content(successResponse().dump(), "application/json");
@@ -238,9 +241,9 @@ void TestHttpServer::handleUISlider(const httplib::Request& req, httplib::Respon
 {
     try
     {
-        auto body = json::parse(req.body);
-        std::string elementId = body.value("elementId", "");
-        double value = body.value("value", 0.0);
+        auto const body = json::parse(req.body);
+        std::string const elementId = body.value("elementId", "");
+        double const value = body.value("value", 0.0);
 
         if (uiController_.setSliderValue(elementId, value))
             res.set_content(successResponse().dump(), "application/json");
@@ -257,8 +260,8 @@ void TestHttpServer::handleUISliderIncrement(const httplib::Request& req, httpli
 {
     try
     {
-        auto body = json::parse(req.body);
-        std::string elementId = body.value("elementId", "");
+        auto const body = json::parse(req.body);
+        std::string const elementId = body.value("elementId", "");
 
         if (uiController_.incrementSlider(elementId))
         {
@@ -281,8 +284,8 @@ void TestHttpServer::handleUISliderDecrement(const httplib::Request& req, httpli
 {
     try
     {
-        auto body = json::parse(req.body);
-        std::string elementId = body.value("elementId", "");
+        auto const body = json::parse(req.body);
+        std::string const elementId = body.value("elementId", "");
 
         if (uiController_.decrementSlider(elementId))
         {
@@ -305,8 +308,8 @@ void TestHttpServer::handleUISliderReset(const httplib::Request& req, httplib::R
 {
     try
     {
-        auto body = json::parse(req.body);
-        std::string elementId = body.value("elementId", "");
+        auto const body = json::parse(req.body);
+        std::string const elementId = body.value("elementId", "");
 
         if (uiController_.resetSliderToDefault(elementId))
         {
@@ -329,13 +332,13 @@ void TestHttpServer::handleUIDrag(const httplib::Request& req, httplib::Response
 {
     try
     {
-        auto body = json::parse(req.body);
-        std::string from = body.value("from", "");
-        std::string to = body.value("to", "");
+        auto const body = json::parse(req.body);
+        std::string const from = body.value("from", "");
+        std::string const to = body.value("to", "");
 
-        bool shift = body.value("shift", false);
-        bool alt = body.value("alt", false);
-        bool ctrl = body.value("ctrl", false);
+        bool const shift = body.value("shift", false);
+        bool const alt = body.value("alt", false);
+        bool const ctrl = body.value("ctrl", false);
 
         bool success = false;
         if (shift || alt || ctrl)
@@ -375,14 +378,14 @@ void TestHttpServer::handleUIDragOffset(const httplib::Request& req, httplib::Re
 {
     try
     {
-        auto body = json::parse(req.body);
-        std::string elementId = body.value("elementId", "");
-        int deltaX = body.value("deltaX", 0);
-        int deltaY = body.value("deltaY", 0);
+        auto const body = json::parse(req.body);
+        std::string const elementId = body.value("elementId", "");
+        int const deltaX = body.value("deltaX", 0);
+        int const deltaY = body.value("deltaY", 0);
 
-        bool shift = body.value("shift", false);
-        bool alt = body.value("alt", false);
-        bool ctrl = body.value("ctrl", false);
+        bool const shift = body.value("shift", false);
+        bool const alt = body.value("alt", false);
+        bool const ctrl = body.value("ctrl", false);
 
         bool success = false;
         if (shift || alt || ctrl)
@@ -413,14 +416,14 @@ void TestHttpServer::handleUIScroll(const httplib::Request& req, httplib::Respon
 {
     try
     {
-        auto body = json::parse(req.body);
-        std::string elementId = body.value("elementId", "");
-        float deltaY = body.value("deltaY", 0.0f);
-        float deltaX = body.value("deltaX", 0.0f);
+        auto const body = json::parse(req.body);
+        std::string const elementId = body.value("elementId", "");
+        float const deltaY = body.value("deltaY", 0.0f);
+        float const deltaX = body.value("deltaX", 0.0f);
 
-        bool shift = body.value("shift", false);
-        bool alt = body.value("alt", false);
-        bool ctrl = body.value("ctrl", false);
+        bool const shift = body.value("shift", false);
+        bool const alt = body.value("alt", false);
+        bool const ctrl = body.value("ctrl", false);
 
         ScrollResult result;
         if (shift || alt || ctrl)

@@ -36,9 +36,7 @@ class TestBurstEndpointExists:
 
 
 class TestBurstProducesTransientSignal:
-    def test_burst_creates_peak_then_silences(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_burst_creates_peak_then_silences(self, editor: MultiScoperTestClient, source_id: str):
         """After a burst, waveform data should have a peak then decay
         to silence.  Bug caught: burst's decay never triggers, leaving
         the signal latched."""
@@ -54,9 +52,8 @@ class TestBurstProducesTransientSignal:
             "/track/0/burst",
             {"durationMs": 200, "frequency": 880.0, "amplitude": 0.9, "waveform": "sine"},
         )
-        assert resp and resp.get("success"), (
-            f"/track/0/burst must succeed; got {resp!r}"
-        )
+        assert resp, f"/track/0/burst must succeed; got {resp!r}"
+        assert resp.get("success"), f"/track/0/burst must succeed; got {resp!r}"
 
         # Verify: waveform should have data during the burst window.
         editor.wait_for_waveform_data(pane_index=0, timeout_s=5.0)
@@ -65,9 +62,7 @@ class TestBurstProducesTransientSignal:
 
 
 class TestMultipleRapidBursts:
-    def test_rapid_bursts_are_idempotent(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_rapid_bursts_are_idempotent(self, editor: MultiScoperTestClient, source_id: str):
         """Firing five bursts in quick succession must not crash."""
         editor.add_oscillator(source_id, name="RapidBursts")
         editor.wait_for_oscillator_count(1, timeout_s=3.0)

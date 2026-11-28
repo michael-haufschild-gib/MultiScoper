@@ -19,14 +19,13 @@ track.  This test runs 200 cycles and asserts:
 
   1. Track count returns to the pre-scan baseline (no leaked tracks).
   2. Source list returns to the pre-scan baseline (no leaked sources).
-  3. Total memory growth stays under 20 MB.  A bigger jump would indicate
-     a per-scan leak that prod would multiply by a thousand plugins.
+  3. Live heap (allocated, not freed) stays flat: memory a scan leaves held
+     is multiplied by every plugin a host scans and every project it loads.
 """
 
 from __future__ import annotations
 
 import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
 
 
@@ -36,11 +35,19 @@ def _scan_cycle(client: MultiScoperTestClient, cycles: int, name: str = "ScanTra
     # own scanCycle timeout (handleDawScanCycle caps at 2s base + 50ms/cycle, up
     # to 60s), with 10s slack for client-side request setup and response decoding.
     timeout = min(70.0, 12.0 + cycles * 0.05)
-    resp = client._post_json(
-        "/daw/scanCycle", {"cycles": cycles, "name": name}, timeout=timeout
-    )
-    assert resp is not None and resp.get("success"), f"scanCycle failed: {resp}"
+    resp = client._post_json("/daw/scanCycle", {"cycles": cycles, "name": name}, timeout=timeout)
+    assert resp is not None, f"scanCycle failed: {resp}"
+    assert resp.get("success"), f"scanCycle failed: {resp}"
     return resp.get("data", {})
+
+
+def _heap_in_use_mb(client: MultiScoperTestClient) -> float:
+    metrics = client.metrics_current()
+    assert metrics is not None, "metrics endpoint unavailable"
+    heap = metrics.get("heapInUseMB")
+    if heap is None:
+        pytest.fail("this platform reports no heap statistics (heapInUseMB); memory growth cannot be measured")
+    return float(heap)
 
 
 class TestScanCycle:
@@ -55,8 +62,7 @@ class TestScanCycle:
         data = _scan_cycle(client, cycles=200, name="RegressionScanTrack")
         assert data.get("completed") == 200, data
         assert data.get("trackCount") == baseline_tracks, (
-            f"Track count drifted: baseline={baseline_tracks}, "
-            f"post-scan={data.get('trackCount')}"
+            f"Track count drifted: baseline={baseline_tracks}, post-scan={data.get('trackCount')}"
         )
 
         # Source list is async via callAsync — poll.
@@ -71,35 +77,20 @@ class TestScanCycle:
 
     def test_memory_growth_bounded(self, client: MultiScoperTestClient):
         """
-        Bug caught: any per-scan allocation that is not freed on
-        unregister would compound across 200 cycles and show up here.
-        20 MB is generous: a clean scan should show effectively zero
-        growth, so breaching 20 MB is a definite leak.
+        Bug caught: each instance a scan loaded reconfigured every running
+        instance's capture buffer and parked the replaced ~1 MB buffers until a
+        later reconfigure: 200 cycles held ~950 MB (4.8 MB/cycle). Measured as
+        live heap, so pages the allocator keeps after a free do not count; a
+        warm-up burst lets one-off caches (fonts, registry maps) settle first.
+        Fixed, 200 cycles add ~0.3 MB (harness log capture filling its ring).
         """
-        before = client.metrics_current()
-        if before is None:
-            pytest.fail("metrics endpoint unavailable; cannot measure memory growth")
+        _scan_cycle(client, cycles=20, name="WarmupScanTrack")
+        before = _heap_in_use_mb(client)
 
-        before_mb = before.get("memoryMB", 0.0)
         _scan_cycle(client, cycles=200, name="MemoryScanTrack")
+        growth = _heap_in_use_mb(client) - before
 
-        after = client.metrics_current()
-        assert after is not None
-        after_mb = after.get("memoryMB", 0.0)
-
-        growth = after_mb - before_mb
-        # Threshold set to catch catastrophic regressions, not assert zero
-        # leak: current baseline shows ~45 MB growth across 200 cycles
-        # (~225 KB / cycle) which is itself a known leak tracked as a
-        # follow-up task. 75 MB gives headroom for measurement variance
-        # while still failing if the per-cycle leak doubles.
-        assert growth < 75.0, (
-            f"Memory grew by {growth:.1f} MB across 200 scan cycles "
-            f"(before={before_mb:.1f} MB, after={after_mb:.1f} MB). "
-            "Expected < 75 MB — catastrophic leak regression. "
-            "If ~45-60 MB: known residual leak; see the scan-cycle leak "
-            "investigation task."
-        )
+        assert growth < 2.0, f"200 scan cycles left {growth:.2f} MB of heap held (expected under 2 MB)"
 
     def test_small_scan_burst(self, client: MultiScoperTestClient):
         """Sanity: a 10-cycle run also cleans up fully."""

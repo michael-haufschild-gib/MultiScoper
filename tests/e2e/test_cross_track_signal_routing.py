@@ -17,35 +17,25 @@ What bugs these tests catch:
 
 from __future__ import annotations
 
-import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
 
 
 class TestCrossTrackSourceBinding:
-    def test_track_b_osc_bound_to_track_a_source(
-        self, multi_editor: MultiScoperTestClient, track_sources: dict
-    ):
+    def test_track_b_osc_bound_to_track_a_source(self, multi_editor: MultiScoperTestClient, track_sources: dict):
         """Bug caught: add_oscillator_to_track silently ignores a
         sourceId that doesn't match the target track's own source
         (only bindings to self accepted)."""
         src_a = track_sources[0]
-        osc_id = multi_editor.add_oscillator_to_track(
-            1, src_a, name="B->A"
-        )
+        osc_id = multi_editor.add_oscillator_to_track(1, src_a, name="B->A")
         assert osc_id is not None, "cross-track add must succeed"
 
         oscs = multi_editor.get_oscillators_for_track(1)
         matching = [o for o in oscs if o["sourceId"] == src_a]
-        assert matching, (
-            f"track 1 must have an osc bound to track 0's source {src_a}"
-        )
+        assert matching, f"track 1 must have an osc bound to track 0's source {src_a}"
 
 
 class TestCrossTrackAudioFlow:
-    def test_audio_on_a_reaches_b_oscillator(
-        self, multi_editor: MultiScoperTestClient, track_sources: dict
-    ):
+    def test_audio_on_a_reaches_b_oscillator(self, multi_editor: MultiScoperTestClient, track_sources: dict):
         """End-to-end: play audio on A, read track B's waveform state,
         verify it has data for A's signal.
 
@@ -54,22 +44,20 @@ class TestCrossTrackAudioFlow:
         B's waveform stays silent even though the osc is bound.
         """
         src_a = track_sources[0]
-        osc_id = multi_editor.add_oscillator_to_track(
-            1, src_a, name="CrossSignal"
-        )
+        osc_id = multi_editor.add_oscillator_to_track(1, src_a, name="CrossSignal")
         assert osc_id is not None
         multi_editor.wait_until(
             lambda: len(multi_editor.get_oscillators_for_track(1)) >= 1,
-            timeout_s=3.0, desc="cross osc on track 1",
+            timeout_s=3.0,
+            desc="cross osc on track 1",
         )
 
         multi_editor.transport_play()
-        multi_editor.set_track_audio(
-            0, waveform="sine", frequency=440.0, amplitude=0.9
-        )
+        multi_editor.set_track_audio(0, waveform="sine", frequency=440.0, amplitude=0.9)
         multi_editor.wait_until(
-            lambda: multi_editor.is_playing(),
-            timeout_s=3.0, desc="transport playing",
+            multi_editor.is_playing,
+            timeout_s=3.0,
+            desc="transport playing",
         )
 
         # Track B's specific cross-bound oscillator — identified by osc_id —
@@ -100,7 +88,6 @@ class TestCrossTrackRemovalCleanup:
     ):
         """Bug caught: removing track A leaves A's source in the
         registry, so B's discovery still thinks it's bound."""
-        src_a = track_sources[0]
 
         # Create an ephemeral third track to avoid killing the fixture's tracks.
         extra = multi_editor.add_track("EphemeralA")
@@ -109,14 +96,9 @@ class TestCrossTrackRemovalCleanup:
         extra_src = extra["sourceId"]
 
         # Bind track 1 osc to the extra track's source.
-        multi_editor.add_oscillator_to_track(
-            1, extra_src, name="DependOnExtra"
-        )
+        multi_editor.add_oscillator_to_track(1, extra_src, name="DependOnExtra")
         multi_editor.wait_until(
-            lambda: any(
-                o["sourceId"] == extra_src
-                for o in multi_editor.get_oscillators_for_track(1)
-            ),
+            lambda: any(o["sourceId"] == extra_src for o in multi_editor.get_oscillators_for_track(1)),
             timeout_s=3.0,
             desc="binding to exist",
         )
@@ -126,14 +108,13 @@ class TestCrossTrackRemovalCleanup:
         multi_editor.remove_track(extra_idx)
         multi_editor.wait_until(
             lambda: multi_editor.get_track_info(extra_idx) is None,
-            timeout_s=3.0, desc="extra track to be removed",
+            timeout_s=3.0,
+            desc="extra track to be removed",
         )
 
         # Extra track's source must no longer be in the global source list.
         global_sources = {s["id"] for s in multi_editor.get_sources()}
-        assert extra_src not in global_sources, (
-            f"extra source {extra_src} must be deregistered from global registry"
-        )
+        assert extra_src not in global_sources, f"extra source {extra_src} must be deregistered from global registry"
 
         # Track 1's orphan osc must be in a coherent state. Either it was
         # reassigned/removed when its source vanished, or it still exists

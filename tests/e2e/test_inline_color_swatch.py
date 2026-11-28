@@ -17,14 +17,12 @@ What bugs these tests catch:
 from __future__ import annotations
 
 import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
-
 
 STRIP = "configPopup_colorPicker"
 
 
-@pytest.fixture()
+@pytest.fixture
 def config_popup_open(editor: MultiScoperTestClient, oscillator: str):
     editor.click("sidebar_oscillators_item_0_settings")
     editor.wait_for_visible("configPopup", timeout_s=3.0)
@@ -39,27 +37,31 @@ class TestColorSwatchStripExists:
         `showing` (invisible to click handlers in the harness)."""
         el = config_popup_open.get_element(STRIP)
         assert el is not None
-        assert el.visible and el.showing
-        assert el.width > 0 and el.height > 0
+        assert el.visible
+        assert el.showing
+        assert el.width > 0
+        assert el.height > 0
 
 
 class TestClickingSwatchesUpdatesColour:
     """Click-at-offset on the strip at different x positions picks
     different swatches, each updating the oscillator's colour field."""
 
-    @pytest.mark.parametrize("offset_x,expected_hex_contains", [
-        # Use broad hex substrings to stay robust against small palette
-        # rebalancing — we only verify that the stored colour changed
-        # to a value that is plausibly at the given x position.
-        (10, None),
-        (50, None),
-        (100, None),
-        (200, None),
-        (300, None),
-    ])
+    @pytest.mark.parametrize(
+        ("offset_x", "expected_hex_contains"),
+        [
+            # Use broad hex substrings to stay robust against small palette
+            # rebalancing — we only verify that the stored colour changed
+            # to a value that is plausibly at the given x position.
+            (10, None),
+            (50, None),
+            (100, None),
+            (200, None),
+            (300, None),
+        ],
+    )
     def test_click_at_offset_changes_colour(
-        self, config_popup_open: MultiScoperTestClient, oscillator: str,
-        offset_x: int, expected_hex_contains
+        self, config_popup_open: MultiScoperTestClient, oscillator: str, offset_x: int, expected_hex_contains
     ):
         """Bug caught: swatch click handler picks a random swatch
         regardless of click position."""
@@ -74,9 +76,7 @@ class TestClickingSwatchesUpdatesColour:
 
 
 class TestSwatchClicksAreIdempotent:
-    def test_clicking_same_x_gives_same_colour(
-        self, config_popup_open: MultiScoperTestClient, oscillator: str
-    ):
+    def test_clicking_same_x_gives_same_colour(self, config_popup_open: MultiScoperTestClient, oscillator: str):
         """Clicking the same swatch x-offset twice must land on the
         SAME colour both times.  Bug caught: swatch picker uses a
         cursor counter that increments on every click, so the second
@@ -108,9 +108,7 @@ class TestSwatchClicksAreIdempotent:
 
 
 class TestSwatchClickChangesReflectInPopup:
-    def test_swatch_click_survives_popup_reopen(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_swatch_click_survives_popup_reopen(self, editor: MultiScoperTestClient, oscillator: str):
         """After picking a swatch and closing the popup, reopening it
         must reflect the selected colour.
 

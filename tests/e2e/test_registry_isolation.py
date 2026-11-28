@@ -28,26 +28,27 @@ This test:
 
 from __future__ import annotations
 
-import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
 
 
 def _set_isolation(client: MultiScoperTestClient, enabled: bool) -> dict:
     resp = client._post_json("/daw/isolatedRegistries", {"enabled": enabled})
-    assert resp is not None and resp.get("success"), f"isolation toggle failed: {resp}"
+    assert resp is not None, f"isolation toggle failed: {resp}"
+    assert resp.get("success"), f"isolation toggle failed: {resp}"
     return resp.get("data", {})
 
 
 def _add_track(client: MultiScoperTestClient, name: str) -> int:
     resp = client._post_json("/daw/track/add", {"name": name})
-    assert resp is not None and resp.get("success"), f"add_track failed: {resp}"
+    assert resp is not None, f"add_track failed: {resp}"
+    assert resp.get("success"), f"add_track failed: {resp}"
     return int(resp["data"]["trackIndex"])
 
 
 def _remove_track(client: MultiScoperTestClient, index: int) -> None:
     resp = client._post_json("/daw/track/remove", {"trackIndex": index})
-    assert resp is not None and resp.get("success"), f"remove_track failed: {resp}"
+    assert resp is not None, f"remove_track failed: {resp}"
+    assert resp.get("success"), f"remove_track failed: {resp}"
 
 
 def _track_sources(client: MultiScoperTestClient, index: int) -> list[dict]:
@@ -94,8 +95,7 @@ class TestSharedRegistryBaseline:
                 ids = {s["id"] for s in sources}
                 missing = fresh_sources_required - ids
                 assert not missing, (
-                    f"Track {track_index} is missing fresh shared sources "
-                    f"{missing}; sees only {sorted(ids)}"
+                    f"Track {track_index} is missing fresh shared sources {missing}; sees only {sorted(ids)}"
                 )
         finally:
             for idx in reversed(added):
@@ -136,17 +136,13 @@ class TestIsolatedRegistry:
                 f"{[s['id'] for s in sources_a]}"
             )
             assert len(sources_b) == 1, (
-                f"IsolatedB should see only its OWN source under "
-                f"registry isolation, got {len(sources_b)}"
+                f"IsolatedB should see only its OWN source under registry isolation, got {len(sources_b)}"
             )
             # And the two registries must not overlap — isolation means
             # A's source id is absent from B's registry.
             ids_a = {s["id"] for s in sources_a}
             ids_b = {s["id"] for s in sources_b}
-            assert not (ids_a & ids_b), (
-                f"Isolated registries should not share source ids: "
-                f"A={ids_a} B={ids_b}"
-            )
+            assert not (ids_a & ids_b), f"Isolated registries should not share source ids: A={ids_a} B={ids_b}"
 
             # Pre-existing (baseline) tracks keep their shared registry
             # and should continue to see the baseline set.  They do NOT
@@ -185,7 +181,8 @@ class TestIsolatedRegistry:
 
             info_a = client.get_track_info(a)
             info_b = client.get_track_info(b)
-            assert info_a is not None and info_b is not None
+            assert info_a is not None
+            assert info_b is not None
             id_a = info_a["sourceId"]
             id_b = info_b["sourceId"]
 

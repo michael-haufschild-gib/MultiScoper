@@ -18,21 +18,20 @@ Page objects (function-scoped):
 """
 
 import pytest
-from multiscoper_test_utils import MultiScoperTestClient, HarnessConnectionError, HarnessCrashedError
+from multiscoper_test_utils import HarnessConnectionError, HarnessCrashedError, MultiScoperTestClient
 from page_objects import (
-    SidebarPage,
     AddOscillatorDialog,
-    ConfigPopup,
-    TimingSection,
-    OptionsSection,
-    StateManager,
-    TransportControl,
-    PaneActionBarPage,
-    StatsOverlayPage,
     ColorDialogPage,
+    ConfigPopup,
+    OptionsSection,
+    PaneActionBarPage,
     SelectPaneDialogPage,
+    SidebarPage,
+    StateManager,
+    StatsOverlayPage,
+    TimingSection,
+    TransportControl,
 )
-
 
 # ---------------------------------------------------------------------------
 # Core UI elements that MUST exist when the editor is open.
@@ -40,25 +39,30 @@ from page_objects import (
 # Tests should assert on these, never skip.
 # ---------------------------------------------------------------------------
 
-CORE_ELEMENTS = frozenset({
-    "sidebar",
-    "sidebar_addOscillator",
-    "sidebar_timing",
-    "sidebar_options",
-})
+CORE_ELEMENTS = frozenset(
+    {
+        "sidebar",
+        "sidebar_addOscillator",
+        "sidebar_timing",
+        "sidebar_options",
+    }
+)
 
 # Elements that MUST be registered after an oscillator is added.
 # These are not optional -- they are fundamental to the plugin's UI contract.
-OSCILLATOR_ITEM_ELEMENTS = frozenset({
-    "sidebar_oscillators_item_0",
-    "sidebar_oscillators_item_0_settings",
-    "sidebar_oscillators_item_0_delete",
-})
+OSCILLATOR_ITEM_ELEMENTS = frozenset(
+    {
+        "sidebar_oscillators_item_0",
+        "sidebar_oscillators_item_0_settings",
+        "sidebar_oscillators_item_0_delete",
+    }
+)
 
 
 # ---------------------------------------------------------------------------
 # Session-scoped: one client for the entire pytest run
 # ---------------------------------------------------------------------------
+
 
 @pytest.fixture(scope="session")
 def client() -> MultiScoperTestClient:
@@ -135,17 +139,64 @@ def _abort_on_harness_crash(client: MultiScoperTestClient):
         yield
     except HarnessCrashedError:
         pytest.exit(
-            "HARNESS CRASHED — aborting test session. "
-            "Check ~/Library/Logs/DiagnosticReports/ for crash details.",
+            "HARNESS CRASHED — aborting test session. Check ~/Library/Logs/DiagnosticReports/ for crash details.",
             returncode=99,
         )
+
+
+@pytest.fixture(scope="session")
+def _assertion_watermark() -> dict:
+    """Highest JUCE assertion number already attributed to a test."""
+    return {"seen": 0}
+
+
+def _describe(assertions: list) -> str:
+    return "\n  ".join(a["message"] for a in assertions[:10])
+
+
+@pytest.fixture(autouse=True)
+def _fail_on_juce_assertions(request, client: MultiScoperTestClient, _assertion_watermark: dict):
+    """A failed jassert in the harness (plugin or harness code) fails the test
+    during which it fired, instead of only reaching the harness log.
+
+    Assertions fired outside any test (harness start-up, between tests) fail
+    the next test, so none go unreported. Tests that violate a precondition on
+    purpose carry @pytest.mark.expects_juce_assertion, which instead requires
+    one to fire.
+    """
+    start = client.get_juce_assertions(after=_assertion_watermark["seen"])
+    if start is None:
+        pytest.fail("Harness did not answer /diagnostic/assertions — rebuild MultiScoperTestHarness")
+    earlier = start["assertions"]
+    _assertion_watermark["seen"] = start["count"]
+    yield
+    end = client.get_juce_assertions(after=start["count"])
+    if end is None:
+        return  # Harness gone: _abort_on_harness_crash reports it
+    _assertion_watermark["seen"] = end["count"]
+    fired = end["assertions"]
+
+    problems = []
+    if earlier:
+        problems.append(
+            f"{len(earlier)} JUCE assertion(s) failed before this test started "
+            f"(harness start-up or between tests):\n  {_describe(earlier)}"
+        )
+    if request.node.get_closest_marker("expects_juce_assertion"):
+        if not fired:
+            problems.append("Expected a JUCE assertion (violated precondition), but none fired")
+    elif fired:
+        problems.append(f"{len(fired)} JUCE assertion(s) failed in the harness during this test:\n  {_describe(fired)}")
+    if problems:
+        pytest.fail("\n".join(problems))
 
 
 # ---------------------------------------------------------------------------
 # Function-scoped: clean state + editor open/close per test
 # ---------------------------------------------------------------------------
 
-@pytest.fixture()
+
+@pytest.fixture
 def editor(client: MultiScoperTestClient):
     """
     Open editor, then reset state so tests start clean.
@@ -166,7 +217,7 @@ def editor(client: MultiScoperTestClient):
     client.close_editor()
 
 
-@pytest.fixture()
+@pytest.fixture
 def source_id(editor: MultiScoperTestClient) -> str:
     """Return track 0's source ID.
 
@@ -187,7 +238,7 @@ def source_id(editor: MultiScoperTestClient) -> str:
     return sources[0]["id"]
 
 
-@pytest.fixture()
+@pytest.fixture
 def oscillator(editor: MultiScoperTestClient, source_id: str) -> str:
     """
     Create a single oscillator and return its ID.
@@ -214,46 +265,38 @@ def _make_oscillators(client: MultiScoperTestClient, source_id: str, count: int)
         )
         assert osc_id is not None, f"Failed to add oscillator {i + 1}"
         ids.append(osc_id)
-    # Wait for the last list item to appear
+    # The last list item and the first item's controls must be registered.
     client.wait_for_element(f"sidebar_oscillators_item_{count - 1}", timeout_s=5.0)
-    # Verify item_0 delete button is registered
-    all_ids = client.get_registered_element_ids()
-    item0_ids = [x for x in all_ids if 'item_0' in x]
-    if f"sidebar_oscillators_item_0_delete" not in all_ids:
-        import sys
-        print(f"WARN: item_0_delete not in registry. item_0 elements: {item0_ids}", file=sys.stderr)
-        print(f"WARN: total registered: {len(all_ids)}", file=sys.stderr)
+    client.wait_for_element("sidebar_oscillators_item_0_delete", timeout_s=5.0)
     return ids
 
 
-@pytest.fixture()
+@pytest.fixture
 def two_oscillators(editor: MultiScoperTestClient, source_id: str) -> list[str]:
     """Create 2 oscillators and return their IDs."""
     return _make_oscillators(editor, source_id, 2)
 
 
-@pytest.fixture()
+@pytest.fixture
 def three_oscillators(editor: MultiScoperTestClient, source_id: str) -> list[str]:
     """Create 3 oscillators and return their IDs."""
     return _make_oscillators(editor, source_id, 3)
 
 
-@pytest.fixture()
+@pytest.fixture
 def transport_playing(client: MultiScoperTestClient):
     """Ensure transport is playing before the test, stop after."""
     client.transport_play()
-    client.wait_until(lambda: client.is_playing(), timeout_s=2.0, desc="transport to start")
+    client.wait_until(client.is_playing, timeout_s=2.0, desc="transport to start")
     yield client
     client.transport_stop()
 
 
-@pytest.fixture()
+@pytest.fixture
 def timing_section(editor: MultiScoperTestClient) -> MultiScoperTestClient:
     """Expand the timing accordion section. Requires editor to be open."""
     timing_id = "sidebar_timing"
-    assert editor.element_exists(timing_id), (
-        "Core element 'sidebar_timing' must be registered when editor is open"
-    )
+    assert editor.element_exists(timing_id), "Core element 'sidebar_timing' must be registered when editor is open"
     editor.click(timing_id)
     # Wait for any timing content element to appear as a sentinel
     sentinels = [
@@ -261,66 +304,46 @@ def timing_section(editor: MultiScoperTestClient) -> MultiScoperTestClient:
         "sidebar_timing_intervalField",
         "sidebar_timing_modeToggle_time",
     ]
-    for sentinel in sentinels:
-        if editor.element_exists(sentinel):
-            return editor
-    # If no sentinel found immediately, wait briefly for the first
-    try:
-        editor.wait_for_element(sentinels[0], timeout_s=2.0)
-    except TimeoutError:
-        pass  # Proceed anyway — tests will fail on individual missing controls
+    editor.wait_until(
+        lambda: any(editor.element_exists(s) for s in sentinels),
+        timeout_s=2.0,
+        desc="timing section controls to register",
+    )
     return editor
 
 
-@pytest.fixture()
+@pytest.fixture
 def options_section(editor: MultiScoperTestClient) -> MultiScoperTestClient:
     """Expand the options accordion section. Requires editor to be open."""
     options_id = "sidebar_options"
-    assert editor.element_exists(options_id), (
-        "Core element 'sidebar_options' must be registered when editor is open"
-    )
+    assert editor.element_exists(options_id), "Core element 'sidebar_options' must be registered when editor is open"
     editor.click(options_id)
     sentinels = [
         "sidebar_options_themeDropdown",
         "sidebar_options_gpuRenderingToggle",
     ]
-    for sentinel in sentinels:
-        if editor.element_exists(sentinel):
-            return editor
-    try:
-        editor.wait_for_element(sentinels[0], timeout_s=2.0)
-    except TimeoutError:
-        pass
+    editor.wait_until(
+        lambda: any(editor.element_exists(s) for s in sentinels),
+        timeout_s=2.0,
+        desc="options section controls to register",
+    )
     return editor
 
 
-@pytest.fixture()
+@pytest.fixture
 def config_popup(editor: MultiScoperTestClient, oscillator: str):
     """
     Open the config popup for the first oscillator.
     Yields (client, oscillator_id). Closes popup on teardown.
     """
-    settings_btn = "sidebar_oscillators_item_0_settings"
-    if not editor.element_exists(settings_btn):
-        pytest.fail("Settings button not registered")
-    editor.click(settings_btn)
-    try:
-        editor.wait_for_visible("configPopup", timeout_s=3.0)
-    except TimeoutError:
-        pytest.fail("Config popup not available")
+    SidebarPage(editor).open_settings(0)
     yield editor, oscillator
-    # Teardown: close popup if still open
-    for btn in ("configPopup_closeBtn", "configPopup_footerCloseBtn"):
-        if editor.element_exists(btn):
-            editor.click(btn)
-            try:
-                editor.wait_for_not_visible("configPopup", timeout_s=2.0)
-            except TimeoutError:
-                pass
-            break
+    popup = ConfigPopup(editor)
+    if popup.is_open():  # a test may already have closed it
+        popup.close()
 
 
-@pytest.fixture()
+@pytest.fixture
 def two_panes(editor: MultiScoperTestClient, source_id: str):
     """
     Create two panes: the auto-created default and a manually added second.
@@ -341,7 +364,7 @@ def two_panes(editor: MultiScoperTestClient, source_id: str):
     return pane1_id, pane2_id
 
 
-@pytest.fixture()
+@pytest.fixture
 def playing_oscillator(editor: MultiScoperTestClient, source_id: str):
     """
     Create an oscillator with transport playing and sine audio active.
@@ -352,7 +375,7 @@ def playing_oscillator(editor: MultiScoperTestClient, source_id: str):
     editor.wait_for_oscillator_count(1, timeout_s=3.0)
 
     editor.transport_play()
-    editor.wait_until(lambda: editor.is_playing(), timeout_s=2.0, desc="transport to start")
+    editor.wait_until(editor.is_playing, timeout_s=2.0, desc="transport to start")
     editor.set_track_audio(0, waveform="sine", frequency=440.0, amplitude=0.8)
     editor.wait_for_waveform_data(pane_index=0, timeout_s=5.0)
 
@@ -361,79 +384,75 @@ def playing_oscillator(editor: MultiScoperTestClient, source_id: str):
     editor.transport_stop()
 
 
-@pytest.fixture()
-def saved_state_path(editor: MultiScoperTestClient, source_id: str):
+@pytest.fixture
+def saved_state_path(editor: MultiScoperTestClient, source_id: str, tmp_path):
     """
     Create a non-trivial state (2 oscillators with different properties),
     save it, and return (client, file_path, oscillator_ids).
     The state is NOT reset — caller decides when to reset and reload.
     """
-    id1 = editor.add_oscillator(
-        source_id, name="Saved Osc A", colour="#FF0000", mode="Mono"
-    )
-    id2 = editor.add_oscillator(
-        source_id, name="Saved Osc B", colour="#00FF00", mode="Mid"
-    )
-    assert id1 and id2
+    id1 = editor.add_oscillator(source_id, name="Saved Osc A", colour="#FF0000", mode="Mono")
+    id2 = editor.add_oscillator(source_id, name="Saved Osc B", colour="#00FF00", mode="Mid")
+    assert id1
+    assert id2
     editor.wait_for_oscillator_count(2, timeout_s=3.0)
 
     editor.update_oscillator(id1, visible=False, opacity=0.7, lineWidth=3.0)
 
-    path = "/tmp/multiscoper_e2e_fixture_state.xml"
-    saved = editor.save_state(path)
-    if not saved:
-        pytest.fail("State save API not available")
+    path = str(tmp_path / "multiscoper_e2e_fixture_state.xml")
+    assert editor.save_state(path), "state save failed"
 
-    yield editor, path, [id1, id2]
+    return editor, path, [id1, id2]
 
 
 # ---------------------------------------------------------------------------
 # Page object fixtures
 # ---------------------------------------------------------------------------
 
-@pytest.fixture()
+
+@pytest.fixture
 def sidebar_page(editor: MultiScoperTestClient) -> SidebarPage:
     """Sidebar page object for the current editor session."""
     return SidebarPage(editor)
 
 
-@pytest.fixture()
+@pytest.fixture
 def add_dialog(editor: MultiScoperTestClient) -> AddOscillatorDialog:
     """Add oscillator dialog page object."""
     return AddOscillatorDialog(editor)
 
 
-@pytest.fixture()
+@pytest.fixture
 def config_popup_page(editor: MultiScoperTestClient) -> ConfigPopup:
     """Config popup page object."""
     return ConfigPopup(editor)
 
 
-@pytest.fixture()
+@pytest.fixture
 def timing_page(editor: MultiScoperTestClient) -> TimingSection:
     """Timing section page object."""
     return TimingSection(editor)
 
 
-@pytest.fixture()
+@pytest.fixture
 def options_page(editor: MultiScoperTestClient) -> OptionsSection:
     """Options section page object."""
     return OptionsSection(editor)
 
 
-@pytest.fixture()
+@pytest.fixture
 def state_mgr(editor: MultiScoperTestClient) -> StateManager:
     """State manager for save/load/reset operations."""
     return StateManager(editor)
 
 
-@pytest.fixture()
+@pytest.fixture
 def transport_ctrl(editor: MultiScoperTestClient) -> TransportControl:
     """Transport control for play/stop operations."""
     return TransportControl(editor)
 
 
-@pytest.fixture()
+@pytest.fixture
 def pane_action_bar(editor: MultiScoperTestClient, oscillator: str) -> PaneActionBarPage:
     """Pane action bar page object. Depends on oscillator so a pane exists."""
     page = PaneActionBarPage(editor)
@@ -441,19 +460,19 @@ def pane_action_bar(editor: MultiScoperTestClient, oscillator: str) -> PaneActio
     return page
 
 
-@pytest.fixture()
+@pytest.fixture
 def stats_overlay_page(editor: MultiScoperTestClient) -> StatsOverlayPage:
     """Stats overlay page object (overlay may be hidden initially)."""
     return StatsOverlayPage(editor)
 
 
-@pytest.fixture()
+@pytest.fixture
 def color_dialog(editor: MultiScoperTestClient) -> ColorDialogPage:
     """OscillatorColorDialog page object."""
     return ColorDialogPage(editor)
 
 
-@pytest.fixture()
+@pytest.fixture
 def select_pane_dialog(editor: MultiScoperTestClient) -> SelectPaneDialogPage:
     """SelectPaneDialog page object."""
     return SelectPaneDialogPage(editor)
@@ -463,7 +482,8 @@ def select_pane_dialog(editor: MultiScoperTestClient) -> SelectPaneDialogPage:
 # Multi-instance fixtures
 # ---------------------------------------------------------------------------
 
-@pytest.fixture()
+
+@pytest.fixture
 def multi_editor(client: MultiScoperTestClient):
     """
     Open editors for tracks 0 and 1, reset both states.
@@ -481,9 +501,7 @@ def multi_editor(client: MultiScoperTestClient):
     for tid in (0, 1):
         while client.get_track_info(tid) is None:
             created = client.add_track()
-            assert created is not None, (
-                f"add_track() failed while restoring base track {tid}"
-            )
+            assert created is not None, f"add_track() failed while restoring base track {tid}"
             # `created` is the JSON dict returned by add_track; pass the
             # integer trackIndex into get_track_info, not the whole dict.
             # Wait for *tid* itself to show up — add_track may append at a
@@ -501,10 +519,7 @@ def multi_editor(client: MultiScoperTestClient):
     client.reset_track_state(1)
     for tid in (0, 1):
         client.wait_until(
-            lambda t=tid: (
-                len(client.get_oscillators_for_track(t)) == 0
-                and len(client.get_panes_for_track(t)) == 0
-            ),
+            lambda t=tid: len(client.get_oscillators_for_track(t)) == 0 and len(client.get_panes_for_track(t)) == 0,
             timeout_s=5.0,
             desc=f"track {tid} fully reset (oscillators + panes)",
         )
@@ -519,7 +534,7 @@ def multi_editor(client: MultiScoperTestClient):
     client.close_editor(track_id=1)
 
 
-@pytest.fixture()
+@pytest.fixture
 def track_sources(multi_editor: MultiScoperTestClient) -> dict:
     """
     Return a dict mapping track index to its source ID.
@@ -533,7 +548,7 @@ def track_sources(multi_editor: MultiScoperTestClient) -> dict:
     return sources
 
 
-@pytest.fixture()
+@pytest.fixture
 def three_track_sources(client: MultiScoperTestClient) -> dict:
     """
     Return source IDs for all 3 default tracks.
@@ -545,5 +560,3 @@ def three_track_sources(client: MultiScoperTestClient) -> dict:
         assert info is not None, f"Track {track_id} info should be available"
         sources[track_id] = info["sourceId"]
     return sources
-
-

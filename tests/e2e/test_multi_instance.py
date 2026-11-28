@@ -14,7 +14,6 @@ Each test documents what production bug it catches.
 """
 
 import pytest
-import time
 from multiscoper_test_utils import MultiScoperTestClient
 
 
@@ -27,9 +26,7 @@ class TestSourceDiscovery:
         prepareToPlay is not called or InstanceRegistry is not shared.
         """
         sources = client.get_sources()
-        assert len(sources) >= 3, (
-            f"Test harness has 3 tracks; expected >= 3 sources, got {len(sources)}"
-        )
+        assert len(sources) >= 3, f"Test harness has 3 tracks; expected >= 3 sources, got {len(sources)}"
 
     def test_source_ids_differ_across_tracks(self, client: MultiScoperTestClient):
         """
@@ -38,9 +35,7 @@ class TestSourceDiscovery:
         """
         sources = client.get_sources()
         ids = [s["id"] for s in sources]
-        assert len(ids) == len(set(ids)), (
-            f"Each track should have a unique source ID, got: {ids}"
-        )
+        assert len(ids) == len(set(ids)), f"Each track should have a unique source ID, got: {ids}"
 
     def test_each_track_has_source(self, three_track_sources: dict):
         """
@@ -48,13 +43,9 @@ class TestSourceDiscovery:
         the processor hasn't registered yet.
         """
         for track_id, source_id in three_track_sources.items():
-            assert source_id, (
-                f"Track {track_id} should have a non-empty source ID"
-            )
+            assert source_id, f"Track {track_id} should have a non-empty source ID"
 
-    def test_instance_sees_other_track_sources(
-        self, multi_editor: MultiScoperTestClient, track_sources: dict
-    ):
+    def test_instance_sees_other_track_sources(self, multi_editor: MultiScoperTestClient, track_sources: dict):
         """
         Bug caught: source list for one instance only shows its own source,
         not sources from other tracks.
@@ -75,9 +66,7 @@ class TestSourceDiscovery:
 class TestCrossInstanceOscillator:
     """Verify oscillators can display signals from other instances."""
 
-    def test_add_oscillator_with_other_tracks_source(
-        self, multi_editor: MultiScoperTestClient, track_sources: dict
-    ):
+    def test_add_oscillator_with_other_tracks_source(self, multi_editor: MultiScoperTestClient, track_sources: dict):
         """
         Bug caught: adding an oscillator with a foreign source ID fails
         or silently binds to the local source instead.
@@ -88,24 +77,17 @@ class TestCrossInstanceOscillator:
         track1_source = track_sources[1]
 
         # On track 0's instance, add an oscillator bound to track 1's source
-        osc_id = multi_editor.add_oscillator_to_track(
-            0, track1_source, name="Cross-Instance Osc"
-        )
-        assert osc_id is not None, (
-            "Should be able to create oscillator with another track's source"
-        )
+        osc_id = multi_editor.add_oscillator_to_track(0, track1_source, name="Cross-Instance Osc")
+        assert osc_id is not None, "Should be able to create oscillator with another track's source"
 
         oscs = multi_editor.get_oscillators_for_track(0)
         match = [o for o in oscs if o.get("id") == osc_id]
         assert len(match) == 1
         assert match[0]["sourceId"] == track1_source, (
-            f"Oscillator should be bound to track 1's source '{track1_source}', "
-            f"got '{match[0]['sourceId']}'"
+            f"Oscillator should be bound to track 1's source '{track1_source}', got '{match[0]['sourceId']}'"
         )
 
-    def test_cross_instance_waveform_has_data(
-        self, multi_editor: MultiScoperTestClient, track_sources: dict
-    ):
+    def test_cross_instance_waveform_has_data(self, multi_editor: MultiScoperTestClient, track_sources: dict):
         """
         Bug caught: oscillator bound to foreign source shows flat line
         because the capture buffer lookup fails across instances.
@@ -117,9 +99,7 @@ class TestCrossInstanceOscillator:
         multi_editor.transport_play()
 
         # Add oscillator on track 0 displaying track 1's signal
-        osc_id = multi_editor.add_oscillator_to_track(
-            0, track1_source, name="CrossTrack Display"
-        )
+        osc_id = multi_editor.add_oscillator_to_track(0, track1_source, name="CrossTrack Display")
         assert osc_id is not None
 
         # Wait for waveform data to flow from track 1 to track 0's oscillator
@@ -152,9 +132,7 @@ class TestIndependentState:
         source0 = track_sources[0]
 
         # Add oscillator to track 0's instance only
-        osc_id = multi_editor.add_oscillator_to_track(
-            0, source0, name="Track 0 Only"
-        )
+        osc_id = multi_editor.add_oscillator_to_track(0, source0, name="Track 0 Only")
         assert osc_id is not None
 
         # Verify track 0 has the oscillator
@@ -164,13 +142,10 @@ class TestIndependentState:
         # Verify track 1 does NOT have it
         oscs_track1 = multi_editor.get_oscillators_for_track(1)
         assert len(oscs_track1) == 0, (
-            f"Track 1 should have 0 oscillators, got {len(oscs_track1)}: "
-            f"state is leaking between instances"
+            f"Track 1 should have 0 oscillators, got {len(oscs_track1)}: state is leaking between instances"
         )
 
-    def test_panes_are_independent(
-        self, multi_editor: MultiScoperTestClient, track_sources: dict
-    ):
+    def test_panes_are_independent(self, multi_editor: MultiScoperTestClient, track_sources: dict):
         """
         Bug caught: pane layout shared between instances, causing pane
         add on one instance to appear in another.
@@ -190,13 +165,10 @@ class TestIndependentState:
 
         assert len(panes_track0) >= 1, "Track 0 should have at least 1 pane"
         assert len(panes_track1) == 0, (
-            f"Track 1 should have 0 panes, got {len(panes_track1)}: "
-            f"pane state is leaking between instances"
+            f"Track 1 should have 0 panes, got {len(panes_track1)}: pane state is leaking between instances"
         )
 
-    def test_reset_one_instance_does_not_affect_other(
-        self, multi_editor: MultiScoperTestClient, track_sources: dict
-    ):
+    def test_reset_one_instance_does_not_affect_other(self, multi_editor: MultiScoperTestClient, track_sources: dict):
         """
         Bug caught: reset_state resets a global object rather than the
         per-instance MultiScoperState.
@@ -227,47 +199,33 @@ class TestIndependentState:
         # Track 1 should still have its oscillator
         oscs_track1 = multi_editor.get_oscillators_for_track(1)
         assert len(oscs_track1) == 1, (
-            f"Track 1 should still have 1 oscillator after track 0 reset, "
-            f"got {len(oscs_track1)}"
+            f"Track 1 should still have 1 oscillator after track 0 reset, got {len(oscs_track1)}"
         )
 
 
 class TestMultiEditorUI:
     """Verify both editors can be open and interacted with independently."""
 
-    def test_both_editors_open_simultaneously(
-        self, multi_editor: MultiScoperTestClient
-    ):
+    def test_both_editors_open_simultaneously(self, multi_editor: MultiScoperTestClient):
         """
         Bug caught: opening a second editor closes the first, or the
         second editor fails to create.
         """
         tracks = multi_editor.get_tracks()
         visible = [t for t in tracks if t.get("editorVisible")]
-        assert len(visible) >= 2, (
-            f"Both editors should be open, got {len(visible)} visible. "
-            f"Tracks: {tracks}"
-        )
+        assert len(visible) >= 2, f"Both editors should be open, got {len(visible)} visible. Tracks: {tracks}"
 
-    def test_element_registry_has_entries_for_both_editors(
-        self, multi_editor: MultiScoperTestClient
-    ):
+    def test_element_registry_has_entries_for_both_editors(self, multi_editor: MultiScoperTestClient):
         """
         Bug caught: element registry only stores one component per ID,
         making the second editor's elements unreachable.
 
         After the registry fix, both "sidebar" components should coexist.
         """
-        assert multi_editor.element_exists_on_track("sidebar", 0), (
-            "Track 0's sidebar should be registered"
-        )
-        assert multi_editor.element_exists_on_track("sidebar", 1), (
-            "Track 1's sidebar should be registered"
-        )
+        assert multi_editor.element_exists_on_track("sidebar", 0), "Track 0's sidebar should be registered"
+        assert multi_editor.element_exists_on_track("sidebar", 1), "Track 1's sidebar should be registered"
 
-    def test_click_on_track0_does_not_affect_track1(
-        self, multi_editor: MultiScoperTestClient, track_sources: dict
-    ):
+    def test_click_on_track0_does_not_affect_track1(self, multi_editor: MultiScoperTestClient, track_sources: dict):
         """
         Bug caught: UI interaction routes to the wrong editor window
         because element lookup returns the last-registered component.
@@ -301,8 +259,7 @@ class TestMultiEditorUI:
         # Track 1 should still have its oscillator
         oscs_track1 = multi_editor.get_oscillators_for_track(1)
         assert len(oscs_track1) == 1, (
-            f"Track 1's oscillator should be unaffected by track 0 deletion, "
-            f"got {len(oscs_track1)} oscillators"
+            f"Track 1's oscillator should be unaffected by track 0 deletion, got {len(oscs_track1)} oscillators"
         )
 
 
@@ -326,8 +283,7 @@ class TestSourceLifecycle:
         # Verify source count increased
         updated_sources = client.get_sources()
         assert len(updated_sources) == initial_count + 1, (
-            f"Source count should increase from {initial_count} to "
-            f"{initial_count + 1}, got {len(updated_sources)}"
+            f"Source count should increase from {initial_count} to {initial_count + 1}, got {len(updated_sources)}"
         )
 
         # Clean up
@@ -357,9 +313,7 @@ class TestSourceLifecycle:
         sources_after = client.get_sources()
         assert len(sources_after) == len(sources_before) - 1
 
-    def test_other_instances_see_new_source(
-        self, multi_editor: MultiScoperTestClient
-    ):
+    def test_other_instances_see_new_source(self, multi_editor: MultiScoperTestClient):
         """
         Bug caught: InstanceRegistry notifications don't propagate to
         existing instances, so they never see dynamically added sources.
@@ -375,19 +329,13 @@ class TestSourceLifecycle:
 
         # The new source should be usable for oscillator binding
         new_source_id = result["sourceId"]
-        osc_id = multi_editor.add_oscillator_to_track(
-            0, new_source_id, name="From New Track"
-        )
-        assert osc_id is not None, (
-            "Should be able to bind oscillator to dynamically added track's source"
-        )
+        osc_id = multi_editor.add_oscillator_to_track(0, new_source_id, name="From New Track")
+        assert osc_id is not None, "Should be able to bind oscillator to dynamically added track's source"
 
         # Clean up
         multi_editor.remove_track(result["trackIndex"])
 
-    def test_remove_track_with_bound_oscillators(
-        self, multi_editor: MultiScoperTestClient
-    ):
+    def test_remove_track_with_bound_oscillators(self, multi_editor: MultiScoperTestClient):
         """
         Bug caught: removing a track whose source is used by oscillators
         in other instances causes a crash or dangling reference.
@@ -399,9 +347,7 @@ class TestSourceLifecycle:
         temp_idx = result["trackIndex"]
 
         # Bind an oscillator on track 0 to the temp track's source
-        osc_id = multi_editor.add_oscillator_to_track(
-            0, temp_source, name="Bound to Temp"
-        )
+        osc_id = multi_editor.add_oscillator_to_track(0, temp_source, name="Bound to Temp")
         assert osc_id is not None
 
         # Remove the temp track — this must not crash
@@ -410,35 +356,26 @@ class TestSourceLifecycle:
         # Track 0 should still be responsive (no crash)
         health = multi_editor.health_check()
         assert health.get("data", {}).get("status") == "ok", (
-            "Harness should still be healthy after removing a track "
-            "whose source was bound to an oscillator"
+            "Harness should still be healthy after removing a track whose source was bound to an oscillator"
         )
 
         # The oscillator should still exist (orphaned source is OK)
         oscs = multi_editor.get_oscillators_for_track(0)
         match = [o for o in oscs if o.get("id") == osc_id]
-        assert len(match) == 1, (
-            "Oscillator should still exist after its source track is removed"
-        )
+        assert len(match) == 1, "Oscillator should still exist after its source track is removed"
 
 
 class TestWaveformDataFlow:
     """Verify each instance receives its own track's audio correctly."""
 
-    def test_each_track_has_independent_audio_pipeline(
-        self, multi_editor: MultiScoperTestClient, track_sources: dict
-    ):
+    def test_each_track_has_independent_audio_pipeline(self, multi_editor: MultiScoperTestClient, track_sources: dict):
         """
         Bug caught: all instances share one capture buffer, showing
         identical waveform data regardless of which track they're on.
         """
         # Set different audio on each track
-        multi_editor.set_track_audio(
-            0, waveform="sine", frequency=220.0, amplitude=0.3
-        )
-        multi_editor.set_track_audio(
-            1, waveform="sine", frequency=880.0, amplitude=0.9
-        )
+        multi_editor.set_track_audio(0, waveform="sine", frequency=220.0, amplitude=0.3)
+        multi_editor.set_track_audio(1, waveform="sine", frequency=880.0, amplitude=0.9)
 
         source0 = track_sources[0]
         source1 = track_sources[1]
@@ -477,8 +414,7 @@ class TestWaveformDataFlow:
         peak0, peak1 = peaks
         # Track 1 has 3x the amplitude, so its peak should be higher
         assert peak1 > peak0, (
-            f"Track 1 (amp=0.9) should have higher peak than "
-            f"track 0 (amp=0.3): track0={peak0:.4f}, track1={peak1:.4f}"
+            f"Track 1 (amp=0.9) should have higher peak than track 0 (amp=0.3): track0={peak0:.4f}, track1={peak1:.4f}"
         )
 
 
@@ -494,23 +430,17 @@ class TestCrossInstanceConfiguration:
         mode change tries to access the local capture buffer.
         """
         track1_source = track_sources[1]
-        osc_id = multi_editor.add_oscillator_to_track(
-            0, track1_source, name="XTrack Mono"
-        )
+        osc_id = multi_editor.add_oscillator_to_track(0, track1_source, name="XTrack Mono")
         assert osc_id is not None
 
         # Set each processing mode and verify it sticks
-        for mode in ("Mono", "Mid", "Side", "Left", "Right", "FullStereo"):
+        for mode in ("Mono", "Mid", "Side", "Left", "Right", "Goniometer", "FullStereo"):
             multi_editor.update_oscillator(osc_id, mode=mode)
             osc = multi_editor.get_oscillator_by_id(osc_id)
             actual_mode = osc.get("mode", osc.get("processingMode"))
-            assert actual_mode == mode, (
-                f"Mode should be '{mode}' but got '{actual_mode}'"
-            )
+            assert actual_mode == mode, f"Mode should be '{mode}' but got '{actual_mode}'"
             # Source binding must survive mode change
-            assert osc["sourceId"] == track1_source, (
-                f"Source binding lost after setting mode to {mode}"
-            )
+            assert osc["sourceId"] == track1_source, f"Source binding lost after setting mode to {mode}"
 
     def test_visibility_toggle_cross_instance_oscillator(
         self, multi_editor: MultiScoperTestClient, track_sources: dict
@@ -521,9 +451,7 @@ class TestCrossInstanceConfiguration:
         the oscillator becomes visible with a foreign source.
         """
         track1_source = track_sources[1]
-        osc_id = multi_editor.add_oscillator_to_track(
-            0, track1_source, name="XTrack Vis"
-        )
+        osc_id = multi_editor.add_oscillator_to_track(0, track1_source, name="XTrack Vis")
         assert osc_id is not None
 
         # Toggle off
@@ -545,9 +473,7 @@ class TestCrossInstanceConfiguration:
         don't persist because the update writes to wrong state object.
         """
         track1_source = track_sources[1]
-        osc_id = multi_editor.add_oscillator_to_track(
-            0, track1_source, name="XTrack Style"
-        )
+        osc_id = multi_editor.add_oscillator_to_track(0, track1_source, name="XTrack Style")
         assert osc_id is not None
 
         multi_editor.update_oscillator(osc_id, opacity=0.3, lineWidth=4.5)
@@ -567,13 +493,10 @@ class TestCrossInstanceConfiguration:
         """
         track1_source = track_sources[1]
 
-        id1 = multi_editor.add_oscillator_to_track(
-            0, track1_source, name="XTrack A", mode="FullStereo"
-        )
-        id2 = multi_editor.add_oscillator_to_track(
-            0, track1_source, name="XTrack B", mode="Mono"
-        )
-        assert id1 is not None and id2 is not None
+        id1 = multi_editor.add_oscillator_to_track(0, track1_source, name="XTrack A", mode="FullStereo")
+        id2 = multi_editor.add_oscillator_to_track(0, track1_source, name="XTrack B", mode="Mono")
+        assert id1 is not None
+        assert id2 is not None
 
         oscs = multi_editor.get_oscillators_for_track(0)
         assert len(oscs) == 2
@@ -589,9 +512,7 @@ class TestCrossInstanceConfiguration:
 class TestConcurrentOperations:
     """Verify operations on multiple instances don't interfere."""
 
-    def test_rapid_add_oscillators_both_instances(
-        self, multi_editor: MultiScoperTestClient, track_sources: dict
-    ):
+    def test_rapid_add_oscillators_both_instances(self, multi_editor: MultiScoperTestClient, track_sources: dict):
         """
         Bug caught: rapid oscillator adds on both instances cause a race
         condition in state or pane creation, resulting in duplicates or
@@ -603,12 +524,8 @@ class TestConcurrentOperations:
         # Rapidly add oscillators to both instances
         ids_t0, ids_t1 = [], []
         for i in range(3):
-            oid0 = multi_editor.add_oscillator_to_track(
-                0, source0, name=f"T0-{i}"
-            )
-            oid1 = multi_editor.add_oscillator_to_track(
-                1, source1, name=f"T1-{i}"
-            )
+            oid0 = multi_editor.add_oscillator_to_track(0, source0, name=f"T0-{i}")
+            oid1 = multi_editor.add_oscillator_to_track(1, source1, name=f"T1-{i}")
             assert oid0 is not None, f"T0 add {i} failed"
             assert oid1 is not None, f"T1 add {i} failed"
             ids_t0.append(oid0)
@@ -630,9 +547,7 @@ class TestConcurrentOperations:
         assert names_t0 == {"T0-0", "T0-1", "T0-2"}
         assert names_t1 == {"T1-0", "T1-1", "T1-2"}
 
-    def test_delete_on_one_instance_add_on_another(
-        self, multi_editor: MultiScoperTestClient, track_sources: dict
-    ):
+    def test_delete_on_one_instance_add_on_another(self, multi_editor: MultiScoperTestClient, track_sources: dict):
         """
         Bug caught: deleting on one instance while adding on another causes
         index corruption in the oscillator list.
@@ -687,8 +602,10 @@ class TestConcurrentOperations:
 
         # Wait for data to flow
         multi_editor.wait_until(
-            lambda: multi_editor.get_waveform_state_for_track(0) is not None
-                    and len(multi_editor.get_waveform_state_for_track(0).get("panes", [])) > 0,
+            lambda: (
+                multi_editor.get_waveform_state_for_track(0) is not None
+                and len(multi_editor.get_waveform_state_for_track(0).get("panes", [])) > 0
+            ),
             timeout_s=5.0,
         )
 
@@ -721,9 +638,7 @@ class TestEditorLifecycleCrossInstance:
         """
         track1_source = track_sources[1]
 
-        osc_id = multi_editor.add_oscillator_to_track(
-            0, track1_source, name="Survive Close"
-        )
+        osc_id = multi_editor.add_oscillator_to_track(0, track1_source, name="Survive Close")
         assert osc_id is not None
         multi_editor.wait_until(
             lambda: len(multi_editor.get_oscillators_for_track(0)) == 1,
@@ -757,9 +672,7 @@ class TestEditorLifecycleCrossInstance:
         """
         track1_source = track_sources[1]
 
-        multi_editor.add_oscillator_to_track(
-            0, track1_source, name="Display T1"
-        )
+        multi_editor.add_oscillator_to_track(0, track1_source, name="Display T1")
         multi_editor.set_track_audio(1, waveform="sine", frequency=440.0, amplitude=0.8)
         multi_editor.transport_play()
 
@@ -838,9 +751,7 @@ class TestSourceDiscoveryEdgeCases:
         for s in sources:
             assert s.get("name"), f"Source {s['id']} has empty name"
 
-    def test_self_reference_oscillator(
-        self, multi_editor: MultiScoperTestClient, track_sources: dict
-    ):
+    def test_self_reference_oscillator(self, multi_editor: MultiScoperTestClient, track_sources: dict):
         """
         Bug caught: binding an oscillator to its OWN track's source could
         cause infinite feedback or buffer deadlock if the capture and display
@@ -849,17 +760,13 @@ class TestSourceDiscoveryEdgeCases:
         source0 = track_sources[0]
 
         # Track 0 adds oscillator bound to its own source
-        osc_id = multi_editor.add_oscillator_to_track(
-            0, source0, name="Self Ref"
-        )
+        osc_id = multi_editor.add_oscillator_to_track(0, source0, name="Self Ref")
         assert osc_id is not None
 
         # Start playback — must not deadlock or crash
         multi_editor.set_track_audio(0, waveform="sine", frequency=440.0, amplitude=0.8)
         multi_editor.transport_play()
-        multi_editor.wait_until(
-            lambda: multi_editor.is_playing(), timeout_s=2.0
-        )
+        multi_editor.wait_until(multi_editor.is_playing, timeout_s=2.0)
 
         # Wait for waveform data (self-reference should work)
         multi_editor.wait_until(
@@ -877,9 +784,7 @@ class TestSourceDiscoveryEdgeCases:
         assert health.get("data", {}).get("status") == "ok"
         multi_editor.transport_stop()
 
-    def test_oscillator_bound_to_nonexistent_source(
-        self, multi_editor: MultiScoperTestClient
-    ):
+    def test_oscillator_bound_to_nonexistent_source(self, multi_editor: MultiScoperTestClient):
         """
         Bug caught: adding an oscillator with a fabricated source ID
         crashes due to null pointer when looking up the capture buffer.
@@ -890,9 +795,7 @@ class TestSourceDiscoveryEdgeCases:
         crash in the "add failed but left corrupt state" case.
         """
         fake_source = "00000000000000000000000000000000"
-        osc_id = multi_editor.add_oscillator_to_track(
-            0, fake_source, name="Phantom"
-        )
+        osc_id = multi_editor.add_oscillator_to_track(0, fake_source, name="Phantom")
 
         # Health check runs unconditionally — the real invariant under test.
         health = multi_editor.health_check()
@@ -906,9 +809,7 @@ class TestSourceDiscoveryEdgeCases:
 class TestMultiInstancePaneIsolation:
     """Verify pane operations are fully isolated between instances."""
 
-    def test_add_pane_one_instance_other_unaffected(
-        self, multi_editor: MultiScoperTestClient, track_sources: dict
-    ):
+    def test_add_pane_one_instance_other_unaffected(self, multi_editor: MultiScoperTestClient, track_sources: dict):
         """
         Bug caught: pane add writes to a shared layout manager, so adding
         a pane on track 0 shows up on track 1.
@@ -927,6 +828,8 @@ class TestMultiInstancePaneIsolation:
             "/state/pane/add?trackId=0",
             {"name": "Extra Pane", "trackId": 0},
         )
+        assert pane2_resp, f"pane add on track 0 failed: {pane2_resp}"
+        assert pane2_resp.get("success"), f"pane add on track 0 failed: {pane2_resp}"
 
         # Track 0 should have 2 panes
         panes0 = multi_editor.get_panes_for_track(0)
@@ -934,9 +837,7 @@ class TestMultiInstancePaneIsolation:
 
         # Track 1 should still have 0 panes
         panes1 = multi_editor.get_panes_for_track(1)
-        assert len(panes1) == 0, (
-            f"Track 1 should have 0 panes, got {len(panes1)}"
-        )
+        assert len(panes1) == 0, f"Track 1 should have 0 panes, got {len(panes1)}"
 
     def test_move_oscillator_between_panes_cross_instance(
         self, multi_editor: MultiScoperTestClient, track_sources: dict
@@ -949,9 +850,7 @@ class TestMultiInstancePaneIsolation:
         source1 = track_sources[1]
 
         # Create oscillator with cross-instance source
-        osc_id = multi_editor.add_oscillator_to_track(
-            0, source1, name="Movable XTrack"
-        )
+        osc_id = multi_editor.add_oscillator_to_track(0, source1, name="Movable XTrack")
         assert osc_id is not None
         multi_editor.wait_until(
             lambda: len(multi_editor.get_panes_for_track(0)) >= 1,
@@ -992,13 +891,10 @@ class TestStatePersistenceCrossInstance:
         source1 = track_sources[1]
 
         # Set up: track 0 has local + cross-instance oscillators
-        local_id = multi_editor.add_oscillator_to_track(
-            0, source0, name="Local Osc"
-        )
-        cross_id = multi_editor.add_oscillator_to_track(
-            0, source1, name="Cross Osc"
-        )
-        assert local_id and cross_id
+        local_id = multi_editor.add_oscillator_to_track(0, source0, name="Local Osc")
+        cross_id = multi_editor.add_oscillator_to_track(0, source1, name="Cross Osc")
+        assert local_id
+        assert cross_id
         multi_editor.wait_until(
             lambda: len(multi_editor.get_oscillators_for_track(0)) == 2,
             timeout_s=3.0,
@@ -1006,9 +902,7 @@ class TestStatePersistenceCrossInstance:
 
         # Save state for track 0
         path = str(tmp_path / "cross_instance_state.xml")
-        assert multi_editor._post_ok(
-            "/state/save?trackId=0", {"path": path, "trackId": 0}
-        )
+        assert multi_editor._post_ok("/state/save?trackId=0", {"path": path, "trackId": 0})
 
         # Reset track 0
         multi_editor.reset_track_state(0)
@@ -1018,9 +912,7 @@ class TestStatePersistenceCrossInstance:
         )
 
         # Load state back
-        assert multi_editor._post_ok(
-            "/state/load?trackId=0", {"path": path, "trackId": 0}
-        )
+        assert multi_editor._post_ok("/state/load?trackId=0", {"path": path, "trackId": 0})
         multi_editor.wait_until(
             lambda: len(multi_editor.get_oscillators_for_track(0)) == 2,
             timeout_s=5.0,
@@ -1029,12 +921,8 @@ class TestStatePersistenceCrossInstance:
         # Verify bindings preserved
         oscs = multi_editor.get_oscillators_for_track(0)
         sources_after = {o["name"]: o["sourceId"] for o in oscs}
-        assert sources_after.get("Local Osc") == source0, (
-            "Local oscillator source binding not preserved"
-        )
-        assert sources_after.get("Cross Osc") == source1, (
-            "Cross-instance oscillator source binding not preserved"
-        )
+        assert sources_after.get("Local Osc") == source0, "Local oscillator source binding not preserved"
+        assert sources_after.get("Cross Osc") == source1, "Cross-instance oscillator source binding not preserved"
 
     def test_editor_close_reopen_cross_instance_state_intact(
         self, multi_editor: MultiScoperTestClient, track_sources: dict
@@ -1045,9 +933,7 @@ class TestStatePersistenceCrossInstance:
         """
         source1 = track_sources[1]
 
-        osc_id = multi_editor.add_oscillator_to_track(
-            0, source1, name="EdClose XTrack", mode="Mid"
-        )
+        osc_id = multi_editor.add_oscillator_to_track(0, source1, name="EdClose XTrack", mode="Mid")
         assert osc_id is not None
         multi_editor.update_oscillator(osc_id, opacity=0.5, lineWidth=3.0)
 
@@ -1078,10 +964,7 @@ class TestThreeInstanceInteraction:
             client.reset_track_state(tid)
         for tid in range(3):
             client.wait_until(
-                lambda t=tid: (
-                    len(client.get_oscillators_for_track(t)) == 0
-                    and len(client.get_panes_for_track(t)) == 0
-                ),
+                lambda t=tid: len(client.get_oscillators_for_track(t)) == 0 and len(client.get_panes_for_track(t)) == 0,
                 timeout_s=5.0,
                 desc=f"track {tid} reset",
             )
@@ -1092,9 +975,7 @@ class TestThreeInstanceInteraction:
         for tid in range(3):
             if client.get_track_info(tid) is None:
                 restored = client.add_track()
-                assert restored is not None, (
-                    f"failed to restore missing track {tid} in teardown"
-                )
+                assert restored is not None, f"failed to restore missing track {tid} in teardown"
                 client.wait_until(
                     lambda t=tid: client.get_track_info(t) is not None,
                     timeout_s=5.0,
@@ -1113,20 +994,19 @@ class TestThreeInstanceInteraction:
             sources[tid] = info["sourceId"]
         return sources
 
-    def test_one_instance_displays_all_others(
-        self, three_editors: MultiScoperTestClient, three_sources: dict
-    ):
+    def test_one_instance_displays_all_others(self, three_editors: MultiScoperTestClient, three_sources: dict):
         """
         Bug caught: aggregator instance (displaying signals from multiple
         other instances) fails when more than one foreign source is bound
         because the renderer only handles one foreign capture buffer.
         """
-        s0, s1, s2 = three_sources[0], three_sources[1], three_sources[2]
+        s1, s2 = three_sources[1], three_sources[2]
 
         # Track 0 displays signals from track 1 and track 2
         id1 = three_editors.add_oscillator_to_track(0, s1, name="From T1")
         id2 = three_editors.add_oscillator_to_track(0, s2, name="From T2")
-        assert id1 and id2
+        assert id1
+        assert id2
 
         oscs = three_editors.get_oscillators_for_track(0)
         assert len(oscs) == 2
@@ -1134,9 +1014,7 @@ class TestThreeInstanceInteraction:
         assert s1 in source_ids
         assert s2 in source_ids
 
-    def test_triangle_cross_instance_display(
-        self, three_editors: MultiScoperTestClient, three_sources: dict
-    ):
+    def test_triangle_cross_instance_display(self, three_editors: MultiScoperTestClient, three_sources: dict):
         """
         Bug caught: circular cross-instance references (T0→T1, T1→T2, T2→T0)
         cause infinite source resolution or stack overflow.
@@ -1150,17 +1028,13 @@ class TestThreeInstanceInteraction:
 
         for tid in range(3):
             oscs = three_editors.get_oscillators_for_track(tid)
-            assert len(oscs) == 1, (
-                f"Track {tid} should have 1 oscillator, got {len(oscs)}"
-            )
+            assert len(oscs) == 1, f"Track {tid} should have 1 oscillator, got {len(oscs)}"
 
         # All should still be alive
         health = three_editors.health_check()
         assert health.get("data", {}).get("status") == "ok"
 
-    def test_all_instances_display_each_other(
-        self, three_editors: MultiScoperTestClient, three_sources: dict
-    ):
+    def test_all_instances_display_each_other(self, three_editors: MultiScoperTestClient, three_sources: dict):
         """
         Bug caught: having every instance display every other instance's
         signal (6 cross-instance oscillators total) overwhelms the capture
@@ -1172,12 +1046,8 @@ class TestThreeInstanceInteraction:
         for tid in range(3):
             for other_tid in range(3):
                 if other_tid != tid:
-                    osc_id = three_editors.add_oscillator_to_track(
-                        tid, s[other_tid], name=f"T{tid}->T{other_tid}"
-                    )
-                    assert osc_id is not None, (
-                        f"Failed to add T{tid}->T{other_tid} oscillator"
-                    )
+                    osc_id = three_editors.add_oscillator_to_track(tid, s[other_tid], name=f"T{tid}->T{other_tid}")
+                    assert osc_id is not None, f"Failed to add T{tid}->T{other_tid} oscillator"
 
         # Each instance should have 2 oscillators
         for tid in range(3):
@@ -1190,14 +1060,12 @@ class TestThreeInstanceInteraction:
         health = three_editors.health_check()
         assert health.get("data", {}).get("status") == "ok"
 
-    def test_remove_middle_track_cascade(
-        self, three_editors: MultiScoperTestClient, three_sources: dict
-    ):
+    def test_remove_middle_track_cascade(self, three_editors: MultiScoperTestClient, three_sources: dict):
         """
         Bug caught: removing a track (the source) while multiple other
         instances have oscillators bound to it causes cascading failures.
         """
-        s0, s1, s2 = three_sources[0], three_sources[1], three_sources[2]
+        s1 = three_sources[1]
 
         # Track 0 and Track 2 both display Track 1's signal
         three_editors.add_oscillator_to_track(0, s1, name="T0 watches T1")
@@ -1216,9 +1084,7 @@ class TestThreeInstanceInteraction:
 
         # Wait for source deregistration
         three_editors.wait_until(
-            lambda: all(
-                s["id"] != s1 for s in three_editors.get_sources()
-            ),
+            lambda: all(s["id"] != s1 for s in three_editors.get_sources()),
             timeout_s=3.0,
             desc="track 1 source to be deregistered",
         )
@@ -1231,20 +1097,14 @@ class TestThreeInstanceInteraction:
         assert len(three_editors.get_oscillators_for_track(0)) == 1
         assert len(three_editors.get_oscillators_for_track(2)) == 1
 
-    def test_three_track_independent_audio_pipelines(
-        self, three_editors: MultiScoperTestClient, three_sources: dict
-    ):
+    def test_three_track_independent_audio_pipelines(self, three_editors: MultiScoperTestClient, three_sources: dict):
         """
         Bug caught: with 3+ active tracks, the audio processing loop
         mixes up buffers or skips tracks.
         """
-        s0, s1, s2 = three_sources[0], three_sources[1], three_sources[2]
-
         # Each track gets its own oscillator with its own source
         for tid in range(3):
-            three_editors.add_oscillator_to_track(
-                tid, three_sources[tid], name=f"Self T{tid}"
-            )
+            three_editors.add_oscillator_to_track(tid, three_sources[tid], name=f"Self T{tid}")
 
         # Different amplitudes for each track
         three_editors.set_track_audio(0, waveform="sine", frequency=220.0, amplitude=0.2)
@@ -1283,9 +1143,7 @@ class TestStressAndStability:
             assert result is not None
             # Brief delay for source registration
             client.wait_until(
-                lambda r=result: any(
-                    s["id"] == r["sourceId"] for s in client.get_sources()
-                ) if r["sourceId"] else True,
+                lambda r=result: any(s["id"] == r["sourceId"] for s in client.get_sources()) if r["sourceId"] else True,
                 timeout_s=3.0,
             )
             client.remove_track(result["trackIndex"])
@@ -1300,9 +1158,7 @@ class TestStressAndStability:
         health = client.health_check()
         assert health.get("data", {}).get("status") == "ok"
 
-    def test_many_oscillators_across_instances(
-        self, multi_editor: MultiScoperTestClient, track_sources: dict
-    ):
+    def test_many_oscillators_across_instances(self, multi_editor: MultiScoperTestClient, track_sources: dict):
         """
         Bug caught: performance degrades or crashes when many oscillators
         exist across multiple instances simultaneously.
@@ -1329,9 +1185,7 @@ class TestStressAndStability:
         health = multi_editor.health_check()
         assert health.get("data", {}).get("status") == "ok"
 
-    def test_reset_all_instances_during_playback(
-        self, multi_editor: MultiScoperTestClient, track_sources: dict
-    ):
+    def test_reset_all_instances_during_playback(self, multi_editor: MultiScoperTestClient, track_sources: dict):
         """
         Bug caught: resetting state during active playback causes the
         renderer to access freed memory from deleted oscillators/panes.
@@ -1344,7 +1198,7 @@ class TestStressAndStability:
         multi_editor.set_track_audio(0, waveform="sine", frequency=440.0, amplitude=0.8)
         multi_editor.set_track_audio(1, waveform="sine", frequency=220.0, amplitude=0.6)
         multi_editor.transport_play()
-        multi_editor.wait_until(lambda: multi_editor.is_playing(), timeout_s=2.0)
+        multi_editor.wait_until(multi_editor.is_playing, timeout_s=2.0)
 
         # Reset both during playback — must not crash
         multi_editor.reset_track_state(0)
@@ -1383,7 +1237,7 @@ class TestStressAndStability:
 
         multi_editor.set_track_audio(0, waveform="sine", frequency=440.0, amplitude=0.8)
         multi_editor.transport_play()
-        multi_editor.wait_until(lambda: multi_editor.is_playing(), timeout_s=2.0)
+        multi_editor.wait_until(multi_editor.is_playing, timeout_s=2.0)
 
         # Delete one by one during playback
         for oid in ids:
@@ -1402,9 +1256,7 @@ class TestStressAndStability:
 class TestTransportCrossInstance:
     """Verify transport affects all instances correctly."""
 
-    def test_transport_start_stop_affects_all_instances(
-        self, multi_editor: MultiScoperTestClient, track_sources: dict
-    ):
+    def test_transport_start_stop_affects_all_instances(self, multi_editor: MultiScoperTestClient, track_sources: dict):
         """
         Bug caught: transport state is per-instance rather than global,
         so stopping playback on one instance doesn't stop audio on others.
@@ -1414,7 +1266,7 @@ class TestTransportCrossInstance:
         multi_editor.add_oscillator_to_track(1, source1, name="T1 Trans")
 
         multi_editor.transport_play()
-        multi_editor.wait_until(lambda: multi_editor.is_playing(), timeout_s=2.0)
+        multi_editor.wait_until(multi_editor.is_playing, timeout_s=2.0)
 
         # Stop
         multi_editor.transport_stop()
@@ -1422,13 +1274,11 @@ class TestTransportCrossInstance:
 
         # Restart
         multi_editor.transport_play()
-        multi_editor.wait_until(lambda: multi_editor.is_playing(), timeout_s=2.0)
+        multi_editor.wait_until(multi_editor.is_playing, timeout_s=2.0)
 
         multi_editor.transport_stop()
 
-    def test_bpm_change_during_cross_instance_display(
-        self, multi_editor: MultiScoperTestClient, track_sources: dict
-    ):
+    def test_bpm_change_during_cross_instance_display(self, multi_editor: MultiScoperTestClient, track_sources: dict):
         """
         Bug caught: BPM change during active cross-instance display causes
         timing desync between instances because each instance caches BPM
@@ -1454,9 +1304,7 @@ class TestTransportCrossInstance:
 class TestWaveformDataAccuracy:
     """Verify waveform DATA content (not just existence) across instances."""
 
-    def test_cross_instance_amplitude_correspondence(
-        self, multi_editor: MultiScoperTestClient, track_sources: dict
-    ):
+    def test_cross_instance_amplitude_correspondence(self, multi_editor: MultiScoperTestClient, track_sources: dict):
         """
         Bug caught: cross-instance oscillator shows signal at wrong amplitude
         because the capture buffer lookup returns a different buffer than
@@ -1469,9 +1317,7 @@ class TestWaveformDataAccuracy:
         multi_editor.transport_play()
 
         # Track 0 displays track 1's signal
-        osc_id = multi_editor.add_oscillator_to_track(
-            0, source1, name="Amp Verify"
-        )
+        osc_id = multi_editor.add_oscillator_to_track(0, source1, name="Amp Verify")
         assert osc_id is not None
 
         # Wait for waveform data and check peak level
@@ -1496,9 +1342,7 @@ class TestWaveformDataAccuracy:
 
         multi_editor.transport_stop()
 
-    def test_cross_instance_silence_when_source_stops(
-        self, multi_editor: MultiScoperTestClient, track_sources: dict
-    ):
+    def test_cross_instance_silence_when_source_stops(self, multi_editor: MultiScoperTestClient, track_sources: dict):
         """
         Bug caught: after source track stops producing audio, the
         cross-instance oscillator continues showing stale data from
@@ -1544,9 +1388,7 @@ class TestWaveformDataAccuracy:
 
         multi_editor.transport_stop()
 
-    def test_different_sources_produce_different_peaks(
-        self, multi_editor: MultiScoperTestClient, track_sources: dict
-    ):
+    def test_different_sources_produce_different_peaks(self, multi_editor: MultiScoperTestClient, track_sources: dict):
         """
         Bug caught: all cross-instance oscillators show identical data
         because they all resolve to the same capture buffer.
@@ -1559,13 +1401,10 @@ class TestWaveformDataAccuracy:
         multi_editor.transport_play()
 
         # Track 0 has oscillators for both its own source and track 1's
-        osc_local = multi_editor.add_oscillator_to_track(
-            0, source0, name="Local Low Amp"
-        )
-        osc_cross = multi_editor.add_oscillator_to_track(
-            0, source1, name="Cross High Amp"
-        )
-        assert osc_local and osc_cross
+        osc_local = multi_editor.add_oscillator_to_track(0, source0, name="Local Low Amp")
+        osc_cross = multi_editor.add_oscillator_to_track(0, source1, name="Cross High Amp")
+        assert osc_local
+        assert osc_cross
 
         # Wait for both to have data
         def _both_have_data():
@@ -1608,46 +1447,47 @@ class TestWaveformDataAccuracy:
 class TestDynamicBindingAndLifecycle:
     """Tests for dynamic source binding changes and lifecycle edge cases."""
 
-    def test_bind_to_source_before_playback_then_start(
-        self, multi_editor: MultiScoperTestClient, track_sources: dict
-    ):
+    def test_bind_to_source_before_playback_then_start(self, multi_editor: MultiScoperTestClient, track_sources: dict):
         """
         Bug caught: oscillator bound to a source that hasn't started
         playback shows garbage data or crashes when playback begins.
         """
         source1 = track_sources[1]
 
-        # Bind BEFORE playback starts
-        osc_id = multi_editor.add_oscillator_to_track(
-            0, source1, name="Pre-Play Bind"
-        )
+        # Before playback the source track is silent (the harness tracks always
+        # generate audio, as a host monitoring its inputs does)
+        multi_editor.transport_stop()
+        assert multi_editor.set_track_audio(1, waveform="silence", amplitude=0.0)
+
+        osc_id = multi_editor.add_oscillator_to_track(0, source1, name="Pre-Play Bind")
         assert osc_id is not None
 
-        # No signal yet — peak should be near zero
-        wf = multi_editor.get_waveform_state_for_track(0)
-        # May or may not have waveform data yet — that's fine
+        def displayed_peak() -> float | None:
+            wf = multi_editor.get_waveform_state_for_track(0)
+            peaks = [w.get("peakLevel", 0.0) for p in (wf or {}).get("panes", []) for w in p.get("waveforms", [])]
+            return max(peaks) if peaks else None
+
+        # A silent source displays silence, not stale or garbage samples
+        multi_editor.wait_until(
+            lambda: (peak := displayed_peak()) is not None and peak < 0.01,
+            timeout_s=5.0,
+            desc="silent trace before playback",
+        )
 
         # NOW start playback with signal on source track
         multi_editor.set_track_audio(1, waveform="sine", frequency=440.0, amplitude=0.8)
         multi_editor.transport_play()
 
-        # Data should now flow
+        # The source's 0.8 sine reaches the display
         multi_editor.wait_until(
-            lambda: (
-                (wf := multi_editor.get_waveform_state_for_track(0))
-                and wf.get("panes")
-                and wf["panes"][0].get("waveforms")
-                and any(w.get("hasWaveformData") for w in wf["panes"][0]["waveforms"])
-            ),
+            lambda: (peak := displayed_peak()) is not None and abs(peak - 0.8) < 0.1,
             timeout_s=8.0,
-            desc="data to flow after playback starts",
+            desc="the 0.8 sine on screen after playback starts",
         )
 
         multi_editor.transport_stop()
 
-    def test_add_new_track_during_active_display(
-        self, multi_editor: MultiScoperTestClient, track_sources: dict
-    ):
+    def test_add_new_track_during_active_display(self, multi_editor: MultiScoperTestClient, track_sources: dict):
         """
         Bug caught: adding a new track while an existing cross-instance
         display is active corrupts the source registry or interrupts
@@ -1689,18 +1529,14 @@ class TestDynamicBindingAndLifecycle:
         # Bind to the new track's source
         new_source = result["sourceId"]
         if new_source:
-            osc_id = multi_editor.add_oscillator_to_track(
-                0, new_source, name="From New Track"
-            )
+            osc_id = multi_editor.add_oscillator_to_track(0, new_source, name="From New Track")
             assert osc_id is not None
 
         # Clean up
         multi_editor.remove_track(result["trackIndex"])
         multi_editor.transport_stop()
 
-    def test_rebind_oscillator_to_different_source(
-        self, multi_editor: MultiScoperTestClient, track_sources: dict
-    ):
+    def test_rebind_oscillator_to_different_source(self, multi_editor: MultiScoperTestClient, track_sources: dict):
         """
         Bug caught: changing an oscillator's source binding via update
         doesn't properly switch the capture buffer reference, showing
@@ -1709,9 +1545,7 @@ class TestDynamicBindingAndLifecycle:
         source0, source1 = track_sources[0], track_sources[1]
 
         # Start with source 0
-        osc_id = multi_editor.add_oscillator_to_track(
-            0, source0, name="Rebind Target"
-        )
+        osc_id = multi_editor.add_oscillator_to_track(0, source0, name="Rebind Target")
         assert osc_id is not None
 
         # Verify initial binding
@@ -1731,13 +1565,9 @@ class TestDynamicBindingAndLifecycle:
         else:
             # Source didn't change — this means sourceId is immutable after creation.
             # That's acceptable behavior, but we should verify it's consistent.
-            assert osc["sourceId"] == source0, (
-                "Source should be either the new value or unchanged, not corrupted"
-            )
+            assert osc["sourceId"] == source0, "Source should be either the new value or unchanged, not corrupted"
 
-    def test_concurrent_source_registration(
-        self, client: MultiScoperTestClient
-    ):
+    def test_concurrent_source_registration(self, client: MultiScoperTestClient):
         """
         Bug caught: two tracks registering sources simultaneously causes
         a race condition in InstanceRegistry resulting in duplicate or
@@ -1748,7 +1578,8 @@ class TestDynamicBindingAndLifecycle:
         # Add two tracks rapidly
         r1 = client.add_track("Concurrent A")
         r2 = client.add_track("Concurrent B")
-        assert r1 is not None and r2 is not None
+        assert r1 is not None
+        assert r2 is not None
 
         # Wait for both sources to register
         client.wait_for_source_count(initial_count + 2, timeout_s=5.0)
@@ -1771,9 +1602,7 @@ class TestDynamicBindingAndLifecycle:
 class TestCrossInstanceStatePersistenceEdgeCases:
     """Edge cases in state persistence with cross-instance bindings."""
 
-    def test_save_load_roundtrip_with_all_three_instances(
-        self, client: MultiScoperTestClient, tmp_path
-    ):
+    def test_save_load_roundtrip_with_all_three_instances(self, client: MultiScoperTestClient, tmp_path):
         """
         Bug caught: state save/load with cross-instance oscillators from
         all 3 tracks produces corrupted state because source IDs in the
@@ -1792,9 +1621,7 @@ class TestCrossInstanceStatePersistenceEdgeCases:
 
         # Add oscillators bound to all 3 sources
         for tid in range(3):
-            osc_id = client.add_oscillator(
-                sources[tid], name=f"From Track {tid}"
-            )
+            osc_id = client.add_oscillator(sources[tid], name=f"From Track {tid}")
             assert osc_id is not None
 
         client.wait_for_oscillator_count(3, timeout_s=5.0)
@@ -1862,13 +1689,9 @@ class TestCrossInstanceStatePersistenceEdgeCases:
         # Verify order preserved
         oscs = multi_editor.get_oscillators_for_track(0)
         loaded_names = [o["name"] for o in oscs]
-        assert loaded_names == names_in_order, (
-            f"Order not preserved: expected {names_in_order}, got {loaded_names}"
-        )
+        assert loaded_names == names_in_order, f"Order not preserved: expected {names_in_order}, got {loaded_names}"
 
-    def test_multiple_save_load_cycles_stable(
-        self, multi_editor: MultiScoperTestClient, track_sources: dict, tmp_path
-    ):
+    def test_multiple_save_load_cycles_stable(self, multi_editor: MultiScoperTestClient, track_sources: dict, tmp_path):
         """
         Bug caught: repeated save/load cycles accumulate state corruption
         (duplicate oscillators, orphaned panes, growing XML size).
@@ -1898,10 +1721,6 @@ class TestCrossInstanceStatePersistenceEdgeCases:
             )
 
             oscs = multi_editor.get_oscillators_for_track(0)
-            assert len(oscs) == 2, (
-                f"Cycle {cycle}: expected 2 oscillators, got {len(oscs)}"
-            )
+            assert len(oscs) == 2, f"Cycle {cycle}: expected 2 oscillators, got {len(oscs)}"
             panes = multi_editor.get_panes_for_track(0)
-            assert len(panes) >= 1, (
-                f"Cycle {cycle}: expected >= 1 pane, got {len(panes)}"
-            )
+            assert len(panes) >= 1, f"Cycle {cycle}: expected >= 1 pane, got {len(panes)}"

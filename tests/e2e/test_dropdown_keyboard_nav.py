@@ -18,14 +18,12 @@ via the keyboard API, and coherent after a press.
 from __future__ import annotations
 
 import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
-
 
 DROPDOWN = "sidebar_options_themeDropdown"
 
 
-@pytest.fixture()
+@pytest.fixture
 def focused_theme_dropdown(editor: MultiScoperTestClient):
     editor.click("sidebar_options")
     editor.wait_for_element(DROPDOWN, timeout_s=3.0)
@@ -34,29 +32,21 @@ def focused_theme_dropdown(editor: MultiScoperTestClient):
 
 
 class TestDropdownKeyboardAPI:
-    def test_dropdown_is_focusable_attribute_true(
-        self, focused_theme_dropdown: MultiScoperTestClient
-    ):
+    def test_dropdown_is_focusable_attribute_true(self, focused_theme_dropdown: MultiScoperTestClient):
         """Bug caught: dropdown marked focusable=False in element info,
         preventing keyboard users from discovering it via Tab."""
         el = focused_theme_dropdown.get_element(DROPDOWN)
         assert el is not None
-        assert el.extra.get("focusable", False) is True, (
-            f"dropdown {DROPDOWN} must advertise focusable=True"
-        )
+        assert el.extra.get("focusable", False) is True, f"dropdown {DROPDOWN} must advertise focusable=True"
 
-    def test_arrow_keys_callable_without_crash(
-        self, focused_theme_dropdown: MultiScoperTestClient
-    ):
+    def test_arrow_keys_callable_without_crash(self, focused_theme_dropdown: MultiScoperTestClient):
         """Pressing arrow keys on a dropdown must not crash regardless
         of whether the plugin binds them to a selection change."""
         for direction in ("up", "down", "left", "right"):
             focused_theme_dropdown.key_press(direction)
         assert focused_theme_dropdown.health_check()["data"]["status"] == "ok"
 
-    def test_enter_on_dropdown_does_not_crash(
-        self, focused_theme_dropdown: MultiScoperTestClient
-    ):
+    def test_enter_on_dropdown_does_not_crash(self, focused_theme_dropdown: MultiScoperTestClient):
         """Enter on a focused dropdown is a common key for open-popup
         or commit.  Must not crash regardless of the plugin's choice."""
         focused_theme_dropdown.key_press("enter")
@@ -64,9 +54,7 @@ class TestDropdownKeyboardAPI:
 
 
 class TestDropdownSelectionStable:
-    def test_keypresses_do_not_cause_random_selection_jumps(
-        self, focused_theme_dropdown: MultiScoperTestClient
-    ):
+    def test_keypresses_do_not_cause_random_selection_jumps(self, focused_theme_dropdown: MultiScoperTestClient):
         """Pressing unrelated keys (space, escape, tab) must not
         silently change the dropdown's selected id.
 
@@ -78,6 +66,5 @@ class TestDropdownSelectionStable:
             focused_theme_dropdown.key_press(key)
         after = focused_theme_dropdown.get_element(DROPDOWN).extra.get("selectedId")
         assert before == after, (
-            f"dropdown selection should not drift on unrelated keys: "
-            f"before={before!r}, after={after!r}"
+            f"dropdown selection should not drift on unrelated keys: before={before!r}, after={after!r}"
         )

@@ -7,6 +7,7 @@
 #   ./run_e2e                    # Full suite (start harness → scenarios → pytest → stop)
 #   ./run_e2e --scenarios-only   # Scenario runner only
 #   ./run_e2e --pytest-only      # Pytest only
+#   ./run_e2e --pytest-only test_trigger.py -k level   # Pytest only, selected files/options
 #   ./run_e2e --json             # JSON output from scenarios
 #   ./run_e2e --quick            # Skip slow pytest tests
 #   ./run_e2e --no-auto-start    # Don't auto-start harness (expect it running)
@@ -51,14 +52,20 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Ensure venv and dependencies
+# Ensure venv and dependencies. requirements.txt is the single dependency list;
+# the venv is re-synced whenever that file is newer than the last install.
+REQUIREMENTS="$SCRIPT_DIR/requirements.txt"
+VENV_STAMP="$SCRIPT_DIR/.venv/.requirements-installed"
 ensure_venv() {
     if [ ! -f "$VENV_PYTHON" ]; then
         echo "[SETUP] Creating virtual environment..."
         python3 -m venv "$SCRIPT_DIR/.venv"
-        "$VENV_PYTHON" -m pip install -q pytest requests pyyaml
     fi
-    "$VENV_PYTHON" -c "import yaml" 2>/dev/null || "$VENV_PYTHON" -m pip install -q pyyaml
+    if [ ! -f "$VENV_STAMP" ] || [ "$REQUIREMENTS" -nt "$VENV_STAMP" ]; then
+        echo "[SETUP] Installing $REQUIREMENTS..."
+        "$VENV_PYTHON" -m pip install -q --disable-pip-version-check -r "$REQUIREMENTS"
+        touch "$VENV_STAMP"
+    fi
 }
 
 # Check if harness is already running
@@ -172,7 +179,33 @@ if [ "$SCENARIOS_ONLY" = false ]; then
         PYTEST_ARGS+=("-m" "not slow")
     fi
 
-    if ! "$VENV_PYTHON" -m pytest "$SCRIPT_DIR" "${PYTEST_ARGS[@]}" \
+    # With --pytest-only, extra arguments go to pytest: test files (relative to this
+    # directory or to the working directory) replace the whole-suite target, anything
+    # else is a pytest option. A .py target that exists in neither place is an error,
+    # not an option: passing it on would quietly run the whole suite instead.
+    PYTEST_TARGETS=()
+    if [ "$PYTEST_ONLY" = true ]; then
+        for arg in "${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}"; do
+            target="${arg%%::*}"
+            if [[ "$arg" == -* ]]; then
+                PYTEST_ARGS+=("$arg")
+            elif [ -e "$SCRIPT_DIR/$target" ]; then
+                PYTEST_TARGETS+=("$SCRIPT_DIR/$arg")
+            elif [ -e "$target" ]; then
+                PYTEST_TARGETS+=("$arg")
+            elif [[ "$target" == *.py ]]; then
+                echo "ERROR: no such test file: $target (looked in $SCRIPT_DIR and $PWD)"
+                exit 2
+            else
+                PYTEST_ARGS+=("$arg")
+            fi
+        done
+    fi
+    if [ ${#PYTEST_TARGETS[@]} -eq 0 ]; then
+        PYTEST_TARGETS=("$SCRIPT_DIR")
+    fi
+
+    if ! "$VENV_PYTHON" -m pytest "${PYTEST_TARGETS[@]}" "${PYTEST_ARGS[@]}" \
         --ignore="$SCRIPT_DIR/scenario_runner.py" \
         --ignore="$SCRIPT_DIR/run_all_e2e_tests.py"; then
         EXIT_CODE=1

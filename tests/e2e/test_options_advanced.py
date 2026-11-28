@@ -18,9 +18,7 @@ What bugs these tests catch:
 from __future__ import annotations
 
 import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
-
 
 GRID = "sidebar_options_gridToggle"
 AUTOSCALE = "sidebar_options_autoScaleToggle"
@@ -31,7 +29,7 @@ BUFFER_DURATION = "sidebar_options_bufferDurationDropdown"
 LAYOUT = "sidebar_options_layoutDropdown"
 
 
-@pytest.fixture()
+@pytest.fixture
 def options(editor: MultiScoperTestClient):
     editor.click("sidebar_options")
     editor.wait_for_element(GRID, timeout_s=3.0)
@@ -119,17 +117,19 @@ class TestQualityPresetDropdown:
             preset_id = item["id"]
             options.select_dropdown_item(QUALITY, preset_id)
             options.wait_until(
-                lambda: options.get_element(QUALITY).extra.get("selectedId") == preset_id,
+                lambda preset_id=preset_id: options.get_element(QUALITY).extra.get("selectedId") == preset_id,
                 timeout_s=3.0,
                 desc=f"quality preset to settle on {preset_id}",
             )
 
 
 class TestBufferDurationDropdown:
-    def test_buffer_duration_has_three_items(self, options: MultiScoperTestClient):
+    def test_buffer_duration_lists_every_history_length(self, options: MultiScoperTestClient):
+        """Bug caught: a capture length the buffer keeps missing from the dropdown, so it can't be chosen."""
         el = options.get_element(BUFFER_DURATION)
         assert el is not None
-        assert el.extra.get("numItems") == 3
+        listed = [(item.get("id"), item.get("text")) for item in el.extra.get("items", [])]
+        assert listed == [("1s", "1 second"), ("4s", "4 seconds"), ("10s", "10 seconds"), ("30s", "30 seconds")]
 
     def test_buffer_duration_selectable(self, options: MultiScoperTestClient):
         el = options.get_element(BUFFER_DURATION)
@@ -137,7 +137,7 @@ class TestBufferDurationDropdown:
             opt = item["id"]
             options.select_dropdown_item(BUFFER_DURATION, opt)
             options.wait_until(
-                lambda: options.get_element(BUFFER_DURATION).extra.get("selectedId") == opt,
+                lambda opt=opt: options.get_element(BUFFER_DURATION).extra.get("selectedId") == opt,
                 timeout_s=3.0,
                 desc=f"buffer duration to settle on {opt}",
             )
@@ -160,31 +160,28 @@ class TestLayoutDropdown:
             layout_id = item["id"]
             options.select_dropdown_item(LAYOUT, layout_id)
             options.wait_until(
-                lambda: options.get_element(LAYOUT).extra.get("selectedId") == layout_id,
+                lambda layout_id=layout_id: options.get_element(LAYOUT).extra.get("selectedId") == layout_id,
                 timeout_s=3.0,
                 desc=f"layout dropdown selection to reach {layout_id}",
             )
 
 
 class TestOptionsPersistenceRoundTrip:
-    def test_buffer_duration_survives_save_load(
-        self, options: MultiScoperTestClient, tmp_path
-    ):
+    def test_buffer_duration_survives_save_load(self, options: MultiScoperTestClient, tmp_path):
         """Bug caught: non-default options reset to default on state
         load — tests whichever option is actually serialized.
         """
         # Use buffer duration; it has 3 distinct options typically persisted.
         current = options.get_element(BUFFER_DURATION).extra.get("selectedId")
         items = options.get_element(BUFFER_DURATION).extra.get("items", [])
-        assert len(items) >= 2, (
-            f"BUFFER_DURATION must expose ≥2 items to exercise save/load; got {len(items)}"
-        )
+        assert len(items) >= 2, f"BUFFER_DURATION must expose ≥2 items to exercise save/load; got {len(items)}"
         target = next(i["id"] for i in items if i["id"] != current)
 
         options.select_dropdown_item(BUFFER_DURATION, target)
         options.wait_until(
             lambda: options.get_element(BUFFER_DURATION).extra.get("selectedId") == target,
-            timeout_s=3.0, desc=f"buffer duration set to {target}",
+            timeout_s=3.0,
+            desc=f"buffer duration set to {target}",
         )
 
         path = str(tmp_path / "options.xml")
@@ -194,7 +191,8 @@ class TestOptionsPersistenceRoundTrip:
         options.select_dropdown_item(BUFFER_DURATION, current)
         options.wait_until(
             lambda: options.get_element(BUFFER_DURATION).extra.get("selectedId") == current,
-            timeout_s=3.0, desc=f"buffer duration flipped away to {current}",
+            timeout_s=3.0,
+            desc=f"buffer duration flipped away to {current}",
         )
 
         assert options.load_state(path)

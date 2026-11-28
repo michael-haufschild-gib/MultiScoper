@@ -5,7 +5,9 @@
 #include "TestElementRegistry.h"
 #include "TestHttpServer.h"
 
+#include <map>
 #include <optional>
+#include <string_view>
 
 namespace multiscoper::test
 {
@@ -16,58 +18,39 @@ namespace
 // Maps a key name string to a JUCE key code. Returns 0 on unknown key.
 int mapKeyNameToCode(const std::string& key)
 {
-    if (key == "escape")
-        return juce::KeyPress::escapeKey;
-    if (key == "enter" || key == "return")
-        return juce::KeyPress::returnKey;
-    if (key == "space")
-        return juce::KeyPress::spaceKey;
-    if (key == "tab")
-        return juce::KeyPress::tabKey;
-    if (key == "backspace")
-        return juce::KeyPress::backspaceKey;
-    if (key == "delete")
-        return juce::KeyPress::deleteKey;
-    if (key == "up")
-        return juce::KeyPress::upKey;
-    if (key == "down")
-        return juce::KeyPress::downKey;
-    if (key == "left")
-        return juce::KeyPress::leftKey;
-    if (key == "right")
-        return juce::KeyPress::rightKey;
-    if (key == "home")
-        return juce::KeyPress::homeKey;
-    if (key == "end")
-        return juce::KeyPress::endKey;
-    if (key == "pageup")
-        return juce::KeyPress::pageUpKey;
-    if (key == "pagedown")
-        return juce::KeyPress::pageDownKey;
-    if (key == "f1")
-        return juce::KeyPress::F1Key;
-    if (key == "f2")
-        return juce::KeyPress::F2Key;
-    if (key == "f3")
-        return juce::KeyPress::F3Key;
-    if (key == "f4")
-        return juce::KeyPress::F4Key;
-    if (key == "f5")
-        return juce::KeyPress::F5Key;
-    if (key == "f6")
-        return juce::KeyPress::F6Key;
-    if (key == "f7")
-        return juce::KeyPress::F7Key;
-    if (key == "f8")
-        return juce::KeyPress::F8Key;
-    if (key == "f9")
-        return juce::KeyPress::F9Key;
-    if (key == "f10")
-        return juce::KeyPress::F10Key;
-    if (key == "f11")
-        return juce::KeyPress::F11Key;
-    if (key == "f12")
-        return juce::KeyPress::F12Key;
+    // Built on first use: JUCE defines the KeyPress codes in another translation unit.
+    static const std::map<std::string_view, int, std::less<>> namedKeys{
+        {"escape", juce::KeyPress::escapeKey},
+        {"enter", juce::KeyPress::returnKey},
+        {"return", juce::KeyPress::returnKey},
+        {"space", juce::KeyPress::spaceKey},
+        {"tab", juce::KeyPress::tabKey},
+        {"backspace", juce::KeyPress::backspaceKey},
+        {"delete", juce::KeyPress::deleteKey},
+        {"up", juce::KeyPress::upKey},
+        {"down", juce::KeyPress::downKey},
+        {"left", juce::KeyPress::leftKey},
+        {"right", juce::KeyPress::rightKey},
+        {"home", juce::KeyPress::homeKey},
+        {"end", juce::KeyPress::endKey},
+        {"pageup", juce::KeyPress::pageUpKey},
+        {"pagedown", juce::KeyPress::pageDownKey},
+        {"f1", juce::KeyPress::F1Key},
+        {"f2", juce::KeyPress::F2Key},
+        {"f3", juce::KeyPress::F3Key},
+        {"f4", juce::KeyPress::F4Key},
+        {"f5", juce::KeyPress::F5Key},
+        {"f6", juce::KeyPress::F6Key},
+        {"f7", juce::KeyPress::F7Key},
+        {"f8", juce::KeyPress::F8Key},
+        {"f9", juce::KeyPress::F9Key},
+        {"f10", juce::KeyPress::F10Key},
+        {"f11", juce::KeyPress::F11Key},
+        {"f12", juce::KeyPress::F12Key},
+    };
+
+    if (auto const named = namedKeys.find(key); named != namedKeys.end())
+        return named->second;
     if (key.length() == 1)
         return key[0];
     return 0;
@@ -115,14 +98,14 @@ void TestHttpServer::handleUIKeyPress(const httplib::Request& req, httplib::Resp
 {
     try
     {
-        auto body = json::parse(req.body);
-        std::string key = body.value("key", "");
-        std::string elementId = body.value("elementId", "");
-        bool shift = body.value("shift", false);
-        bool alt = body.value("alt", false);
-        bool ctrl = body.value("ctrl", false);
+        auto const body = json::parse(req.body);
+        std::string const key = body.value("key", "");
+        std::string const elementId = body.value("elementId", "");
+        bool const shift = body.value("shift", false);
+        bool const alt = body.value("alt", false);
+        bool const ctrl = body.value("ctrl", false);
 
-        int keyCode = mapKeyNameToCode(key);
+        int const keyCode = mapKeyNameToCode(key);
         if (keyCode == 0)
         {
             res.set_content(errorResponse("Unknown key: " + key).dump(), "application/json");
@@ -158,9 +141,9 @@ void TestHttpServer::handleUITypeText(const httplib::Request& req, httplib::Resp
 {
     try
     {
-        auto body = json::parse(req.body);
-        std::string elementId = body.value("elementId", "");
-        std::string text = body.value("text", "");
+        auto const body = json::parse(req.body);
+        std::string const elementId = body.value("elementId", "");
+        std::string const text = body.value("text", "");
 
         if (uiController_.typeText(elementId, text))
             res.set_content(successResponse().dump(), "application/json");
@@ -177,8 +160,8 @@ void TestHttpServer::handleUIClearText(const httplib::Request& req, httplib::Res
 {
     try
     {
-        auto body = json::parse(req.body);
-        std::string elementId = body.value("elementId", "");
+        auto const body = json::parse(req.body);
+        std::string const elementId = body.value("elementId", "");
 
         if (uiController_.clearText(elementId))
             res.set_content(successResponse().dump(), "application/json");
@@ -195,8 +178,8 @@ void TestHttpServer::handleUIFocus(const httplib::Request& req, httplib::Respons
 {
     try
     {
-        auto body = json::parse(req.body);
-        std::string elementId = body.value("elementId", "");
+        auto const body = json::parse(req.body);
+        std::string const elementId = body.value("elementId", "");
 
         if (uiController_.setFocus(elementId))
             res.set_content(successResponse().dump(), "application/json");
@@ -209,16 +192,16 @@ void TestHttpServer::handleUIFocus(const httplib::Request& req, httplib::Respons
     }
 }
 
-void TestHttpServer::handleUIGetFocused(const httplib::Request&, httplib::Response& res)
+void TestHttpServer::handleUIGetFocused(const httplib::Request& /*unused*/, httplib::Response& res)
 {
-    auto focusedId = uiController_.getFocusedElementId();
+    auto const focusedId = uiController_.getFocusedElementId();
     json data;
     data["elementId"] = focusedId.toStdString();
     data["hasFocus"] = focusedId.isNotEmpty();
     res.set_content(successResponse(data).dump(), "application/json");
 }
 
-void TestHttpServer::handleUIFocusNext(const httplib::Request&, httplib::Response& res)
+void TestHttpServer::handleUIFocusNext(const httplib::Request& /*unused*/, httplib::Response& res)
 {
     if (uiController_.focusNext())
     {
@@ -232,7 +215,7 @@ void TestHttpServer::handleUIFocusNext(const httplib::Request&, httplib::Respons
     }
 }
 
-void TestHttpServer::handleUIFocusPrevious(const httplib::Request&, httplib::Response& res)
+void TestHttpServer::handleUIFocusPrevious(const httplib::Request& /*unused*/, httplib::Response& res)
 {
     if (uiController_.focusPrevious())
     {
@@ -250,9 +233,9 @@ void TestHttpServer::handleUIWaitForElement(const httplib::Request& req, httplib
 {
     try
     {
-        auto body = json::parse(req.body);
-        std::string elementId = body.value("elementId", "");
-        int timeoutMs = body.value("timeoutMs", 5000);
+        auto const body = json::parse(req.body);
+        std::string const elementId = body.value("elementId", "");
+        int const timeoutMs = body.value("timeoutMs", 5000);
 
         json data;
         data["found"] = uiController_.waitForElement(elementId, timeoutMs);
@@ -269,9 +252,9 @@ void TestHttpServer::handleUIWaitForVisible(const httplib::Request& req, httplib
 {
     try
     {
-        auto body = json::parse(req.body);
-        std::string elementId = body.value("elementId", "");
-        int timeoutMs = body.value("timeoutMs", 5000);
+        auto const body = json::parse(req.body);
+        std::string const elementId = body.value("elementId", "");
+        int const timeoutMs = body.value("timeoutMs", 5000);
 
         json data;
         data["visible"] = uiController_.waitForVisible(elementId, timeoutMs);
@@ -288,9 +271,9 @@ void TestHttpServer::handleUIWaitForEnabled(const httplib::Request& req, httplib
 {
     try
     {
-        auto body = json::parse(req.body);
-        std::string elementId = body.value("elementId", "");
-        int timeoutMs = body.value("timeoutMs", 5000);
+        auto const body = json::parse(req.body);
+        std::string const elementId = body.value("elementId", "");
+        int const timeoutMs = body.value("timeoutMs", 5000);
 
         json data;
         data["enabled"] = uiController_.waitForEnabled(elementId, timeoutMs);
@@ -303,41 +286,36 @@ void TestHttpServer::handleUIWaitForEnabled(const httplib::Request& req, httplib
     }
 }
 
-void TestHttpServer::handleUIState(const httplib::Request&, httplib::Response& res)
+void TestHttpServer::handleUIState(const httplib::Request& /*unused*/, httplib::Response& res)
 {
-    auto state = uiController_.getUIState();
+    auto const state = uiController_.getUIState();
     res.set_content(successResponse(state).dump(), "application/json");
 }
 
 void TestHttpServer::handleUIElement(const httplib::Request& req, httplib::Response& res)
 {
-    std::string elementId = req.matches[1];
+    std::string const elementId = req.matches[1];
 
     // Resolve the optional track scope on the request thread but apply it
     // inside the async closure so that a concurrent request cannot mutate
     // the shared controller scope between dispatch and execution.
     std::optional<int> trackScope;
-    auto trackIt = req.params.find("trackId");
-    if (trackIt != req.params.end())
+    if (req.has_param("trackId"))
     {
-        try
-        {
-            trackScope = std::stoi(trackIt->second);
-        }
-        catch (...)
-        {
-        }
+        trackScope = tryResolveTrackId(req, res);
+        if (!trackScope)
+            return; // tryResolveTrackId has answered 400
     }
 
     // Run on message thread — component queries (isVisible, isShowing,
     // getBounds) must only be called there to avoid data races.
     // Capture by shared_ptr so if we time out and return, the lambda can
     // still execute later without touching dead stack memory.
-    auto info = std::make_shared<json>();
-    auto done = std::make_shared<juce::WaitableEvent>();
+    auto const info = std::make_shared<json>();
+    auto const done = std::make_shared<juce::WaitableEvent>();
     auto& ctrl = uiController_;
     TestDAW* dawPtr = &daw_;
-    juce::MessageManager::callAsync([info, done, &ctrl, elementId, trackScope, dawPtr]() {
+    juce::MessageManager::callAsync([info, done, &ctrl, elementId, trackScope, dawPtr] {
         // setTrackScope/getElementInfo can throw. Guarantee clearTrackScope
         // and done->signal() run on every path so we never leave the UI
         // controller pinned to the wrong track and never deadlock the HTTP
@@ -363,7 +341,7 @@ void TestHttpServer::handleUIElement(const httplib::Request& req, httplib::Respo
             ctrl.clearTrackScope();
         done->signal();
     });
-    bool waited = done->wait(3000);
+    bool const waited = done->wait(3000);
 
     if (!waited)
     {
@@ -385,21 +363,21 @@ void TestHttpServer::handleUIElement(const httplib::Request& req, httplib::Respo
     res.set_content(successResponse(*info).dump(), "application/json");
 }
 
-void TestHttpServer::handleUIElements(const httplib::Request&, httplib::Response& res)
+void TestHttpServer::handleUIElements(const httplib::Request& /*unused*/, httplib::Response& res)
 {
     // Build the response on the message thread because component methods
     // (isVisible, isEnabled, getBounds) must only be called there.
     // Capture by shared_ptr so a late-firing lambda cannot touch dead stack.
-    auto data = std::make_shared<json>();
-    auto done = std::make_shared<juce::WaitableEvent>();
+    auto const data = std::make_shared<json>();
+    auto const done = std::make_shared<juce::WaitableEvent>();
 
-    juce::MessageManager::callAsync([data, done]() {
+    juce::MessageManager::callAsync([data, done] {
         (*data)["count"] = 0;
         (*data)["elements"] = json::array();
 
         // getAllElements() uses SafePointer internally — dead components
         // are automatically filtered out and cleaned from the registry.
-        auto elements = TestElementRegistry::getInstance().getAllElements();
+        auto const elements = TestElementRegistry::getInstance().getAllElements();
         for (const auto& [testId, component] : elements)
         {
             json elementInfo;
@@ -407,7 +385,7 @@ void TestHttpServer::handleUIElements(const httplib::Request&, httplib::Response
             elementInfo["visible"] = component->isVisible();
             elementInfo["enabled"] = component->isEnabled();
 
-            auto bounds = component->getBounds();
+            auto const bounds = component->getBounds();
             elementInfo["bounds"] = {{"x", bounds.getX()},
                                      {"y", bounds.getY()},
                                      {"width", bounds.getWidth()},

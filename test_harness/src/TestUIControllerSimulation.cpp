@@ -10,6 +10,7 @@
 #include "ui/components/MultiScoperTextField.h"
 #include "ui/components/MultiScoperToggle.h"
 #include "ui/layout/SidebarComponent.h"
+#include "ui/layout/pane/overlays/CrosshairOverlay.h"
 #include "ui/panels/OscillatorListComponent.h"
 #include "ui/panels/OscillatorListItem.h"
 
@@ -46,19 +47,28 @@ void TestUIController::simulateMouseClickAtPoint(juce::Component* component, juc
     if (component == nullptr)
         return;
 
-    auto point = localPoint;
-    auto mouseSource = juce::Desktop::getInstance().getMainMouseSource();
-    auto clickMods = mods.getRawFlags() == 0 ? juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier) : mods;
+    // Deliver to what a real pointer at this point hits: the deepest child that
+    // accepts clicks there (one segment of a segmented bar, say), else the
+    // component itself.
+    auto* target = component->getComponentAt(localPoint);
+    if (target == nullptr)
+        target = component;
+    if (!doubleClick && mods.getRawFlags() == 0 && tryClickFastPath(target))
+        return;
 
-    juce::MouseEvent mouseDown(mouseSource, point.toFloat(), clickMods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, component,
-                               component, juce::Time::getCurrentTime(), point.toFloat(), juce::Time::getCurrentTime(),
-                               doubleClick ? 2 : 1, false);
+    const auto point = target->getLocalPoint(component, localPoint);
+    auto const mouseSource = juce::Desktop::getInstance().getMainMouseSource();
+    auto const clickMods = mods.getRawFlags() == 0 ? juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier) : mods;
 
-    component->mouseDown(mouseDown);
-    component->mouseUp(mouseDown);
+    juce::MouseEvent const mouseDown(mouseSource, point.toFloat(), clickMods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, target,
+                                     target, juce::Time::getCurrentTime(), point.toFloat(),
+                                     juce::Time::getCurrentTime(), doubleClick ? 2 : 1, false);
+
+    target->mouseDown(mouseDown);
+    target->mouseUp(mouseDown);
 
     if (doubleClick)
-        component->mouseDoubleClick(mouseDown);
+        target->mouseDoubleClick(mouseDown);
 }
 
 void TestUIController::simulateMouseClick(juce::Component* component, bool doubleClick, const juce::ModifierKeys& mods)
@@ -70,13 +80,13 @@ void TestUIController::simulateMouseClick(juce::Component* component, bool doubl
     if (!doubleClick && mods.getRawFlags() == 0 && tryClickFastPath(component))
         return;
 
-    auto center = component->getLocalBounds().getCentre();
-    auto mouseSource = juce::Desktop::getInstance().getMainMouseSource();
-    auto clickMods = mods.getRawFlags() == 0 ? juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier) : mods;
+    auto const center = component->getLocalBounds().getCentre();
+    auto const mouseSource = juce::Desktop::getInstance().getMainMouseSource();
+    auto const clickMods = mods.getRawFlags() == 0 ? juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier) : mods;
 
-    juce::MouseEvent mouseDown(mouseSource, center.toFloat(), clickMods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, component,
-                               component, juce::Time::getCurrentTime(), center.toFloat(), juce::Time::getCurrentTime(),
-                               doubleClick ? 2 : 1, false);
+    juce::MouseEvent const mouseDown(mouseSource, center.toFloat(), clickMods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, component,
+                                     component, juce::Time::getCurrentTime(), center.toFloat(),
+                                     juce::Time::getCurrentTime(), doubleClick ? 2 : 1, false);
 
     component->mouseDown(mouseDown);
     component->mouseUp(mouseDown);
@@ -90,15 +100,16 @@ void TestUIController::simulateMouseRightClick(juce::Component* component)
     if (component == nullptr)
         return;
 
-    auto bounds = component->getLocalBounds();
-    auto center = bounds.getCentre();
-    auto& desktop = juce::Desktop::getInstance();
-    auto mouseSource = desktop.getMainMouseSource();
+    auto const bounds = component->getLocalBounds();
+    auto const center = bounds.getCentre();
+    auto const& desktop = juce::Desktop::getInstance();
+    auto const mouseSource = desktop.getMainMouseSource();
 
-    juce::ModifierKeys mods(juce::ModifierKeys::popupMenuClickModifier);
+    juce::ModifierKeys const mods(juce::ModifierKeys::popupMenuClickModifier);
 
-    juce::MouseEvent mouseDown(mouseSource, center.toFloat(), mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, component, component,
-                               juce::Time::getCurrentTime(), center.toFloat(), juce::Time::getCurrentTime(), 1, false);
+    juce::MouseEvent const mouseDown(mouseSource, center.toFloat(), mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, component,
+                                     component, juce::Time::getCurrentTime(), center.toFloat(),
+                                     juce::Time::getCurrentTime(), 1, false);
 
     component->mouseDown(mouseDown);
     component->mouseUp(mouseDown);
@@ -106,8 +117,8 @@ void TestUIController::simulateMouseRightClick(juce::Component* component)
 
 bool TestUIController::tryDragFastPathListItems(juce::Component* from, juce::Component* to)
 {
-    auto* fromItem = dynamic_cast<multiscoper::OscillatorListItemComponent*>(from);
-    auto* toItem = dynamic_cast<multiscoper::OscillatorListItemComponent*>(to);
+    auto const* fromItem = dynamic_cast<multiscoper::OscillatorListItemComponent*>(from);
+    auto const* toItem = dynamic_cast<multiscoper::OscillatorListItemComponent*>(to);
     if (!fromItem || !toItem)
         return false;
 
@@ -115,7 +126,7 @@ bool TestUIController::tryDragFastPathListItems(juce::Component* from, juce::Com
     {
         if (auto* list = dynamic_cast<multiscoper::OscillatorListComponent*>(p))
         {
-            int direction = (to->getY() > from->getY()) ? 1 : -1;
+            int const direction = (to->getY() > from->getY()) ? 1 : -1;
             list->oscillatorMoveRequested(fromItem->getOscillatorId(), direction);
             return true;
         }
@@ -132,25 +143,25 @@ void TestUIController::simulateMouseDrag(juce::Component* from, juce::Component*
     if (tryDragFastPathListItems(from, to))
         return;
 
-    auto fromCenter = from->getLocalBounds().getCentre();
-    auto toCenter = to->getScreenBounds().getCentre() - from->getScreenPosition();
-    auto mouseSource = juce::Desktop::getInstance().getMainMouseSource();
+    auto const fromCenter = from->getLocalBounds().getCentre();
+    auto const toCenter = to->getScreenBounds().getCentre() - from->getScreenPosition();
+    auto const mouseSource = juce::Desktop::getInstance().getMainMouseSource();
 
-    juce::MouseEvent mouseDown(mouseSource, fromCenter.toFloat(), mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, from, from,
-                               juce::Time::getCurrentTime(), fromCenter.toFloat(), juce::Time::getCurrentTime(), 1,
-                               false);
+    juce::MouseEvent const mouseDown(mouseSource, fromCenter.toFloat(), mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, from, from,
+                                     juce::Time::getCurrentTime(), fromCenter.toFloat(), juce::Time::getCurrentTime(),
+                                     1, false);
     from->mouseDown(mouseDown);
 
-    juce::MouseEvent mouseDrag(mouseSource, toCenter.toFloat(), mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, from, from,
-                               juce::Time::getCurrentTime(), fromCenter.toFloat(), juce::Time::getCurrentTime(), 1,
-                               true);
+    juce::MouseEvent const mouseDrag(mouseSource, toCenter.toFloat(), mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, from, from,
+                                     juce::Time::getCurrentTime(), fromCenter.toFloat(), juce::Time::getCurrentTime(),
+                                     1, true);
     from->mouseDrag(mouseDrag);
     from->mouseUp(mouseDrag);
 }
 
 bool TestUIController::tryDragOffsetFastPathSidebar(juce::Component* component, int deltaX)
 {
-    auto* handle = dynamic_cast<multiscoper::SidebarResizeHandle*>(component);
+    auto const* handle = dynamic_cast<multiscoper::SidebarResizeHandle*>(component);
     if (!handle)
         return false;
 
@@ -161,16 +172,6 @@ bool TestUIController::tryDragOffsetFastPathSidebar(juce::Component* component, 
         handle->onResizeDrag(deltaX);
     if (handle->onResizeEnd)
         handle->onResizeEnd();
-
-    // Snap the sidebar's width spring so getEffectiveWidth() reflects the new width immediately
-    for (auto* p = component->getParentComponent(); p != nullptr; p = p->getParentComponent())
-    {
-        if (auto* sidebar = dynamic_cast<multiscoper::SidebarComponent*>(p))
-        {
-            sidebar->snapWidthToTarget();
-            break;
-        }
-    }
     return true;
 }
 
@@ -183,17 +184,18 @@ void TestUIController::simulateMouseDragOffset(juce::Component* component, int d
     if (tryDragOffsetFastPathSidebar(component, deltaX))
         return;
 
-    auto center = component->getLocalBounds().getCentre();
-    auto endPoint = center + juce::Point<int>(deltaX, deltaY);
-    auto mouseSource = juce::Desktop::getInstance().getMainMouseSource();
+    auto const center = component->getLocalBounds().getCentre();
+    auto const endPoint = center + juce::Point<int>(deltaX, deltaY);
+    auto const mouseSource = juce::Desktop::getInstance().getMainMouseSource();
 
-    juce::MouseEvent mouseDown(mouseSource, center.toFloat(), mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, component, component,
-                               juce::Time::getCurrentTime(), center.toFloat(), juce::Time::getCurrentTime(), 1, false);
+    juce::MouseEvent const mouseDown(mouseSource, center.toFloat(), mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, component,
+                                     component, juce::Time::getCurrentTime(), center.toFloat(),
+                                     juce::Time::getCurrentTime(), 1, false);
     component->mouseDown(mouseDown);
 
-    juce::MouseEvent mouseDrag(mouseSource, endPoint.toFloat(), mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, component,
-                               component, juce::Time::getCurrentTime(), center.toFloat(), juce::Time::getCurrentTime(),
-                               1, true);
+    juce::MouseEvent const mouseDrag(mouseSource, endPoint.toFloat(), mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, component,
+                                     component, juce::Time::getCurrentTime(), center.toFloat(),
+                                     juce::Time::getCurrentTime(), 1, true);
     component->mouseDrag(mouseDrag);
     component->mouseUp(mouseDrag);
 }
@@ -204,14 +206,15 @@ void TestUIController::simulateMouseWheel(juce::Component* component, float delt
     if (component == nullptr)
         return;
 
-    auto center = component->getLocalBounds().getCentre();
-    auto& desktop = juce::Desktop::getInstance();
-    auto mouseSource = desktop.getMainMouseSource();
+    auto const center = component->getLocalBounds().getCentre();
+    auto const& desktop = juce::Desktop::getInstance();
+    auto const mouseSource = desktop.getMainMouseSource();
 
-    juce::MouseEvent mouseEvent(mouseSource, center.toFloat(), mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, component, component,
-                                juce::Time::getCurrentTime(), center.toFloat(), juce::Time::getCurrentTime(), 1, false);
+    juce::MouseEvent const mouseEvent(mouseSource, center.toFloat(), mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, component,
+                                      component, juce::Time::getCurrentTime(), center.toFloat(),
+                                      juce::Time::getCurrentTime(), 1, false);
 
-    juce::MouseWheelDetails wheel;
+    juce::MouseWheelDetails wheel{};
     wheel.deltaX = deltaX;
     wheel.deltaY = deltaY;
     wheel.isReversed = false;
@@ -221,21 +224,24 @@ void TestUIController::simulateMouseWheel(juce::Component* component, float delt
     component->mouseWheelMove(mouseEvent, wheel);
 }
 
-void TestUIController::simulateMouseHover(juce::Component* component)
+juce::Component* TestUIController::simulateMouseHover(juce::Component* component, juce::Point<int> localPoint)
 {
-    if (component == nullptr)
-        return;
+    // Deliver to what a real pointer at this point is over: the deepest child that
+    // takes the mouse there (a pane's body under its click-through overlays, say),
+    // else the component itself, as clicks do.
+    auto* target = component->getComponentAt(localPoint);
+    if (target == nullptr)
+        target = component;
 
-    auto center = component->getLocalBounds().getCentre();
-    auto& desktop = juce::Desktop::getInstance();
-    auto mouseSource = desktop.getMainMouseSource();
+    const auto point = target->getLocalPoint(component, localPoint).toFloat();
+    auto const mouseSource = juce::Desktop::getInstance().getMainMouseSource();
+    juce::MouseEvent const mouseEvent(mouseSource, point, juce::ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, target,
+                                      target, juce::Time::getCurrentTime(), point, juce::Time::getCurrentTime(), 0,
+                                      false);
 
-    juce::MouseEvent mouseEvent(mouseSource, center.toFloat(), juce::ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                                component, component, juce::Time::getCurrentTime(), center.toFloat(),
-                                juce::Time::getCurrentTime(), 0, false);
-
-    component->mouseEnter(mouseEvent);
-    component->mouseMove(mouseEvent);
+    target->mouseEnter(mouseEvent);
+    target->mouseMove(mouseEvent);
+    return target;
 }
 
 void TestUIController::simulateKeyPress(juce::Component* component, const juce::KeyPress& key)
@@ -258,7 +264,7 @@ void TestUIController::simulateKeyPress(juce::Component* component, const juce::
 namespace
 {
 
-json buildDropdownItems(multiscoper::MultiScoperDropdown* dropdown)
+json buildDropdownItems(multiscoper::MultiScoperDropdown const* dropdown)
 {
     json items = json::array();
     for (int i = 0; i < dropdown->getNumItems(); ++i)
@@ -269,7 +275,7 @@ json buildDropdownItems(multiscoper::MultiScoperDropdown* dropdown)
     return items;
 }
 
-json buildComboBoxItems(juce::ComboBox* comboBox)
+json buildComboBoxItems(juce::ComboBox const* comboBox)
 {
     json items = json::array();
     for (int i = 0; i < comboBox->getNumItems(); ++i)
@@ -277,57 +283,79 @@ json buildComboBoxItems(juce::ComboBox* comboBox)
     return items;
 }
 
+/// The crosshair tooltip's readout as tests see it; null while the pointer is off the traces.
+json buildCrosshairReadout(const multiscoper::CrosshairOverlay& crosshair)
+{
+    const auto& readout = crosshair.getReadout();
+    if (!readout)
+        return nullptr;
+
+    json channels = json::array();
+    for (const auto& channel : readout->channels)
+        channels.push_back({{"name", channel.name.toStdString()}, {"value", channel.value}});
+    return {{"timeMs", readout->timeMs},
+            {"position", readout->position ? json(readout->position->toStdString()) : json(nullptr)},
+            {"cursor", {{"lane", readout->cursorLane.toStdString()}, {"value", readout->cursorValue}}},
+            {"source", readout->source.toStdString()},
+            {"mode", readout->mode.toStdString()},
+            {"colour", juce::String::toHexString(static_cast<int>(readout->colour.getARGB())).toStdString()},
+            {"channels", std::move(channels)}};
+}
+
 } // anonymous namespace
 
 bool TestUIController::appendMultiScoperTypeInfo(json& info, juce::Component* component)
 {
-    if (auto* toggle = dynamic_cast<multiscoper::MultiScoperToggle*>(component))
+    if (auto const* toggle = dynamic_cast<multiscoper::MultiScoperToggle*>(component))
     {
-        info["type"] = "toggle";
-        info["toggled"] = toggle->getValue();
-        info["value"] = toggle->getValue();
+        info.update(json{{"type", "toggle"}, {"toggled", toggle->getValue()}, {"value", toggle->getValue()}});
     }
-    else if (auto* multiscoperButton = dynamic_cast<multiscoper::MultiScoperButton*>(component))
+    else if (auto const* multiscoperButton = dynamic_cast<multiscoper::MultiScoperButton*>(component))
     {
         // MultiScoperButton is not a juce::Button subclass, so its toggle
         // state was invisible to assertions without this specialization.
         // Expose text, toggled, and toggleable so tests can verify hold
         // button state, stats pane toggle, and other MultiScoperButton-
         // driven UI.
-        info["type"] = "multiscoperButton";
-        info["text"] = multiscoperButton->getText().toStdString();
-        info["toggled"] = multiscoperButton->isToggled();
-        info["toggleable"] = multiscoperButton->isToggleable();
+        info.update(json{{"type", "multiscoperButton"},
+                         {"text", multiscoperButton->getText().toStdString()},
+                         {"toggled", multiscoperButton->isToggled()},
+                         {"toggleable", multiscoperButton->isToggleable()}});
     }
-    else if (auto* multiscoperSlider = dynamic_cast<multiscoper::MultiScoperSlider*>(component))
+    else if (auto const* multiscoperSlider = dynamic_cast<multiscoper::MultiScoperSlider*>(component))
     {
-        info["type"] = "multiscoperSlider";
-        info["value"] = multiscoperSlider->getValue();
+        info.update(json{{"type", "multiscoperSlider"},
+                         {"value", multiscoperSlider->getValue()},
+                         {"text", multiscoperSlider->getValueText().toStdString()}});
     }
-    else if (auto* multiscoperText = dynamic_cast<multiscoper::MultiScoperTextField*>(component))
+    else if (auto const* multiscoperText = dynamic_cast<multiscoper::MultiScoperTextField*>(component))
     {
-        info["type"] = "multiscoperTextField";
-        info["text"] = multiscoperText->getText().toStdString();
-        info["value"] = multiscoperText->getText().toStdString();
+        auto const text = multiscoperText->getText().toStdString();
+        info.update(json{{"type", "multiscoperTextField"}, {"text", text}, {"value", text}});
     }
-    else if (auto* multiscoperDropdown = dynamic_cast<multiscoper::MultiScoperDropdown*>(component))
+    else if (auto const* multiscoperDropdown = dynamic_cast<const multiscoper::MultiScoperDropdown*>(component))
     {
-        info["type"] = "combobox";
-        info["selectedId"] = multiscoperDropdown->getSelectedId().toStdString();
-        info["selectedText"] = multiscoperDropdown->getSelectedLabel().toStdString();
-        info["numItems"] = multiscoperDropdown->getNumItems();
-        info["items"] = buildDropdownItems(multiscoperDropdown);
+        info.update(json{{"type", "combobox"},
+                         {"selectedId", multiscoperDropdown->getSelectedId().toStdString()},
+                         {"selectedText", multiscoperDropdown->getSelectedLabel().toStdString()},
+                         {"numItems", multiscoperDropdown->getNumItems()},
+                         {"items", buildDropdownItems(multiscoperDropdown)}});
     }
-    else if (auto* accordion = dynamic_cast<multiscoper::MultiScoperAccordionSection*>(component))
+    else if (auto const* accordion = dynamic_cast<multiscoper::MultiScoperAccordionSection*>(component))
     {
-        info["type"] = "accordion";
-        info["expanded"] = accordion->isExpanded();
+        info.update(json{{"type", "accordion"}, {"expanded", accordion->isExpanded()}});
     }
-    else if (auto* inlineLabel = dynamic_cast<multiscoper::InlineEditLabel*>(component))
+    else if (auto const* inlineLabel = dynamic_cast<multiscoper::InlineEditLabel*>(component))
     {
-        info["type"] = "inlineEditLabel";
-        info["text"] = inlineLabel->getText().toStdString();
-        info["editable"] = !inlineLabel->isReadOnly();
+        info.update(json{{"type", "inlineEditLabel"},
+                         {"text", inlineLabel->getText().toStdString()},
+                         {"editable", !inlineLabel->isReadOnly()}});
+    }
+    else if (auto const* crosshair = dynamic_cast<multiscoper::CrosshairOverlay*>(component))
+    {
+        info.update(json{{"type", "crosshair"},
+                         {"crosshairVisible", crosshair->isCrosshairVisible()},
+                         {"readout", buildCrosshairReadout(*crosshair)}});
     }
     else
     {
@@ -341,14 +369,14 @@ void TestUIController::appendComponentTypeInfo(json& info, juce::Component* comp
     if (appendMultiScoperTypeInfo(info, component))
         return;
 
-    if (auto* button = dynamic_cast<juce::Button*>(component))
+    if (auto const* button = dynamic_cast<juce::Button*>(component))
     {
         info["type"] = "button";
         info["text"] = button->getButtonText().toStdString();
         info["toggled"] = button->getToggleState();
         info["toggleable"] = button->getClickingTogglesState();
     }
-    else if (auto* comboBox = dynamic_cast<juce::ComboBox*>(component))
+    else if (auto const* comboBox = dynamic_cast<const juce::ComboBox*>(component))
     {
         info["type"] = "combobox";
         info["selectedId"] = comboBox->getSelectedId();
@@ -356,7 +384,7 @@ void TestUIController::appendComponentTypeInfo(json& info, juce::Component* comp
         info["numItems"] = comboBox->getNumItems();
         info["items"] = buildComboBoxItems(comboBox);
     }
-    else if (auto* slider = dynamic_cast<juce::Slider*>(component))
+    else if (auto const* slider = dynamic_cast<juce::Slider*>(component))
     {
         info["type"] = "slider";
         info["value"] = slider->getValue();
@@ -365,13 +393,13 @@ void TestUIController::appendComponentTypeInfo(json& info, juce::Component* comp
         info["interval"] = slider->getInterval();
         info["skewFactor"] = slider->getSkewFactor();
     }
-    else if (auto* label = dynamic_cast<juce::Label*>(component))
+    else if (auto const* label = dynamic_cast<juce::Label*>(component))
     {
         info["type"] = "label";
         info["text"] = label->getText().toStdString();
         info["editable"] = label->isEditable();
     }
-    else if (auto* textEditor = dynamic_cast<juce::TextEditor*>(component))
+    else if (auto const* textEditor = dynamic_cast<juce::TextEditor*>(component))
     {
         info["type"] = "textEditor";
         info["text"] = textEditor->getText().toStdString();
@@ -392,19 +420,28 @@ json TestUIController::componentToJson(juce::Component* component, const juce::S
     info["testId"] = testId.toStdString();
     info["visible"] = component->isVisible();
     info["showing"] = component->isShowing();
+    // Where JUCE has the pointer: real, or moved by the tester's hand while a test runs
+    info["pointerOver"] = component->isMouseOver(true);
     info["enabled"] = component->isEnabled();
-    info["hasFocus"] = component->hasKeyboardFocus(false);
-    info["focusable"] = component->getWantsKeyboardFocus();
+    // Focus often belongs to a part of a control (a text field's inner editor): the control has
+    // focus when focus is in it, and is focusable when the keyboard can reach it or such a part.
+    info["hasFocus"] = component->hasKeyboardFocus(true);
+    info["focusable"] =
+        component->getWantsKeyboardFocus() || juce::KeyboardFocusTraverser().getDefaultComponent(component) != nullptr;
 
-    auto bounds = component->getBounds();
+    auto const bounds = component->getBounds();
     info["bounds"] = {
         {"x", bounds.getX()}, {"y", bounds.getY()}, {"width", bounds.getWidth()}, {"height", bounds.getHeight()}};
 
-    auto screenBounds = component->getScreenBounds();
+    auto const screenBounds = component->getScreenBounds();
     info["screenBounds"] = {{"x", screenBounds.getX()},
                             {"y", screenBounds.getY()},
                             {"width", screenBounds.getWidth()},
                             {"height", screenBounds.getHeight()}};
+
+    // What hovering the element shows, while tooltips are on
+    if (auto* tooltipClient = dynamic_cast<juce::TooltipClient*>(component))
+        info["tooltip"] = tooltipClient->getTooltip().toStdString();
 
     appendComponentTypeInfo(info, component);
     return info;

@@ -6,12 +6,14 @@
 #include "TestDAW.h"
 #include "TestHttpServer.h"
 #include "TestLogCapture.h"
+#include "plugin/PluginFactory.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <cstdlib>
 #include <exception>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <typeinfo>
 
@@ -81,7 +83,7 @@ private:
                 combo.addItem("Noise", 5);
                 combo.addItem("Silence", 6);
                 combo.setSelectedId(1, juce::dontSendNotification);
-                combo.onChange = [this, i]() { onWaveformChanged(i); };
+                combo.onChange = [this, i] { onWaveformChanged(i); };
                 addAndMakeVisible(combo);
 
                 auto& label = trackLabels_[i];
@@ -156,8 +158,9 @@ private:
             g.setFont(juce::FontOptions(14.0f));
 
             // Server status
-            auto serverStatus = server_.isRunning() ? juce::String("Running on port ") + juce::String(server_.getPort())
-                                                    : juce::String("Stopped");
+            auto const serverStatus = server_.isRunning()
+                                          ? juce::String("Running on port ") + juce::String(server_.getPort())
+                                          : juce::String("Stopped");
             g.setColour(server_.isRunning() ? juce::Colours::lightgreen : juce::Colours::red);
             g.drawText("HTTP Server: " + serverStatus, 20, y, getWidth() - 40, lineHeight, juce::Justification::left);
             y += lineHeight;
@@ -167,13 +170,13 @@ private:
 
             // Position
             g.setColour(juce::Colours::white);
-            auto& transport = daw_.getTransport();
+            auto const& transport = daw_.getTransport();
             g.drawText(juce::String("Position: ") + juce::String(transport.getPositionBeats(), 2) + " beats  |  " +
                            juce::String(transport.getPositionSeconds(), 2) + " sec",
                        20, y, getWidth() - 40, lineHeight, juce::Justification::left);
             y += lineHeight + 6;
 
-            y = paintTrackInfo(g, y, lineHeight);
+            paintTrackInfo(g, y, lineHeight);
 
             // API endpoint hint
             g.setColour(juce::Colours::grey);
@@ -182,8 +185,8 @@ private:
                        getWidth() - 40, 20, juce::Justification::centred);
         }
 
-        // Paints track header and per-track frequency info. Returns updated y position.
-        int paintTrackInfo(juce::Graphics& g, int y, int lineHeight)
+        // Paints the track header and per-track frequency info from y down.
+        void paintTrackInfo(juce::Graphics& g, int y, int lineHeight)
         {
             g.setColour(juce::Colours::white);
             g.setFont(juce::FontOptions(14.0f).withStyle("Bold"));
@@ -196,20 +199,19 @@ private:
                 auto* track = daw_.getTrack(i);
                 if (track != nullptr)
                 {
-                    auto& gen = track->getAudioGenerator();
-                    juce::String freqInfo = juce::String(gen.getFrequency(), 1) + " Hz, " +
-                                            juce::String(gen.getAmplitude() * 100.0f, 0) + "%";
+                    auto const& gen = track->getAudioGenerator();
+                    juce::String const freqInfo = juce::String(gen.getFrequency(), 1) + " Hz, " +
+                                                  juce::String(gen.getAmplitude() * 100.0f, 0) + "%";
                     g.drawText(freqInfo, 210, y, 150, lineHeight, juce::Justification::left);
                 }
                 y += lineHeight;
             }
-            return y;
         }
 
         void timerCallback() override
         {
             // Update button text based on transport state
-            bool isPlaying = daw_.getTransport().isPlaying();
+            bool const isPlaying = daw_.getTransport().isPlaying();
             if (isPlaying != wasPlaying_)
             {
                 playStopButton_.setButtonText(isPlaying ? "Stop" : "Play");
@@ -217,7 +219,7 @@ private:
             }
 
             // Sync BPM slider if changed externally (via API)
-            double currentBpm = daw_.getTransport().getBpm();
+            double const currentBpm = daw_.getTransport().getBpm();
             if (std::abs(currentBpm - bpmSlider_.getValue()) > 0.5)
             {
                 bpmSlider_.setValue(currentBpm, juce::dontSendNotification);
@@ -229,15 +231,15 @@ private:
                 auto* track = daw_.getTrack(i);
                 if (track != nullptr)
                 {
-                    int waveformId = static_cast<int>(track->getAudioGenerator().getWaveform()) + 1;
+                    int const waveformId = static_cast<int>(track->getAudioGenerator().getWaveform()) + 1;
                     if (waveformCombos_[i].getSelectedId() != waveformId)
                     {
                         waveformCombos_[i].setSelectedId(waveformId, juce::dontSendNotification);
                     }
 
                     // Sync editor button text
-                    bool editorVisible = track->isEditorVisible();
-                    juce::String expectedText = editorVisible ? "Close Editor" : "Open Editor";
+                    bool const editorVisible = track->isEditorVisible();
+                    juce::String const expectedText = editorVisible ? "Close Editor" : "Open Editor";
                     if (editorButtons_[i].getButtonText() != expectedText)
                     {
                         editorButtons_[i].setButtonText(expectedText);
@@ -291,8 +293,8 @@ private:
             auto* track = daw_.getTrack(trackIndex);
             if (track != nullptr)
             {
-                int selectedId = waveformCombos_[trackIndex].getSelectedId();
-                Waveform wf = static_cast<Waveform>(selectedId - 1);
+                int const selectedId = waveformCombos_[trackIndex].getSelectedId();
+                auto const wf = static_cast<Waveform>(selectedId - 1);
                 track->getAudioGenerator().setWaveform(wf);
             }
         }
@@ -348,7 +350,7 @@ public:
             std::string typeNameStr = "<unknown>";
             try
             {
-                if (auto eptr = std::current_exception())
+                if (auto const eptr = std::current_exception())
                     std::rethrow_exception(eptr);
             }
             catch (const std::exception& e)
@@ -358,6 +360,7 @@ public:
             }
             catch (...)
             {
+                typeNameStr = "<not a std::exception>";
             }
             std::cerr << "[TERMINATE] Uncaught exception — type=" << typeNameStr << " what=" << whatStr << std::endl;
             juce::Logger::writeToLog(juce::String("[TERMINATE] type=") + typeNameStr.c_str() +
@@ -367,7 +370,7 @@ public:
 
         // Parse command line for port
         int port = TestHttpServer::DEFAULT_PORT;
-        auto args = juce::JUCEApplication::getCommandLineParameterArray();
+        auto const args = juce::JUCEApplication::getCommandLineParameterArray();
         for (int i = 0; i < args.size() - 1; ++i)
         {
             if (args[i] == "--port" || args[i] == "-p")
@@ -377,6 +380,8 @@ public:
                     port = TestHttpServer::DEFAULT_PORT;
             }
         }
+
+        usePrivatePluginData();
 
         // Initialize the test DAW
         daw_ = std::make_unique<TestDAW>();
@@ -417,14 +422,42 @@ public:
         }
         daw_.reset();
 
+        releasePrivatePluginData();
+
         std::cout << "Shutdown complete" << std::endl;
     }
 
     void systemRequestedQuit() override { quit(); }
 
-    void anotherInstanceStarted(const juce::String&) override {}
+    void anotherInstanceStarted(const juce::String& /*commandLine*/) override {}
 
 private:
+    /// e2e runs keep preferences, themes and presets in a folder of their own, never the
+    /// user's: every run starts from the defaults and leaves nothing behind.
+    void usePrivatePluginData()
+    {
+        dataDirectory_ = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                             .getChildFile("MultiScoperTestHarness-" + juce::Uuid().toString());
+        factory_ = std::make_unique<PluginFactory>(dataDirectory_);
+        PluginFactory::setInstance(factory_.get());
+        std::cout << "Plugin data directory: " << dataDirectory_.getFullPathName() << std::endl;
+    }
+
+    /// After the DAW (and every plugin in it) is gone.
+    void releasePrivatePluginData()
+    {
+        PluginFactory::setInstance(nullptr);
+        factory_.reset();
+        dataDirectory_.deleteRecursively();
+    }
+
+    // A DAW plays audio through the system, which exempts it from App Nap. The
+    // harness drives audio from a timer instead, so once its window is covered
+    // macOS naps it after ~30 s: timers and display ticks slow down and the
+    // message thread moves to slower cores, and UI timings stop meaning anything.
+    juce::ScopedLowPowerModeDisabler appNapDisabler_;
+    juce::File dataDirectory_;
+    std::unique_ptr<PluginFactory> factory_; // outlives the DAW, whose plugins use its services
     std::unique_ptr<TestDAW> daw_;
     std::unique_ptr<TestHttpServer> server_;
     std::unique_ptr<TestHarnessWindow> mainWindow_;

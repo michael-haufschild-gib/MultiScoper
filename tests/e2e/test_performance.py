@@ -39,8 +39,7 @@ class TestMetricsAPI:
 
         # Wait for samples to accumulate (condition-based)
         client.wait_until(
-            lambda: (s := client.metrics_stats())
-            and s.get("sampleCount", 0) > 0,
+            lambda: (s := client.metrics_stats()) and s.get("sampleCount", 0) > 0,
             timeout_s=3.0,
             desc="metrics samples to accumulate",
         )
@@ -66,8 +65,7 @@ class TestMetricsAPI:
 
         # Collect some data
         client.wait_until(
-            lambda: (s := client.metrics_stats())
-            and s.get("sampleCount", 0) > 0,
+            lambda: (s := client.metrics_stats()) and s.get("sampleCount", 0) > 0,
             timeout_s=3.0,
             desc="metrics samples to accumulate",
         )
@@ -77,9 +75,7 @@ class TestMetricsAPI:
         client.metrics_reset()
         stats = client.metrics_stats()
         if stats:
-            assert stats.get("sampleCount", 0) == 0, (
-                f"Reset should clear samples, got {stats.get('sampleCount')}"
-            )
+            assert stats.get("sampleCount", 0) == 0, f"Reset should clear samples, got {stats.get('sampleCount')}"
 
     def test_double_stop_does_not_crash(self, client: MultiScoperTestClient):
         """
@@ -104,9 +100,7 @@ class TestMetricsAPI:
 class TestPerformanceUnderLoad:
     """Performance tests that take longer to run."""
 
-    def test_memory_stable_after_add_remove_cycle(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_memory_stable_after_add_remove_cycle(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: memory leak when oscillators are repeatedly added and removed
         (e.g., JUCE components not properly deleted, or OpenGL resources leaked).
@@ -157,9 +151,7 @@ class TestPerformanceUnderLoad:
                 f"(baseline={baseline_mem:.1f}, after={after_mem:.1f})"
             )
 
-    def test_fps_stable_with_multiple_oscillators(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_fps_stable_with_multiple_oscillators(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: FPS dropping to zero or single digits when many oscillators
         are rendering simultaneously (render pipeline bottleneck).
@@ -167,9 +159,7 @@ class TestPerformanceUnderLoad:
         editor.metrics_reset()
 
         editor.transport_play()
-        editor.wait_until(
-            lambda: editor.is_playing(), timeout_s=2.0, desc="transport playing"
-        )
+        editor.wait_until(editor.is_playing, timeout_s=2.0, desc="transport playing")
 
         # Add 5 oscillators
         for i in range(5):
@@ -179,8 +169,7 @@ class TestPerformanceUnderLoad:
         # Collect metrics with condition-based wait
         editor.metrics_start(interval_ms=50)
         editor.wait_until(
-            lambda: (s := editor.metrics_stats())
-            and s.get("sampleCount", 0) >= 20,
+            lambda: (s := editor.metrics_stats()) and s.get("sampleCount", 0) >= 20,
             timeout_s=5.0,
             desc="sufficient metrics samples",
         )
@@ -197,10 +186,6 @@ class TestPerformanceUnderLoad:
         min_fps = stats.get("minFps", 0)
 
         if avg_fps > 0:
-            assert avg_fps >= 10, (
-                f"Average FPS too low with 5 oscillators: {avg_fps:.1f}"
-            )
+            assert avg_fps >= 10, f"Average FPS too low with 5 oscillators: {avg_fps:.1f}"
         if min_fps > 0:
-            assert min_fps >= 5, (
-                f"Minimum FPS too low with 5 oscillators: {min_fps:.1f}"
-            )
+            assert min_fps >= 5, f"Minimum FPS too low with 5 oscillators: {min_fps:.1f}"

@@ -1,6 +1,6 @@
 """
 E2E coverage for the inline oscillator mode selector on each sidebar
-list item (Stereo / Mono / Mid / Side / Left / Right).
+list item (Stereo / Mono / Mid / Side / Left / Right / Goniometer).
 
 This is the quick-access mode selector that lives on the list row and
 is distinct from the mode chips inside the config popup.  Both must
@@ -19,11 +19,9 @@ What bugs these tests catch:
 from __future__ import annotations
 
 import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
 
-
-MODES = ["FullStereo", "Mono", "Mid", "Side", "Left", "Right"]
+MODES = ["FullStereo", "Mono", "Mid", "Side", "Left", "Right", "Goniometer"]
 
 
 def _inline_mode_id(index: int) -> str:
@@ -33,37 +31,27 @@ def _inline_mode_id(index: int) -> str:
 class TestInlineModeSelectorExists:
     """The inline mode selector testId is registered on every list row."""
 
-    def test_inline_mode_exists_for_first_item(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_inline_mode_exists_for_first_item(self, editor: MultiScoperTestClient, oscillator: str):
         """Bug caught: inline mode testId lost in list refresh — tests
         and accessibility tooling can't find it."""
-        assert editor.element_exists(_inline_mode_id(0)), (
-            "inline mode chip group must be registered on item 0"
-        )
+        assert editor.element_exists(_inline_mode_id(0)), "inline mode chip group must be registered on item 0"
 
-    def test_inline_mode_exists_for_each_item(
-        self, editor: MultiScoperTestClient, three_oscillators
-    ):
+    def test_inline_mode_exists_for_each_item(self, editor: MultiScoperTestClient, three_oscillators):
         """All three oscillator rows expose the inline mode selector."""
         for i in range(3):
-            assert editor.element_exists(_inline_mode_id(i)), (
-                f"inline mode chip group must be registered on item {i}"
-            )
+            assert editor.element_exists(_inline_mode_id(i)), f"inline mode chip group must be registered on item {i}"
 
 
 class TestStateAPIUpdatesInlineSelector:
     """State API mode updates are reflected in the oscillator field."""
 
     @pytest.mark.parametrize("mode", MODES)
-    def test_mode_change_persists_in_state(
-        self, editor: MultiScoperTestClient, oscillator: str, mode: str
-    ):
+    def test_mode_change_persists_in_state(self, editor: MultiScoperTestClient, oscillator: str, mode: str):
         """Each mode is accepted and stored.  Bug caught: mode string
         parser rejects valid modes, or silently maps everything to the
         default.
         """
-        ok = editor.update_oscillator(oscillator, mode=mode)
+        assert editor.update_oscillator(oscillator, mode=mode)
         editor.wait_until(
             lambda: editor.get_oscillator_by_id(oscillator).get("mode") == mode,
             timeout_s=3.0,
@@ -77,9 +65,7 @@ class TestInlineAndPopupModeConsistency:
     """Inline selector and config popup chips agree after either one
     is the driver of a mode change."""
 
-    def test_state_api_change_reflects_in_popup_mode_buttons(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_state_api_change_reflects_in_popup_mode_buttons(self, editor: MultiScoperTestClient, oscillator: str):
         """After changing mode via state API, opening the config popup
         shows that mode as the *selected* (toggled) chip, and all other
         chips must be unselected.
@@ -95,7 +81,8 @@ class TestInlineAndPopupModeConsistency:
         editor.update_oscillator(oscillator, mode="Mid")
         editor.wait_until(
             lambda: editor.get_oscillator_by_id(oscillator)["mode"] == "Mid",
-            timeout_s=3.0, desc="mode=Mid in state",
+            timeout_s=3.0,
+            desc="mode=Mid in state",
         )
 
         editor.click("sidebar_oscillators_item_0_settings")
@@ -113,8 +100,7 @@ class TestInlineAndPopupModeConsistency:
             # their theme/listener refresh). The toggled field reflects the
             # selected state once the popup has read the oscillator.
             editor.wait_until(
-                lambda: (e := editor.get_element(chip_prefix + "mid"))
-                and e.extra.get("toggled") is True,
+                lambda: (e := editor.get_element(chip_prefix + "mid")) and e.extra.get("toggled") is True,
                 timeout_s=3.0,
                 desc="Mid chip to become toggled after popup opens for mode=Mid",
             )
@@ -123,12 +109,10 @@ class TestInlineAndPopupModeConsistency:
             toggled_suffixes = [
                 suffix
                 for suffix in chip_suffixes
-                if (el := editor.get_element(chip_prefix + suffix))
-                and el.extra.get("toggled") is True
+                if (el := editor.get_element(chip_prefix + suffix)) and el.extra.get("toggled") is True
             ]
             assert toggled_suffixes == ["mid"], (
-                f"only the chip matching the osc's mode should be toggled, "
-                f"got toggled={toggled_suffixes}"
+                f"only the chip matching the osc's mode should be toggled, got toggled={toggled_suffixes}"
             )
         finally:
             editor.click("configPopup_closeBtn")
@@ -138,17 +122,20 @@ class TestInlineAndPopupModeConsistency:
 class TestPopupModeClickUpdatesState:
     """Clicking a mode chip in the config popup updates oscillator state."""
 
-    @pytest.mark.parametrize("chip_suffix,mode", [
-        ("stereo", "FullStereo"),
-        ("mono", "Mono"),
-        ("mid", "Mid"),
-        ("side", "Side"),
-        ("left", "Left"),
-        ("right", "Right"),
-    ])
+    @pytest.mark.parametrize(
+        ("chip_suffix", "mode"),
+        [
+            ("stereo", "FullStereo"),
+            ("mono", "Mono"),
+            ("mid", "Mid"),
+            ("side", "Side"),
+            ("left", "Left"),
+            ("right", "Right"),
+            ("goniometer", "Goniometer"),
+        ],
+    )
     def test_popup_mode_chip_click_updates_state(
-        self, editor: MultiScoperTestClient, source_id: str,
-        chip_suffix: str, mode: str
+        self, editor: MultiScoperTestClient, source_id: str, chip_suffix: str, mode: str
     ):
         """Each chip selector in the popup must write the right mode
         into state.  Bug caught: chip-to-mode mapping mis-wired by

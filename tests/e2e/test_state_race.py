@@ -17,11 +17,8 @@ cannot verify end-to-end (audio-thread save only matters under Pro Tools).
 """
 
 import os
-import time
 
-import pytest
 from multiscoper_test_utils import MultiScoperTestClient
-
 
 SAVE_ITERATIONS = 500
 
@@ -35,12 +32,12 @@ class TestStateSaveDuringPlayback:
         # Arrange: two oscillators, transport playing, audio flowing.
         id_a = editor.add_oscillator(source_id, name="Race A")
         id_b = editor.add_oscillator(source_id, name="Race B")
-        assert id_a is not None and id_b is not None
+        assert id_a is not None
+        assert id_b is not None
         editor.wait_for_oscillator_count(2, timeout_s=5.0)
 
         editor.transport_play()
-        editor.wait_until(lambda: editor.is_playing(), timeout_s=2.0,
-                          desc="transport to start")
+        editor.wait_until(editor.is_playing, timeout_s=2.0, desc="transport to start")
         editor.set_track_audio(0, waveform="sine", frequency=440.0, amplitude=0.8)
 
         save_path = str(tmp_path / "race_state.xml")
@@ -60,10 +57,7 @@ class TestStateSaveDuringPlayback:
                 # the loop I/O-bound.
                 if i % 50 == 0:
                     oscs = editor.get_oscillators()
-                    assert len(oscs) == 2, (
-                        f"Oscillator count drifted at iter {i}: "
-                        f"expected 2, got {len(oscs)}"
-                    )
+                    assert len(oscs) == 2, f"Oscillator count drifted at iter {i}: expected 2, got {len(oscs)}"
         finally:
             editor.transport_stop()
 
@@ -71,10 +65,7 @@ class TestStateSaveDuringPlayback:
         assert successes + failures == SAVE_ITERATIONS
         # Every save attempt on the editor's message thread should succeed;
         # any failure indicates a regression.
-        assert failures == 0, (
-            f"{failures}/{SAVE_ITERATIONS} /state/save calls failed — "
-            f"save-while-playing regression"
-        )
+        assert failures == 0, f"{failures}/{SAVE_ITERATIONS} /state/save calls failed — save-while-playing regression"
 
         # File was written and is non-empty and parses as XML-looking content.
         assert os.path.exists(save_path), "No state file produced"
@@ -83,18 +74,11 @@ class TestStateSaveDuringPlayback:
 
         # Oscillator list unchanged after the whole flood.
         oscs = editor.get_oscillators()
-        assert len(oscs) == 2, (
-            f"Oscillator count mutated by save flood: "
-            f"expected 2, got {len(oscs)}"
-        )
+        assert len(oscs) == 2, f"Oscillator count mutated by save flood: expected 2, got {len(oscs)}"
         names = sorted(o.get("name", "") for o in oscs)
-        assert names == sorted(["Race A", "Race B"]), (
-            f"Oscillator names mutated by save flood: {names}"
-        )
+        assert names == sorted(["Race A", "Race B"]), f"Oscillator names mutated by save flood: {names}"
 
-    def test_save_burst_then_readback_remains_consistent(
-        self, editor: MultiScoperTestClient, source_id: str, tmp_path
-    ):
+    def test_save_burst_then_readback_remains_consistent(self, editor: MultiScoperTestClient, source_id: str, tmp_path):
         """
         Complement to the flood test: save many times, then verify the LAST
         saved file round-trips via /state/load without losing oscillators.
@@ -104,8 +88,7 @@ class TestStateSaveDuringPlayback:
         editor.wait_for_oscillator_count(2, timeout_s=5.0)
 
         editor.transport_play()
-        editor.wait_until(lambda: editor.is_playing(), timeout_s=2.0,
-                          desc="transport to start")
+        editor.wait_until(editor.is_playing, timeout_s=2.0, desc="transport to start")
 
         save_path = str(tmp_path / "readback_state.xml")
         try:
@@ -116,8 +99,7 @@ class TestStateSaveDuringPlayback:
 
         # Reset and reload — oscillator count must come back to 2.
         editor.reset_state()
-        editor.wait_until(lambda: len(editor.get_oscillators()) == 0,
-                          timeout_s=3.0, desc="reset to complete")
+        editor.wait_until(lambda: len(editor.get_oscillators()) == 0, timeout_s=3.0, desc="reset to complete")
 
         assert editor.load_state(save_path), "load_state failed after burst save"
         editor.wait_for_oscillator_count(2, timeout_s=5.0)

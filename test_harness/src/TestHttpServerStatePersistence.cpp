@@ -5,17 +5,16 @@
     state to/from an XML file. This is the raw XML path (no multi-track
     bundling) — see TestHttpServerProject.cpp for the multi-track equivalent.
 
-    restoreLoadedState is defined here as well because it is the shared
-    sidebar-refresh logic used by both /state/load and /project/reopen;
-    keeping it next to handleStateLoad keeps the "apply loaded XML" story
-    in one translation unit.
+    restoreLoadedState is defined here as well because /state/load and
+    /project/reopen share it; it restores through setStateInformation, the
+    host path, so the open editor refreshes itself exactly as in a DAW.
 */
 
 #include "core/MultiScoperState.h"
 #include "core/dsp/TimingEngine.h"
 
+#include "HarnessFilePaths.h"
 #include "TestHttpServer.h"
-#include "plugin/PluginEditor.h"
 
 namespace multiscoper::test
 {
@@ -24,21 +23,28 @@ void TestHttpServer::handleStateSave(const httplib::Request& req, httplib::Respo
 {
     try
     {
-        auto body = json::parse(req.body);
-        std::string path = body.value("path", "/tmp/state.xml");
+        auto const body = json::parse(req.body);
+        std::string const path = body.value("path", "/tmp/state.xml");
+        const auto target = resolvePathForWriting(path);
+        if (!target.ok())
+        {
+            res.status = 400;
+            res.set_content(errorResponse(target.error.toStdString()).dump(), "application/json");
+            return;
+        }
         const auto trackIdOpt = tryResolveTrackId(req, res);
         if (!trackIdOpt)
             return;
         const int trackId = *trackIdOpt;
 
-        auto xml = std::make_shared<juce::String>();
+        auto const xml = std::make_shared<juce::String>();
         const auto result = runOnTrackSync(
             trackId,
             [xml](TestTrack& track) {
                 auto& processor = track.getProcessor();
                 auto& stateTree = processor.getState().getState();
-                auto timingState = processor.getTimingEngine().toValueTree();
-                auto existingTiming = stateTree.getChildWithName(StateIds::Timing);
+                auto const timingState = processor.getTimingEngine().toValueTree();
+                auto const existingTiming = stateTree.getChildWithName(StateIds::Timing);
                 if (existingTiming.isValid())
                     stateTree.removeChild(existingTiming, nullptr);
                 stateTree.appendChild(timingState, nullptr);
@@ -49,9 +55,8 @@ void TestHttpServer::handleStateSave(const httplib::Request& req, httplib::Respo
         if (respondIfTrackCallFailed(result, res, "No tracks available", "Timeout serializing state"))
             return;
 
-        juce::File file(path);
-        bool written = file.replaceWithText(*xml);
-        if (written && file.existsAsFile())
+        const bool written = target.file.replaceWithText(*xml);
+        if (written && target.file.existsAsFile())
             res.set_content(successResponse().dump(), "application/json");
         else
             res.set_content(errorResponse("Failed to write state to: " + path).dump(), "application/json");
@@ -62,29 +67,26 @@ void TestHttpServer::handleStateSave(const httplib::Request& req, httplib::Respo
     }
 }
 
-bool TestHttpServer::restoreLoadedState(MultiScoperPluginProcessor& processor, MultiScoperPluginEditor* editor,
-                                        const juce::String& xml)
+bool TestHttpServer::restoreLoadedState(MultiScoperPluginProcessor& processor, const juce::String& xml)
 {
+    // setStateInformation cannot report a parse failure to its host; check here
+    // so /state/load and /project/reopen answer with an error instead of success.
+    if (juce::parseXML(xml) == nullptr)
+        return false;
+
     // Prefer the production setStateInformation path so every restore hits
     // the same code the DAW drives — including reRegisterUnderPersistedTrackIdentifier,
     // the branch that rebinds this instance to its persisted SourceId. The
     // legacy direct-fromXmlString path bypassed that and silently broke the
     // cross-session binding invariant exercised by test_project_save_reload.
-    const auto utf8 = xml.toRawUTF8();
+    const auto* const utf8 = xml.toRawUTF8();
     const int sizeBytes = static_cast<int>(xml.getNumBytesAsUTF8());
     processor.setStateInformation(utf8, sizeBytes);
 
-    // setStateInformation is synchronous when invoked on the message thread
-    // (which this path always is — see runOnMessageThreadBlocking above).
-    auto& state = processor.getState();
-
-    uiController_.toggle("sidebar_options_gridToggle", state.isShowGridEnabled());
-    uiController_.setSliderValue("sidebar_options_gainSlider", static_cast<double>(state.getGainDb()));
-    uiController_.selectById("sidebar_options_layoutDropdown", juce::String(static_cast<int>(state.getColumnLayout())));
-
-    if (editor)
-        editor->refreshPanels();
-
+    // setStateInformation is synchronous on the message thread (this path always
+    // is), and the open editor resyncs itself via StateListener::stateRestored —
+    // exactly what a host recalling a session gets. No UI poking here, or the
+    // harness would hide a missing production refresh.
     return true;
 }
 
@@ -92,31 +94,26 @@ void TestHttpServer::handleStateLoad(const httplib::Request& req, httplib::Respo
 {
     try
     {
-        auto body = json::parse(req.body);
-        std::string path = body.value("path", "");
-
-        juce::File file(path);
-        if (!file.existsAsFile())
+        auto const body = json::parse(req.body);
+        std::string const path = body.value("path", "");
+        const auto source = resolvePathForReading(path);
+        if (!source.ok())
         {
-            res.set_content(errorResponse("File not found").dump(), "application/json");
+            res.status = 400;
+            res.set_content(errorResponse(source.error.toStdString()).dump(), "application/json");
             return;
         }
 
-        juce::String xml = file.loadFileAsString();
+        juce::String const xml = source.file.loadFileAsString();
         const auto trackIdOpt = tryResolveTrackId(req, res);
         if (!trackIdOpt)
             return;
         const int trackId = *trackIdOpt;
 
-        auto success = std::make_shared<bool>(false);
+        auto const success = std::make_shared<bool>(false);
         const auto result = runOnTrackSync(
             trackId,
-            [this, success, xml](TestTrack& track) {
-                auto& processor = track.getProcessor();
-                auto* editor = dynamic_cast<MultiScoperPluginEditor*>(track.getEditor());
-                *success = restoreLoadedState(processor, editor, xml);
-            },
-            5000);
+            [this, success, xml](TestTrack& track) { *success = restoreLoadedState(track.getProcessor(), xml); }, 5000);
 
         if (respondIfTrackCallFailed(result, res, "No tracks available", "Timeout restoring state"))
             return;

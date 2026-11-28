@@ -8,7 +8,6 @@
     - check:
         - {check: pane_count, expected: 1}
     - action: {add_pane: {name: "Second Pane"}}
-    - wait: 300ms
     - check:
         - {check: pane_count, expected: 2}
 
@@ -21,9 +20,7 @@
         - {check: pane_count, expected: 1}
         - {check: oscillator_count, expected: 1}
     - action: {add_pane: {name: "Target Pane"}}
-    - wait: 300ms
     - action: {move_oscillator: {oscillator: 0, to_pane: 1}}
-    - wait: 300ms
     - check:
         - {check: oscillator_count, expected: 1}
         - {check: pane_count, expected: 2}
@@ -34,11 +31,8 @@
       - {source: auto, name: "Pane1 Osc", color: "#FF0000"}
   steps:
     - action: {add_pane: {name: "Second Pane"}}
-    - wait: 200ms
     - action: {add_oscillator: {name: "Pane2 Osc", color: "#00FF00"}}
-    - wait: 200ms
     - action: {move_oscillator: {oscillator: 1, to_pane: 1}}
-    - wait: 300ms
     - check:
         - {check: oscillator_count, expected: 2}
         - {check: pane_count, expected: 2}
@@ -49,7 +43,6 @@
       - {source: auto, name: "Stay Osc"}
   steps:
     - action: {add_pane: {name: "Empty Pane"}}
-    - wait: 300ms
     - check:
         - {check: pane_count, expected: 2}
     # Get pane IDs from snapshot to remove the second one
@@ -65,7 +58,6 @@
         - {check: oscillator_count, expected: 0}
         - {check: pane_count, expected: 1}
     - action: {add_oscillator: {name: "Into Auto Pane"}}
-    - wait: 300ms
     - check:
         - {check: pane_count, expected: 1}
         - {check: oscillator_count, expected: 1}
@@ -77,6 +69,5 @@
   steps:
     - action: {add_pane: {name: "Pane 2"}}
     - action: {add_pane: {name: "Pane 3"}}
-    - wait: 300ms
     - check:
         - {check: pane_count, expected: 3}

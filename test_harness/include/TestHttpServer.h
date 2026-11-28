@@ -17,7 +17,6 @@
 
 #include "TestDAW.h"
 #include "TestMetrics.h"
-#include "TestScreenshot.h"
 #include "TestUIController.h"
 
 #include <atomic>
@@ -38,7 +37,7 @@ class MultiScoperPluginEditor;
 namespace multiscoper::test
 {
 
-using json = nlohmann::json;
+using nlohmann::json;
 
 /**
  * HTTP server providing REST API for test harness control.
@@ -49,7 +48,7 @@ class TestHttpServer
 public:
     static constexpr int DEFAULT_PORT = 8765;
 
-    TestHttpServer(TestDAW& daw);
+    explicit TestHttpServer(TestDAW& daw);
     ~TestHttpServer();
 
     /**
@@ -78,14 +77,18 @@ private:
     void setupTrackRoutes();
     void setupUIMouseRoutes();
     void setupUIKeyboardRoutes();
-    void setupVerificationRoutes();
+    void setupScreenshotRoutes();
     void setupStateRoutes();
     void setupMetricsRoutes();
     void serverThread();
 
     // Utility functions
-    json successResponse(const json& data = {});
+    /// {"success": true, "data": data}; "data" is left out only when there is no payload (null).
+    json successResponse(const json& data = nullptr);
     json errorResponse(const std::string& message);
+    /// Map a DAW reconfiguration outcome to HTTP: 400 out of range, 504 prepare
+    /// timeout. Returns true when it wrote an error response.
+    bool respondIfNotApplied(DawSettingResult outcome, httplib::Response& res, const std::string& what);
 
     // Route handlers - Transport
     void handleTransportPlay(const httplib::Request& req, httplib::Response& res);
@@ -137,17 +140,8 @@ private:
     void handleUIWaitForVisible(const httplib::Request& req, httplib::Response& res);
     void handleUIWaitForEnabled(const httplib::Request& req, httplib::Response& res);
 
-    // Route handlers - Screenshot & Visual Verification
+    // Route handlers - Screenshot
     void handleScreenshot(const httplib::Request& req, httplib::Response& res);
-    void handleScreenshotCompare(const httplib::Request& req, httplib::Response& res);
-    void handleBaselineSave(const httplib::Request& req, httplib::Response& res);
-
-    // Route handlers - Verification
-    void handleVerifyWaveform(const httplib::Request& req, httplib::Response& res);
-    void handleVerifyColor(const httplib::Request& req, httplib::Response& res);
-    void handleVerifyBounds(const httplib::Request& req, httplib::Response& res);
-    void handleVerifyVisible(const httplib::Request& req, httplib::Response& res);
-    void handleAnalyzeWaveform(const httplib::Request& req, httplib::Response& res);
 
     // Route handlers - State
     void handleStateReset(const httplib::Request& req, httplib::Response& res);
@@ -190,7 +184,9 @@ private:
     void handleWaveformState(const httplib::Request& req, httplib::Response& res);
 
     // Route handlers - Diagnostic
+    void setupDiagnosticRoutes();
     void handleDiagnosticSnapshot(const httplib::Request& req, httplib::Response& res);
+    void handleAssertions(const httplib::Request& req, httplib::Response& res);
 
     // Route handlers - Instance/Multi-track
     void setupInstanceRoutes();
@@ -217,12 +213,12 @@ private:
 
     // Reset helpers
     void resetAudioAndTransport();
-    void resetOptionsControls();
+    /// Reset the display options of trackId's editor through its own controls.
+    void resetOptionsControls(int trackId);
 
-    // State restore — applies loaded XML, restores TimingEngine, syncs sidebar UI.
-    // Returns false if XML parsing fails.
-    bool restoreLoadedState(MultiScoperPluginProcessor& processor, MultiScoperPluginEditor* editor,
-                            const juce::String& xml);
+    // State restore through the host path (setStateInformation); an open editor
+    // resyncs itself. Message thread only. Returns false if the XML does not parse.
+    bool restoreLoadedState(MultiScoperPluginProcessor& processor, const juce::String& xml);
 
     // Restore one /project bundle entry into a freshly-created track.
     // Message-thread only (calls daw_.addTrack and restoreLoadedState).
@@ -282,6 +278,29 @@ private:
     // survive the caller returning.
     bool runOnMessageThreadBlocking(std::function<void()> fn, int timeoutMs, const char* label);
 
+    // What /screenshot resolved on the message thread (ADR 016 shared payload).
+    struct ScreenshotTarget
+    {
+        juce::String element;                      // "window" or a test id
+        std::optional<juce::Rectangle<int>> probe; // Editor coordinates (window only)
+        std::uint32_t windowId = 0;                // Native window to capture, 0 = none
+        juce::Image snapshot;                      // Software paint, when no native capture
+        bool wantSnapshot = false;
+        juce::Rectangle<int> probeInImage; // Probe in captured-image points
+        int imageWidthPoints = 0;          // Width the captured image spans, in points
+    };
+    struct ScreenshotResult
+    {
+        std::string method;                         // "nativeWindow" (includes OpenGL) or "componentSnapshot"
+        std::optional<juce::Colour> probe;          // Median colour of the probe rectangle
+        std::optional<juce::Colour> probeBrightest; // Its brightest pixel
+    };
+    // Message-thread half of captureScreenshot: component lookup, window id, snapshot.
+    void resolveScreenshotTarget(ScreenshotTarget& target);
+    // Capture `target.element` to `outputFile`; nullopt when nothing could be captured.
+    std::optional<ScreenshotResult> captureScreenshot(const std::shared_ptr<ScreenshotTarget>& target,
+                                                      const juce::File& outputFile);
+
     // Health check
     void handleHealth(const httplib::Request& req, httplib::Response& res);
 
@@ -295,7 +314,6 @@ private:
 
     TestDAW& daw_;
     TestUIController uiController_;
-    TestScreenshot screenshot_;
     TestMetrics metrics_;
 
     std::unique_ptr<httplib::Server> server_;

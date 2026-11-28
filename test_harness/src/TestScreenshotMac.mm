@@ -3,82 +3,53 @@
     Uses macOS screencapture command to capture full window including OpenGL
 */
 
+#include "TestScreenshot.h"
+
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #if JUCE_MAC
 
 #import <Cocoa/Cocoa.h>
-#include <unistd.h>
-#include <cstdlib>
 
-namespace multiscoper::test
+namespace multiscoper::test::screenshot
 {
 
-// Forward declarations for native window capture functions
-juce::Image captureNativeWindowMac(juce::Component* component, const juce::String& outputPath);
-
-juce::Image captureNativeWindowMac(juce::Component* component, const juce::String& outputPath)
+std::uint32_t nativeWindowId(juce::Component* component)
 {
-    if (component == nullptr)
-        return {};
-
-    // Get the native window handle
-    auto* peer = component->getPeer();
+    auto* peer = component != nullptr ? component->getPeer() : nullptr;
     if (peer == nullptr)
-        return {};
+        return 0;
 
-    void* nativeHandle = peer->getNativeHandle();
-    if (nativeHandle == nullptr)
-        return {};
-
-    NSView* view = (__bridge NSView*)nativeHandle;
-    NSWindow* window = [view window];
-    if (window == nil)
-        return {};
-
-    // Get the window ID
-    CGWindowID windowID = (CGWindowID)[window windowNumber];
-
-    // Use screencapture command with window ID
-    // -l<windowid> captures specific window
-    // -o removes shadow
-    // -x no sound
-    juce::String tempPath = outputPath.isEmpty() ? juce::File::getSpecialLocation(juce::File::tempDirectory)
-                                                       .getChildFile("multiscoper_screenshot_temp.png")
-                                                       .getFullPathName()
-                                                 : outputPath;
-
-    juce::String command =
-        juce::String::formatted("screencapture -l%u -o -x \"%s\"", (unsigned int)windowID, tempPath.toRawUTF8());
-
-    int result = std::system(command.toRawUTF8());
-
-    if (result != 0)
-    {
-        DBG("screencapture command failed with code: " << result);
-        return {};
-    }
-
-    // Give the system a moment to write the file
-    usleep(100000);  // 100ms
-
-    // Load the captured image
-    juce::File imageFile(tempPath);
-    if (!imageFile.existsAsFile())
-    {
-        DBG("Screenshot file was not created: " << tempPath);
-        return {};
-    }
-
-    juce::Image capturedImage = juce::ImageFileFormat::loadFrom(imageFile);
-
-    // Clean up temp file if we created one
-    if (outputPath.isEmpty())
-        imageFile.deleteFile();
-
-    return capturedImage;
+    NSView* view = (__bridge NSView*)peer->getNativeHandle();
+    NSWindow* window = view != nil ? [view window] : nil;
+    return window != nil ? static_cast<std::uint32_t>([window windowNumber]) : 0;
 }
 
-}  // namespace multiscoper::test
+bool captureNativeWindow(std::uint32_t windowId, const juce::File& outputFile)
+{
+    if (windowId == 0)
+        return false;
+
+    outputFile.getParentDirectory().createDirectory();
+
+    // Arguments go straight to the process (no shell), so a caller-supplied path
+    // cannot inject commands. -l: that window only, GL surfaces included;
+    // -o: no shadow; -x: no shutter sound.
+    const juce::StringArray args{"/usr/sbin/screencapture", "-l" + juce::String(windowId), "-o", "-x",
+                                 outputFile.getFullPathName()};
+    juce::ChildProcess screencapture;
+    if (!screencapture.start(args, 0))
+        return false;
+
+    constexpr int kCaptureTimeoutMs = 10000;
+    if (!screencapture.waitForProcessToFinish(kCaptureTimeoutMs))
+    {
+        screencapture.kill();
+        return false;
+    }
+    return screencapture.getExitCode() == 0 && outputFile.existsAsFile();
+}
+
+}  // namespace multiscoper::test::screenshot
 
 #endif  // JUCE_MAC

@@ -12,9 +12,10 @@ Each page object:
   - Provides assertion helpers (verify content loaded, verify state)
 """
 
+from typing import ClassVar
+
 import pytest
-from multiscoper_test_utils import MultiScoperTestClient, ElementInfo
-from typing import Optional
+from multiscoper_test_utils import MultiScoperTestClient
 
 
 class SidebarPage:
@@ -50,23 +51,18 @@ class SidebarPage:
         el = self.c.get_element(self.SIDEBAR)
         assert el is not None, "Sidebar element must be registered"
         assert el.visible, "Sidebar must be visible"
-        assert el.width > 0 and el.height > 0, (
-            f"Sidebar must have non-zero size, got {el.width}x{el.height}"
-        )
+        assert el.width > 0, f"Sidebar must have non-zero size, got {el.width}x{el.height}"
+        assert el.height > 0, f"Sidebar must have non-zero size, got {el.width}x{el.height}"
 
     def click_add(self):
         """Click the add oscillator button."""
-        assert self.c.element_exists(self.ADD_BUTTON), (
-            "Add oscillator button must be registered"
-        )
+        assert self.c.element_exists(self.ADD_BUTTON), "Add oscillator button must be registered"
         return self.c.click(self.ADD_BUTTON)
 
     def select_oscillator(self, index: int):
         """Click an oscillator list item to select it."""
         item = self.item_id(index)
-        assert self.c.element_exists(item), (
-            f"Oscillator list item {index} must be registered"
-        )
+        assert self.c.element_exists(item), f"Oscillator list item {index} must be registered"
         self.c.click(item)
 
     def delete_oscillator(self, index: int):
@@ -81,9 +77,7 @@ class SidebarPage:
     def open_settings(self, index: int):
         """Click the settings button to open the config popup."""
         btn = self.item_settings_id(index)
-        assert self.c.element_exists(btn), (
-            f"Settings button for item {index} must be registered"
-        )
+        assert self.c.element_exists(btn), f"Settings button for item {index} must be registered"
         self.c.click(btn)
         self.c.wait_for_visible("configPopup", timeout_s=3.0)
 
@@ -92,9 +86,7 @@ class SidebarPage:
         btn = self.item_vis_id(index)
         if not self.c.element_exists(btn):
             btn = f"sidebar_oscillators_item_{index}_vis_toggle"
-        assert self.c.element_exists(btn), (
-            f"Visibility button for item {index} must be registered"
-        )
+        assert self.c.element_exists(btn), f"Visibility button for item {index} must be registered"
         self.c.click(btn)
 
     def _is_section_expanded(self, section_id: str) -> bool:
@@ -106,25 +98,19 @@ class SidebarPage:
 
     def expand_timing(self):
         """Expand the timing accordion section (no-op if already expanded)."""
-        assert self.c.element_exists(self.TIMING_SECTION), (
-            "Timing section must be registered"
-        )
+        assert self.c.element_exists(self.TIMING_SECTION), "Timing section must be registered"
         if not self._is_section_expanded(self.TIMING_SECTION):
             self.c.click(self.TIMING_SECTION)
 
     def collapse_timing(self):
         """Collapse the timing accordion section (no-op if already collapsed)."""
-        assert self.c.element_exists(self.TIMING_SECTION), (
-            "Timing section must be registered"
-        )
+        assert self.c.element_exists(self.TIMING_SECTION), "Timing section must be registered"
         if self._is_section_expanded(self.TIMING_SECTION):
             self.c.click(self.TIMING_SECTION)
 
     def expand_options(self):
         """Expand the options accordion section (no-op if already expanded)."""
-        assert self.c.element_exists(self.OPTIONS_SECTION), (
-            "Options section must be registered"
-        )
+        assert self.c.element_exists(self.OPTIONS_SECTION), "Options section must be registered"
         if not self._is_section_expanded(self.OPTIONS_SECTION):
             self.c.click(self.OPTIONS_SECTION)
 
@@ -157,28 +143,22 @@ class AddOscillatorDialog:
 
     def select_source(self, source_id: str):
         """Select a source in the dropdown."""
-        if self.c.element_exists(self.SOURCE_DROPDOWN):
-            self.c.select_dropdown_item(self.SOURCE_DROPDOWN, source_id)
+        assert self.c.select_dropdown_item(self.SOURCE_DROPDOWN, source_id), f"source {source_id} must be selectable"
 
     def set_name(self, name: str):
         """Set the oscillator name."""
-        if self.c.element_exists(self.NAME_FIELD):
-            self.c.clear_text(self.NAME_FIELD)
-            self.c.type_text(self.NAME_FIELD, name)
+        assert self.c.clear_text(self.NAME_FIELD), f"{self.NAME_FIELD} must accept clearText"
+        assert self.c.type_text(self.NAME_FIELD, name), f"{self.NAME_FIELD} must accept typed text"
 
     def confirm(self):
         """Click OK to create the oscillator."""
-        self.c.click(self.OK_BUTTON)
+        assert self.c.click(self.OK_BUTTON), f"{self.OK_BUTTON} must be clickable"
         self.wait_for_closed()
 
     def cancel(self):
         """Cancel the dialog."""
-        for btn_id in (self.CANCEL_BUTTON, self.CLOSE_BUTTON):
-            if self.c.element_exists(btn_id):
-                self.c.click(btn_id)
-                self.wait_for_closed()
-                return
-        raise AssertionError("No cancel/close button found on add dialog")
+        assert self.c.click(self.CANCEL_BUTTON), f"{self.CANCEL_BUTTON} must be clickable"
+        self.wait_for_closed()
 
 
 class ConfigPopup:
@@ -196,13 +176,14 @@ class ConfigPopup:
     CLOSE_BUTTON = "configPopup_closeBtn"
     FOOTER_CLOSE = "configPopup_footerCloseBtn"
 
-    MODE_BUTTONS = {
+    MODE_BUTTONS: ClassVar[dict[str, str]] = {
         "stereo": "FullStereo",
         "mono": "Mono",
         "mid": "Mid",
         "side": "Side",
         "left": "Left",
         "right": "Right",
+        "goniometer": "Goniometer",
     }
 
     def __init__(self, client: MultiScoperTestClient):
@@ -215,44 +196,28 @@ class ConfigPopup:
         self.c.wait_for_visible(self.POPUP, timeout_s=timeout_s)
 
     def close(self):
-        """Close the popup via available close button."""
-        for btn_id in (self.CLOSE_BUTTON, self.FOOTER_CLOSE):
-            if self.c.element_exists(btn_id):
-                self.c.click(btn_id)
-                try:
-                    self.c.wait_for_not_visible(self.POPUP, timeout_s=2.0)
-                except TimeoutError:
-                    pass
-                return
+        """Close the popup with its header close button and wait until it is gone."""
+        assert self.c.click(self.CLOSE_BUTTON), f"{self.CLOSE_BUTTON} must be clickable"
+        self.c.wait_for_not_visible(self.POPUP, timeout_s=2.0)
 
     def set_name(self, name: str):
         """Change the oscillator name via the popup."""
-        assert self.c.element_exists(self.NAME_FIELD), (
-            "Name field must exist in config popup"
-        )
-        self.c.clear_text(self.NAME_FIELD)
-        self.c.type_text(self.NAME_FIELD, name)
+        assert self.c.clear_text(self.NAME_FIELD), f"{self.NAME_FIELD} must accept clearText"
+        assert self.c.type_text(self.NAME_FIELD, name), f"{self.NAME_FIELD} must accept typed text"
 
-    def set_mode(self, mode_suffix: str) -> bool:
-        """Click a mode button. Returns True if button exists and was clicked."""
+    def set_mode(self, mode_suffix: str) -> None:
+        """Click a mode button."""
         btn_id = f"{self.MODE_SELECTOR}_{mode_suffix}"
-        if not self.c.element_exists(btn_id):
-            return False
-        self.c.click(btn_id)
-        return True
+        assert self.c.click(btn_id), f"{btn_id} must be clickable"
 
     def set_opacity(self, value: float):
         """Set opacity slider value."""
-        assert self.c.element_exists(self.OPACITY_SLIDER), (
-            "Opacity slider must exist in config popup"
-        )
+        assert self.c.element_exists(self.OPACITY_SLIDER), "Opacity slider must exist in config popup"
         self.c.set_slider(self.OPACITY_SLIDER, value)
 
     def set_line_width(self, value: float):
         """Set line width slider value."""
-        assert self.c.element_exists(self.LINE_WIDTH_SLIDER), (
-            "Line width slider must exist in config popup"
-        )
+        assert self.c.element_exists(self.LINE_WIDTH_SLIDER), "Line width slider must exist in config popup"
         self.c.set_slider(self.LINE_WIDTH_SLIDER, value)
 
     def has_element(self, element_id: str) -> bool:
@@ -275,23 +240,17 @@ class TimingSection:
 
     def switch_to_time(self):
         """Switch to Time mode."""
-        assert self.c.element_exists(self.TIME_SEG), (
-            "Time mode segment must be registered"
-        )
+        assert self.c.element_exists(self.TIME_SEG), "Time mode segment must be registered"
         self.c.click(self.TIME_SEG)
 
     def switch_to_melodic(self):
         """Switch to Melodic mode."""
-        assert self.c.element_exists(self.MELODIC_SEG), (
-            "Melodic mode segment must be registered"
-        )
+        assert self.c.element_exists(self.MELODIC_SEG), "Melodic mode segment must be registered"
         self.c.click(self.MELODIC_SEG)
 
     def set_interval(self, value: float):
         """Set the time interval field value."""
-        assert self.c.element_exists(self.INTERVAL_FIELD), (
-            "Interval field must be registered"
-        )
+        assert self.c.element_exists(self.INTERVAL_FIELD), "Interval field must be registered"
         self.c.set_slider(self.INTERVAL_FIELD, value)
 
     def has_element(self, element_id: str) -> bool:
@@ -359,9 +318,7 @@ class StateManager:
         self.save_state(path)
         self.reset_and_wait()
         self.load_state(path)
-        return self.c.wait_for_oscillator_count(
-            expected_osc_count, timeout_s=5.0
-        )
+        return self.c.wait_for_oscillator_count(expected_osc_count, timeout_s=5.0)
 
 
 class TransportControl:
@@ -374,7 +331,7 @@ class TransportControl:
         """Start transport and wait for playing state."""
         self.c.transport_play()
         self.c.wait_until(
-            lambda: self.c.is_playing(),
+            self.c.is_playing,
             timeout_s=timeout_s,
             desc="transport to start playing",
         )
@@ -388,13 +345,10 @@ class TransportControl:
             desc="transport to stop",
         )
 
-    def play_audio(self, waveform: str = "sine", frequency: float = 440.0,
-                   amplitude: float = 0.8, track: int = 0):
+    def play_audio(self, waveform: str = "sine", frequency: float = 440.0, amplitude: float = 0.8, track: int = 0):
         """Start transport and set audio generator parameters."""
         self.play_and_wait()
-        self.c.set_track_audio(
-            track, waveform=waveform, frequency=frequency, amplitude=amplitude
-        )
+        self.c.set_track_audio(track, waveform=waveform, frequency=frequency, amplitude=amplitude)
 
     def assert_playing(self):
         assert self.c.is_playing(), "Transport must be playing"
@@ -485,6 +439,7 @@ class ColorDialogPage:
     CONTENT = "colorDialog_swatches"
     OK_BTN = "colorDialog_okBtn"
     CANCEL_BTN = "colorDialog_cancelBtn"
+    HEX_FIELD = "colorDialog_picker_hex"
 
     # The swatch strip occupies the left ~12px of an oscillator list item
     # (see OscillatorListItemComponent::mouseDoubleClick). Double-clicking
@@ -504,6 +459,12 @@ class ColorDialogPage:
 
     def is_open(self) -> bool:
         return self.c.element_visible(self.MODAL)
+
+    def type_hex(self, hex_colour: str):
+        """Replace the picker's hex entry, as a user typing a colour."""
+        assert self.c.element_exists(self.HEX_FIELD), "the colour picker's hex field must be registered"
+        assert self.c.clear_text(self.HEX_FIELD), "clearing the hex field failed"
+        assert self.c.type_text(self.HEX_FIELD, hex_colour), f"typing {hex_colour} into the hex field failed"
 
     def confirm(self):
         assert self.c.element_exists(self.OK_BTN), "OK button must be registered"

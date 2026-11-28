@@ -22,8 +22,6 @@ What bugs these tests catch:
 
 from __future__ import annotations
 
-import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
 from page_objects import SelectPaneDialogPage
 
@@ -31,9 +29,7 @@ from page_objects import SelectPaneDialogPage
 class TestSelectPaneDialogRegistration:
     """The dialog's testIds are always present, independent of visibility."""
 
-    def test_dialog_content_ids_registered_while_hidden(
-        self, editor: MultiScoperTestClient
-    ):
+    def test_dialog_content_ids_registered_while_hidden(self, editor: MultiScoperTestClient):
         """The dialog content (selectPaneDialog and children) is
         constructed at editor mount and registers its testIds even
         when the MultiScoperModal wrapper is not currently shown.
@@ -50,13 +46,9 @@ class TestSelectPaneDialogRegistration:
             "selectPaneDialog_cancelBtn",
         ]
         for test_id in ids:
-            assert editor.element_exists(test_id), (
-                f"{test_id} must be registered even while modal is hidden"
-            )
+            assert editor.element_exists(test_id), f"{test_id} must be registered even while modal is hidden"
 
-    def test_dialog_content_reports_not_showing_when_not_engaged(
-        self, editor: MultiScoperTestClient
-    ):
+    def test_dialog_content_reports_not_showing_when_not_engaged(self, editor: MultiScoperTestClient):
         """The dialog content has `showing=False` while the modal is
         not engaged.  The MultiScoperModal wrapper only registers its
         own testId while actively presenting — that is a documented
@@ -65,8 +57,7 @@ class TestSelectPaneDialogRegistration:
         el = editor.get_element("selectPaneDialog")
         assert el is not None
         assert not el.showing, (
-            f"selectPaneDialog content reports showing={el.showing} "
-            f"while no orphaned-oscillator flow has triggered it"
+            f"selectPaneDialog content reports showing={el.showing} while no orphaned-oscillator flow has triggered it"
         )
 
 
@@ -74,8 +65,7 @@ class TestSelectPaneDialogStructure:
     """The dialog's child widgets are structurally correct."""
 
     def test_pane_selector_has_items_when_opened(
-        self, editor: MultiScoperTestClient, source_id: str,
-        select_pane_dialog: SelectPaneDialogPage
+        self, editor: MultiScoperTestClient, source_id: str, select_pane_dialog: SelectPaneDialogPage
     ):
         """The dialog's pane selector must list at least one pane (the
         current one) and the 'New pane' option.
@@ -94,9 +84,7 @@ class TestSelectPaneDialogStructure:
         editor.wait_for_oscillator_count(1, timeout_s=3.0)
 
         dd_id = "selectPaneDialog_paneSelector_dropdown"
-        assert editor.element_exists(dd_id), (
-            f"pane selector dropdown {dd_id} must be registered"
-        )
+        assert editor.element_exists(dd_id), f"pane selector dropdown {dd_id} must be registered"
         el = editor.get_element(dd_id)
         assert el is not None
         # numItems reflects panes + 'new pane' option.  Must be ≥ 1.
@@ -109,9 +97,7 @@ class TestSelectPaneDialogStructure:
 class TestSelectPaneDialogCancelBehavior:
     """Cancel is structurally callable without side effects on state."""
 
-    def test_cancel_does_not_modify_oscillator_state(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_cancel_does_not_modify_oscillator_state(self, editor: MultiScoperTestClient, source_id: str):
         """Verify the cancel button is clickable without crashing even
         when the dialog is not actively open.
 
@@ -127,7 +113,5 @@ class TestSelectPaneDialogCancelBehavior:
         editor.click("selectPaneDialog_cancelBtn")
 
         after = editor.get_oscillator_by_id(osc_id)
-        assert before == after, (
-            "cancel click (while dialog not open) must not mutate oscillator state"
-        )
+        assert before == after, "cancel click (while dialog not open) must not mutate oscillator state"
         assert editor.health_check()["data"]["status"] == "ok"

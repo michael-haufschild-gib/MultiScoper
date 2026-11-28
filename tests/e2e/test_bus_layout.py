@@ -19,15 +19,12 @@ transitions (stereo <-> mono) and the rejection contract.  Key assertions:
 from __future__ import annotations
 
 import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
 
 
 def _set_layout(client: MultiScoperTestClient, track_id: int, layout: str) -> dict:
     resp = client._post_json(f"/track/{track_id}/channelLayout", {"layout": layout})
-    assert resp is not None, (
-        f"Harness did not respond to layout request {layout} on track {track_id}"
-    )
+    assert resp is not None, f"Harness did not respond to layout request {layout} on track {track_id}"
     assert resp.get("success"), f"Layout {layout} rejected: {resp}"
     return resp.get("data", {})
 

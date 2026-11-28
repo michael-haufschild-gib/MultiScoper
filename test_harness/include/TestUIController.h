@@ -20,11 +20,12 @@
 #include <atomic>
 #include <memory>
 #include <nlohmann/json.hpp>
+#include <optional>
 
 namespace multiscoper::test
 {
 
-using json = nlohmann::json;
+using nlohmann::json;
 
 struct ModifierKeyState
 {
@@ -59,17 +60,20 @@ public:
         // Flush pending message-thread callbacks.  Even though lambdas now use
         // weak_ptr and cannot dereference a dead controller, flushing ensures
         // orderly completion of any in-flight work.
-        if (auto* mm = juce::MessageManager::getInstanceWithoutCreating();
+        if (auto const* mm = juce::MessageManager::getInstanceWithoutCreating();
             mm != nullptr && !mm->isThisTheMessageThread())
         {
-            auto flushed = std::make_shared<juce::WaitableEvent>();
-            if (mm->callAsync([flushed]() { flushed->signal(); }))
+            auto const flushed = std::make_shared<juce::WaitableEvent>();
+            if (juce::MessageManager::callAsync([flushed] { flushed->signal(); }))
                 flushed->wait(MESSAGE_THREAD_TIMEOUT_MS);
         }
     }
 
+    /// Resolve element ids in trackIndex's editor for the calls this thread makes until
+    /// clearTrackScope(); other threads keep their own scope.
     void setTrackScope(int trackIndex, TestDAW* daw);
 
+    /// Resolve this thread's element ids in any editor again.
     void clearTrackScope();
 
     // ================== Mouse Interactions ==================
@@ -99,10 +103,14 @@ public:
     bool rightClick(const juce::String& elementId);
 
     /**
-     * Hover over an element (for tooltips)
+     * Hover over an element (for tooltips and the crosshair). The pointer enters and
+     * moves over what a real pointer at that point is over (the deepest child that
+     * takes the mouse there), and leaves it after durationMs.
      * @param durationMs How long to hover (tooltips typically need 500-1000ms)
+     * @param offset Point in the element's local coordinates (clamped to it); its centre if unset
      */
-    bool hover(const juce::String& elementId, int durationMs = 500);
+    bool hover(const juce::String& elementId, int durationMs = 500,
+               std::optional<juce::Point<int>> offset = std::nullopt);
 
     bool drag(const juce::String& fromElementId, const juce::String& toElementId);
 
@@ -247,10 +255,10 @@ protected:
         // If called from the message thread, run inline — posting callAsync
         // and waiting would deadlock (we'd be waiting for a lambda queued
         // behind us on our own thread).
-        if (auto* mm = juce::MessageManager::getInstanceWithoutCreating();
+        if (auto const* mm = juce::MessageManager::getInstanceWithoutCreating();
             mm != nullptr && mm->isThisTheMessageThread())
         {
-            return func(getTargetComponent(elementId));
+            return func(getTargetComponent(elementId, trackScope_));
         }
 
         struct State
@@ -258,18 +266,19 @@ protected:
             bool result = false;
             juce::WaitableEvent done;
         };
-        auto state = std::make_shared<State>();
-        std::weak_ptr<ControlBlock> weak = self_;
-        bool posted = juce::MessageManager::callAsync([weak, elementId, state, f = std::forward<Func>(func)]() mutable {
-            auto locked = weak.lock();
-            if (!isControllerAlive(locked))
-            {
+        auto const state = std::make_shared<State>();
+        std::weak_ptr<ControlBlock> const weak = self_;
+        bool const posted = juce::MessageManager::callAsync(
+            [weak, elementId, scope = trackScope_, state, f = std::forward<Func>(func)]() mutable {
+                auto const locked = weak.lock();
+                if (!isControllerAlive(locked))
+                {
+                    state->done.signal();
+                    return;
+                }
+                state->result = f(locked->controller->getTargetComponent(elementId, scope));
                 state->done.signal();
-                return;
-            }
-            state->result = f(locked->controller->getTargetComponent(elementId));
-            state->done.signal();
-        });
+            });
         if (!posted)
             return false;
         if (!state->done.wait(MESSAGE_THREAD_TIMEOUT_MS))
@@ -280,7 +289,7 @@ protected:
     template <typename Func>
     bool runOnMessageThreadSync(Func&& func)
     {
-        if (auto* mm = juce::MessageManager::getInstanceWithoutCreating();
+        if (auto const* mm = juce::MessageManager::getInstanceWithoutCreating();
             mm != nullptr && mm->isThisTheMessageThread())
         {
             return func();
@@ -291,10 +300,10 @@ protected:
             bool result = false;
             juce::WaitableEvent done;
         };
-        auto state = std::make_shared<State>();
-        std::weak_ptr<ControlBlock> weak = self_;
-        bool posted = juce::MessageManager::callAsync([weak, state, f = std::forward<Func>(func)]() mutable {
-            auto locked = weak.lock();
+        auto const state = std::make_shared<State>();
+        std::weak_ptr<ControlBlock> const weak = self_;
+        bool const posted = juce::MessageManager::callAsync([weak, state, f = std::forward<Func>(func)]() mutable {
+            auto const locked = weak.lock();
             if (!isControllerAlive(locked))
             {
                 state->done.signal();
@@ -313,30 +322,31 @@ protected:
     template <typename T, typename Func>
     T runOnMessageThreadSyncWithResult(const juce::String& elementId, T defaultValue, Func&& func)
     {
-        if (auto* mm = juce::MessageManager::getInstanceWithoutCreating();
+        if (auto const* mm = juce::MessageManager::getInstanceWithoutCreating();
             mm != nullptr && mm->isThisTheMessageThread())
         {
-            return func(getTargetComponent(elementId));
+            return func(getTargetComponent(elementId, trackScope_));
         }
 
         struct State
         {
-            T result;
+            T result{};
             juce::WaitableEvent done;
         };
-        auto state = std::make_shared<State>();
+        auto const state = std::make_shared<State>();
         state->result = std::move(defaultValue);
-        std::weak_ptr<ControlBlock> weak = self_;
-        bool posted = juce::MessageManager::callAsync([weak, elementId, state, f = std::forward<Func>(func)]() mutable {
-            auto locked = weak.lock();
-            if (!isControllerAlive(locked))
-            {
+        std::weak_ptr<ControlBlock> const weak = self_;
+        bool const posted = juce::MessageManager::callAsync(
+            [weak, elementId, scope = trackScope_, state, f = std::forward<Func>(func)]() mutable {
+                auto const locked = weak.lock();
+                if (!isControllerAlive(locked))
+                {
+                    state->done.signal();
+                    return;
+                }
+                state->result = f(locked->controller->getTargetComponent(elementId, scope));
                 state->done.signal();
-                return;
-            }
-            state->result = f(locked->controller->getTargetComponent(elementId));
-            state->done.signal();
-        });
+            });
         if (!posted)
             return std::move(state->result);
         state->done.wait(MESSAGE_THREAD_TIMEOUT_MS);
@@ -353,7 +363,8 @@ private:
                                  const juce::ModifierKeys& mods = {});
     void simulateMouseWheel(juce::Component* component, float deltaX, float deltaY,
                             const juce::ModifierKeys& mods = {});
-    void simulateMouseHover(juce::Component* component);
+    /// Enter + move at localPoint on the component a pointer there is over; returns that component.
+    juce::Component* simulateMouseHover(juce::Component* component, juce::Point<int> localPoint);
     void simulateKeyPress(juce::Component* component, const juce::KeyPress& key);
 
     bool tryClickFastPath(juce::Component* component);
@@ -363,7 +374,13 @@ private:
     json componentToJson(juce::Component* component, const juce::String& testId);
     void appendComponentTypeInfo(json& info, juce::Component* component);
     bool appendMultiScoperTypeInfo(json& info, juce::Component* component);
-    juce::Component* getTargetComponent(const juce::String& elementId);
+    // Track scope for multi-instance element resolution.
+    struct TrackScope
+    {
+        int trackIndex = -1; // -1 = no scope (global)
+        TestDAW* daw = nullptr;
+    };
+    juce::Component* getTargetComponent(const juce::String& elementId, const TrackScope& scope);
     juce::Component* getCurrentFocusedComponent();
     juce::String getFocusedElementIdOnMessageThread();
 
@@ -371,9 +388,11 @@ private:
 
     std::shared_ptr<ControlBlock> self_ = std::make_shared<ControlBlock>(this);
 
-    // Track scope for multi-instance element resolution
-    int trackScopeIndex_ = -1; // -1 = no scope (global)
-    TestDAW* trackScopeDaw_ = nullptr;
+    // The scope itself: per calling thread, and captured
+    // when a call is posted to the message thread: every HTTP request runs on its own worker
+    // thread, so concurrent requests for different tracks cannot resolve ids in each other's
+    // editors (or see a scope another request just cleared).
+    static thread_local TrackScope trackScope_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TestUIController)
 };

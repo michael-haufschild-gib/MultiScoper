@@ -30,9 +30,7 @@ immediately.
 from __future__ import annotations
 
 import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
-
 
 SWEEP_RATES: list[float] = [44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0]
 DEFAULT_RATE = 44100.0
@@ -56,12 +54,8 @@ def _restore_sample_rate(client: MultiScoperTestClient):
     sample-rate test module cleans up after itself.
     """
     yield
-    try:
-        _set_sample_rate(client, DEFAULT_RATE)
-    except AssertionError:
-        # Best-effort teardown; a secondary failure must not mask the
-        # primary test failure it is cleaning up after.
-        pass
+    # pytest reports a teardown failure separately; it never masks the test's own.
+    _set_sample_rate(client, DEFAULT_RATE)
 
 
 class TestSampleRateSweep:
@@ -81,7 +75,7 @@ class TestSampleRateSweep:
         # meaningful signal, not an always-empty reply.
         editor.transport_play()
         editor.wait_until(
-            lambda: editor.is_playing(),
+            editor.is_playing,
             timeout_s=5.0,
             desc="transport to be playing before SR sweep",
         )
@@ -101,13 +95,10 @@ class TestSampleRateSweep:
             )
             osc_ids = [o.get("id") for o in oscs_after]
             assert osc_id in osc_ids, (
-                f"Oscillator {osc_id} disappeared after SR change to {rate}. "
-                f"List after change: {osc_ids}"
+                f"Oscillator {osc_id} disappeared after SR change to {rate}. List after change: {osc_ids}"
             )
 
-    def test_source_registered_across_sweep(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_source_registered_across_sweep(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: `deferRegistration` on subsequent prepareToPlay calls
         silently drops the updateSource branch, leaving the source absent
@@ -119,6 +110,7 @@ class TestSampleRateSweep:
 
         for rate in SWEEP_RATES:
             _set_sample_rate(editor, rate)
+
             # Registry update is async (callAsync inside prepareToPlay);
             # poll rather than assert immediately.
             def check_source_present():
@@ -131,9 +123,7 @@ class TestSampleRateSweep:
                 desc=f"source {source_id} to remain registered at SR={rate}",
             )
 
-    def test_waveform_resumes_after_each_change(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_waveform_resumes_after_each_change(self, editor: MultiScoperTestClient, source_id: str):
         """
         hasWaveformData coming back true proves the capture buffer was
         reconfigured correctly and processBlock is succeeding at the new
@@ -144,22 +134,55 @@ class TestSampleRateSweep:
         assert osc_id is not None
 
         editor.transport_play()
-        editor.wait_until(
-            lambda: editor.is_playing(), timeout_s=5.0, desc="transport playing"
-        )
+        editor.wait_until(editor.is_playing, timeout_s=5.0, desc="transport playing")
 
         for rate in SWEEP_RATES:
             _set_sample_rate(editor, rate)
             # The waveform polling window is generous — some rates need
             # several blocks before the downsampled buffer reports data.
             editor.wait_until(
-                lambda: any(
-                    w.get("hasWaveformData")
-                    for w in editor.get_waveform_for_pane(0)
-                ),
+                lambda: any(w.get("hasWaveformData") for w in editor.get_waveform_for_pane(0)),
                 timeout_s=8.0,
                 desc=f"waveform data to resume at SR={rate}",
             )
+
+
+def _source_rate(client: MultiScoperTestClient, source_id: str) -> float | None:
+    for source in client.get_sources():
+        if source.get("id") == source_id:
+            return source.get("sampleRate")
+    return None
+
+
+class TestSampleRateRangeEdges:
+    """The accepted range is [8 kHz, 384 kHz]; the plugin must really run at the edges."""
+
+    @pytest.mark.parametrize("rate", [8000.0, 22050.0, 384000.0])
+    def test_edge_rate_reaches_the_plugin(self, editor: MultiScoperTestClient, source_id: str, rate: float):
+        """
+        Bug caught: buffer/timing maths that overflow at 384 kHz or underflow at
+        8 kHz. The source only re-registers at the new rate if prepareToPlay
+        completed there.
+        """
+        data = _set_sample_rate(editor, rate)
+        assert data.get("rate") == pytest.approx(rate)
+        editor.wait_until(
+            lambda: _source_rate(editor, source_id) == pytest.approx(rate),
+            timeout_s=5.0,
+            desc=f"source {source_id} to report {rate} Hz",
+        )
+
+    def test_absurd_rate_rejected_and_session_unchanged(self, editor: MultiScoperTestClient, source_id: str):
+        """Bug caught: a 10 MHz request allocating gigabytes, or half-applying."""
+        _set_sample_rate(editor, 48000.0)
+        editor.wait_until(
+            lambda: _source_rate(editor, source_id) == pytest.approx(48000.0),
+            timeout_s=5.0,
+            desc="source at 48 kHz",
+        )
+        resp = editor._post("/daw/sampleRate", {"rate": 10_000_000.0})
+        assert resp.status_code == 400, f"10 MHz should be rejected with 400, got {resp.status_code}"
+        assert _source_rate(editor, source_id) == pytest.approx(48000.0)
 
 
 class TestSampleRateValidation:
@@ -168,9 +191,7 @@ class TestSampleRateValidation:
     def test_reject_zero(self, client: MultiScoperTestClient):
         """Sanity: 0 Hz is invalid and must be rejected with a 400."""
         resp = client._post("/daw/sampleRate", {"rate": 0})
-        assert resp.status_code == 400, (
-            f"Zero SR should return 400, got {resp.status_code}: {resp.text}"
-        )
+        assert resp.status_code == 400, f"Zero SR should return 400, got {resp.status_code}: {resp.text}"
 
     def test_reject_negative(self, client: MultiScoperTestClient):
         resp = client._post("/daw/sampleRate", {"rate": -44100.0})

@@ -19,12 +19,8 @@ harness health checks.
 
 from __future__ import annotations
 
-import math
-
 import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
-
 
 LONG_NAME = "A" * 2000
 UNICODE_NAME = "🎛️ Oscilátor Ωμέγα 中文 русский 💀"
@@ -38,9 +34,7 @@ NEWLINE_EMBEDDED = "line1\nline2\r\nline3"
 class TestExtremeOscillatorNames:
     """Oscillator names across the full span of user-plausible strings."""
 
-    def test_long_name_accepted_or_clamped(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_long_name_accepted_or_clamped(self, editor: MultiScoperTestClient, source_id: str):
         """Bug caught: name field allocates a fixed-size buffer → stack
         overflow with long names. Or: name is accepted but serialization
         to XML drops characters, so roundtrip loses data silently.
@@ -53,26 +47,19 @@ class TestExtremeOscillatorNames:
         # Either full name is preserved or cleanly truncated — never
         # randomly corrupted.
         name = osc["name"]
-        assert all(c == "A" for c in name), (
-            f"long name must not be corrupted, got first 30 chars: {name[:30]!r}"
-        )
+        assert all(c == "A" for c in name), f"long name must not be corrupted, got first 30 chars: {name[:30]!r}"
 
-    def test_unicode_name_preserved(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_unicode_name_preserved(self, editor: MultiScoperTestClient, source_id: str):
         osc_id = editor.add_oscillator(source_id, name=UNICODE_NAME)
         assert osc_id is not None
         editor.wait_for_oscillator_count(1, timeout_s=3.0)
         osc = editor.get_oscillator_by_id(osc_id)
         assert osc is not None
         assert osc["name"] == UNICODE_NAME, (
-            f"unicode name must survive the state round-trip: "
-            f"sent={UNICODE_NAME!r} got={osc['name']!r}"
+            f"unicode name must survive the state round-trip: sent={UNICODE_NAME!r} got={osc['name']!r}"
         )
 
-    def test_rtl_name_preserved(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_rtl_name_preserved(self, editor: MultiScoperTestClient, source_id: str):
         """Arabic/Hebrew (RTL) text must round-trip without corruption."""
         osc_id = editor.add_oscillator(source_id, name=RTL_NAME)
         assert osc_id is not None
@@ -80,9 +67,7 @@ class TestExtremeOscillatorNames:
         osc = editor.get_oscillator_by_id(osc_id)
         assert osc["name"] == RTL_NAME
 
-    def test_emoji_heavy_name_not_corrupted(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_emoji_heavy_name_not_corrupted(self, editor: MultiScoperTestClient, source_id: str):
         """200-emoji run: whatever the plugin stores must contain ONLY
         the original four emoji characters, in the original order.
 
@@ -99,14 +84,11 @@ class TestExtremeOscillatorNames:
         # Stored must be a prefix of the original — never a mangled
         # variant where codepoints are swapped, duplicated, or corrupted.
         assert EMOJI_HEAVY.startswith(stored), (
-            f"stored emoji name must be a prefix of input, "
-            f"got {stored!r} (input len={len(EMOJI_HEAVY)} codepoints)"
+            f"stored emoji name must be a prefix of input, got {stored!r} (input len={len(EMOJI_HEAVY)} codepoints)"
         )
         assert len(stored) > 0, "some portion of the emoji name must survive"
 
-    def test_empty_name_accepted_or_replaced(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_empty_name_accepted_or_replaced(self, editor: MultiScoperTestClient, source_id: str):
         """Empty name either accepted as-is or replaced with a
         placeholder — never crash or stop subsequent state ops."""
         osc_id = editor.add_oscillator(source_id, name="")
@@ -117,9 +99,7 @@ class TestExtremeOscillatorNames:
         assert second is not None, "state machine must remain usable after empty name"
         editor.wait_for_oscillator_count(2, timeout_s=3.0)
 
-    def test_whitespace_only_name_preserved(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_whitespace_only_name_preserved(self, editor: MultiScoperTestClient, source_id: str):
         """Whitespace-only names are not trimmed to empty — user might
         use them as a visual spacer in the sidebar.
 
@@ -131,29 +111,13 @@ class TestExtremeOscillatorNames:
         assert osc_id is not None
         editor.wait_for_oscillator_count(1, timeout_s=3.0)
         osc = editor.get_oscillator_by_id(osc_id)
-        assert osc is not None and isinstance(osc["name"], str)
-        # If the server fully trims whitespace, the stored name becomes
-        # empty — which IS a valid product decision, but one the docstring
-        # explicitly wants to catch if it drifts silently. If the server
-        # preserves whitespace (the documented behavior), the stored name
-        # must contain at least one whitespace character. If the server
-        # substitutes a placeholder like "Untitled", that's acceptable
-        # too — just not silent data loss.
-        stored = osc["name"]
-        if stored.strip() == "":
-            # Empty after strip — must have preserved the original
-            # whitespace. Length comparison catches silent empty-trim.
-            assert stored == WHITESPACE_ONLY, (
-                f"whitespace-only name must be preserved OR replaced with a "
-                f"non-empty placeholder, got empty after trim: {stored!r}"
-            )
-        else:
-            # Server replaced with a meaningful placeholder — also fine,
-            # just document what we got.
-            assert len(stored) > 0
+        assert osc is not None
+        # Spaces are kept as typed; the tab, a control character, becomes a
+        # space (names are one line of printable text).
+        assert osc["name"] == WHITESPACE_ONLY.replace("\t", " "), f"got {osc['name']!r}"
 
     def test_newline_in_name_does_not_break_serialization(
-        self, editor: MultiScoperTestClient, source_id: str
+        self, editor: MultiScoperTestClient, source_id: str, tmp_path
     ):
         """A newline in the name must not corrupt XML save/load.
 
@@ -165,7 +129,7 @@ class TestExtremeOscillatorNames:
         assert osc_id is not None
         editor.wait_for_oscillator_count(1, timeout_s=3.0)
 
-        path = "/tmp/multiscoper_e2e_newline_name.xml"
+        path = str(tmp_path / "multiscoper_e2e_newline_name.xml")
         assert editor.save_state(path), "save must succeed"
         editor.reset_state()
         editor.wait_for_oscillator_count(0, timeout_s=3.0)
@@ -175,25 +139,26 @@ class TestExtremeOscillatorNames:
 
         oscs = editor.get_oscillators()
         assert oscs, "load must restore at least one oscillator"
-        # Exact preservation OR sanitization — not silent truncation
-        # to only the first line (which would be a silent data loss bug).
-        restored_name = oscs[0]["name"]
-        assert len(restored_name) > 0, "restored name must not be empty"
+        # Names are one line: each run of line-break characters becomes one
+        # space, so no line is lost and single-line labels can show it.
+        assert oscs[0]["name"] == "line1 line2 line3"
 
 
 class TestExtremeColourValues:
     """Colour strings: valid hex, shorthand, invalid, channel edge cases."""
 
-    @pytest.mark.parametrize("colour_str,argb_expected,desc", [
-        ("#000000", 0xFF000000, "pure black"),
-        ("#FFFFFF", 0xFFFFFFFF, "pure white"),
-        ("#FF0000", 0xFFFF0000, "pure red"),
-        ("#00FF00", 0xFF00FF00, "pure green"),
-        ("#0000FF", 0xFF0000FF, "pure blue"),
-    ])
+    @pytest.mark.parametrize(
+        ("colour_str", "argb_expected", "desc"),
+        [
+            ("#000000", 0xFF000000, "pure black"),
+            ("#FFFFFF", 0xFFFFFFFF, "pure white"),
+            ("#FF0000", 0xFFFF0000, "pure red"),
+            ("#00FF00", 0xFF00FF00, "pure green"),
+            ("#0000FF", 0xFF0000FF, "pure blue"),
+        ],
+    )
     def test_standard_hex_round_trip_as_argb_int(
-        self, editor: MultiScoperTestClient, source_id: str,
-        colour_str: str, argb_expected: int, desc: str
+        self, editor: MultiScoperTestClient, source_id: str, colour_str: str, argb_expected: int, desc: str
     ):
         """Colour value round-trips as an ARGB integer.
 
@@ -216,13 +181,10 @@ class TestExtremeColourValues:
         # alpha-stripping serializer quirk — channel order is the real
         # thing we care about for the user-perceived colour.
         assert (stored_int & 0xFFFFFF) == (argb_expected & 0xFFFFFF), (
-            f"colour RGB mismatch: stored={stored_int:#010x}, "
-            f"expected={argb_expected:#010x}"
+            f"colour RGB mismatch: stored={stored_int:#010x}, expected={argb_expected:#010x}"
         )
 
-    def test_malformed_hex_does_not_crash(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_malformed_hex_does_not_crash(self, editor: MultiScoperTestClient, source_id: str):
         """Malformed colour string must not crash the harness — accept
         cleanly with a default, or reject with a clean error response.
         """
@@ -251,9 +213,7 @@ class TestColourSerializationQuirks:
     If the serializer is fixed to zero-pad, these tests must be updated.
     """
 
-    def test_black_round_trip_hex_integer(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_black_round_trip_hex_integer(self, editor: MultiScoperTestClient, source_id: str):
         """Black (0x000000 RGB) with default alpha serializes as integer
         value whose low 24 bits are zero.  Alpha padding is a known
         serializer limitation; the RGB component is still unambiguous."""
@@ -263,13 +223,9 @@ class TestColourSerializationQuirks:
         osc = editor.get_oscillator_by_id(osc_id)
         stored_hex = osc["colour"]
         stored_int = int(stored_hex, 16) if stored_hex else 0
-        assert (stored_int & 0xFFFFFF) == 0, (
-            f"Black RGB must be 0, got {stored_int:#010x}"
-        )
+        assert (stored_int & 0xFFFFFF) == 0, f"Black RGB must be 0, got {stored_int:#010x}"
 
-    def test_blue_serializes_as_int_without_alpha_prefix(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_blue_serializes_as_int_without_alpha_prefix(self, editor: MultiScoperTestClient, source_id: str):
         """Document the known serializer quirk: #0000FF comes back as
         'ff' (the bare integer 255 in hex), not 'ff0000ff'."""
         osc_id = editor.add_oscillator(source_id, name="BlueCol", colour="#0000FF")
@@ -277,37 +233,27 @@ class TestColourSerializationQuirks:
         editor.wait_for_oscillator_count(1, timeout_s=3.0)
         osc = editor.get_oscillator_by_id(osc_id)
         stored_int = int(osc["colour"], 16) if osc["colour"] else 0
-        assert stored_int & 0xFFFFFF == 0x0000FF, (
-            f"Blue RGB must be 0x0000FF, got {stored_int:#010x}"
-        )
+        assert stored_int & 0xFFFFFF == 0x0000FF, f"Blue RGB must be 0x0000FF, got {stored_int:#010x}"
 
 
 class TestExtremeLineWidthOpacity:
     """Slider inputs outside the defined range."""
 
-    def test_line_width_clamped_to_range(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_line_width_clamped_to_range(self, editor: MultiScoperTestClient, oscillator: str):
         """lineWidth values outside the Oscillator::MIN..MAX range must
         be clamped, not accepted verbatim (renderer assumes in-range).
         """
         # Send an absurdly high value; state API should accept then clamp.
-        ok = editor.update_oscillator(oscillator, lineWidth=10000.0)
-        # Whether the update "succeeded" at the API level is less
-        # important than that the stored value is sensible.
+        assert editor.update_oscillator(oscillator, lineWidth=10000.0), "out-of-range values are clamped, not refused"
         editor.wait_until(
             lambda: (osc := editor.get_oscillator_by_id(oscillator)) and osc.get("lineWidth", 0) > 0,
             timeout_s=3.0,
             desc="lineWidth settles to a positive value",
         )
         osc = editor.get_oscillator_by_id(oscillator)
-        assert 0 < osc["lineWidth"] <= 100, (
-            f"lineWidth must clamp to a reasonable range, got {osc['lineWidth']}"
-        )
+        assert 0 < osc["lineWidth"] <= 100, f"lineWidth must clamp to a reasonable range, got {osc['lineWidth']}"
 
-    def test_opacity_clamped_below_zero(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_opacity_clamped_below_zero(self, editor: MultiScoperTestClient, oscillator: str):
         editor.update_oscillator(oscillator, opacity=-1.5)
         editor.wait_until(
             lambda: (osc := editor.get_oscillator_by_id(oscillator)) is not None,
@@ -315,13 +261,9 @@ class TestExtremeLineWidthOpacity:
             desc="state settles after negative opacity",
         )
         osc = editor.get_oscillator_by_id(oscillator)
-        assert 0.0 <= osc["opacity"] <= 1.0, (
-            f"opacity must clamp to [0,1], got {osc['opacity']}"
-        )
+        assert 0.0 <= osc["opacity"] <= 1.0, f"opacity must clamp to [0,1], got {osc['opacity']}"
 
-    def test_opacity_clamped_above_one(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_opacity_clamped_above_one(self, editor: MultiScoperTestClient, oscillator: str):
         editor.update_oscillator(oscillator, opacity=5.0)
         osc = editor.get_oscillator_by_id(oscillator)
         assert 0.0 <= osc["opacity"] <= 1.0
@@ -330,9 +272,7 @@ class TestExtremeLineWidthOpacity:
 class TestHarnessSurvivesBadInput:
     """Harness must never crash on malformed requests."""
 
-    def test_missing_required_fields_return_error(
-        self, editor: MultiScoperTestClient
-    ):
+    def test_missing_required_fields_return_error(self, editor: MultiScoperTestClient):
         """POST /state/oscillator/add with empty body {} must respond (not
         crash), regardless of whether it succeeds or fails. The contract
         at configureOscillatorFromJson is "default every missing field",
@@ -351,21 +291,17 @@ class TestHarnessSurvivesBadInput:
         # The current contract is "default missing fields" — so success
         # is the expected response. Verify the defaulted oscillator is
         # coherent (has id, name, sourceId, etc.), not half-constructed.
-        assert resp.get("success") is True, (
-            f"empty-body add should succeed via defaults, got {resp}"
-        )
+        assert resp.get("success") is True, f"empty-body add should succeed via defaults, got {resp}"
         data = resp.get("data") or {}
         for required_field in ("id", "name", "sourceId", "paneId", "mode"):
-            assert data.get(required_field), (
-                f"defaulted oscillator missing required field '{required_field}': {data}"
-            )
+            assert data.get(required_field), f"defaulted oscillator missing required field '{required_field}': {data}"
 
     def test_delete_nonexistent_oscillator(self, editor: MultiScoperTestClient):
         """Deleting a made-up ID must return error=false, not crash."""
-        ok = editor.delete_oscillator("00000000000000000000000000000000")
+        assert editor.delete_oscillator("00000000000000000000000000000000") is False, "unknown id: nothing deleted"
         assert editor.health_check()["data"]["status"] == "ok"
 
     def test_update_nonexistent_oscillator(self, editor: MultiScoperTestClient):
         """Updating a made-up ID with reasonable fields must not crash."""
-        ok = editor.update_oscillator("00000000000000000000000000000000", name="Ghost")
+        assert editor.update_oscillator("00000000000000000000000000000000", name="Ghost") is False
         assert editor.health_check()["data"]["status"] == "ok"

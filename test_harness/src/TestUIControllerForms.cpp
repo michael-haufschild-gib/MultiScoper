@@ -66,7 +66,7 @@ bool TestUIController::selectById(const juce::String& elementId, const juce::Str
         }
         else if (auto* comboBox = dynamic_cast<juce::ComboBox*>(component))
         {
-            int intId = itemId.getIntValue();
+            int const intId = itemId.getIntValue();
             if (intId > 0)
             {
                 comboBox->setSelectedId(intId, juce::sendNotification);
@@ -184,14 +184,13 @@ bool TestUIController::typeText(const juce::String& elementId, const juce::Strin
             inlineLabel->setText(text, true);
             return true;
         }
-        if (auto* label = dynamic_cast<juce::Label*>(component))
+        if (auto* label = dynamic_cast<juce::Label*>(component); label && label->isEditable())
+
         {
-            if (label->isEditable())
-            {
-                label->setText(text, juce::sendNotification);
-                return true;
-            }
+            label->setText(text, juce::sendNotification);
+            return true;
         }
+
         return false;
     });
 }

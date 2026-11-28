@@ -4,12 +4,15 @@ Performance / resource monitoring for MultiScoper test harness.
 Measures the harness process from the outside (psutil) for OS-level truth
 about RSS, CPU, and thread count, and combines that with the harness's
 internal /metrics endpoint for FPS (a proxy for GPU throughput when a
-visualization workload is active).
+visualization workload is active) and live heap.
 
 The point of this module is to catch the three failure modes the 16-instance
 tests are meant to find:
 
-  1. Memory leaks — RSS growing unbounded across repeated workload cycles.
+  1. Memory leaks — live heap (allocated and not freed, heapInUseMB) growing
+     across repeated workload cycles. Not RSS: on macOS RSS swings by hundreds
+     of MB between samples as the OS compresses, purges and reclaims window and
+     GPU memory, so an RSS delta measures the OS, not the plugin.
   2. CPU hogs — sustained CPU% exceeding a threshold while idle or under
      a steady workload.
   3. GPU / render hogs — FPS collapsing or frame time ballooning under load.
@@ -17,18 +20,17 @@ tests are meant to find:
 GPU memory is not directly observable on macOS without Metal counters; we
 use FPS under sustained visualization load as the practical proxy.
 """
+
 from __future__ import annotations
 
 import statistics
 import time
-from contextlib import contextmanager
-from dataclasses import dataclass, field
 from collections.abc import Iterator
-from typing import Optional
+from contextlib import contextmanager, suppress
+from dataclasses import dataclass, field
 
 import psutil
 import requests
-
 
 DEFAULT_HARNESS_PORT = 8765
 HARNESS_URL = f"http://localhost:{DEFAULT_HARNESS_PORT}"
@@ -37,9 +39,7 @@ HARNESS_URL = f"http://localhost:{DEFAULT_HARNESS_PORT}"
 HARNESS_PROCESS_NAME = "MultiScoper Test Harness"
 
 
-def find_harness_pid(
-    port: int = DEFAULT_HARNESS_PORT, harness_url: Optional[str] = None
-) -> Optional[int]:
+def find_harness_pid(port: int = DEFAULT_HARNESS_PORT, harness_url: str | None = None) -> int | None:
     """Find the PID of the running harness.
 
     Tries two strategies in order of reliability:
@@ -90,6 +90,7 @@ class Sample:
     harness_mem_mb: float = 0.0
     osc_count: int = 0
     source_count: int = 0
+    heap_mb: float | None = None  # Live heap; None when the platform reports none
 
 
 @dataclass
@@ -110,6 +111,12 @@ class ResourceReport:
         if len(self.samples) < 2:
             return 0.0
         return self.samples[-1].rss_mb - self.samples[0].rss_mb
+
+    def heap_delta_mb(self) -> float | None:
+        """Change in live heap from first to last sample; None when either has no reading."""
+        if len(self.samples) < 2 or self.samples[0].heap_mb is None or self.samples[-1].heap_mb is None:
+            return None
+        return self.samples[-1].heap_mb - self.samples[0].heap_mb
 
     def rss_peak_mb(self) -> float:
         return max((s.rss_mb for s in self.samples), default=0.0)
@@ -158,6 +165,7 @@ class ResourceReport:
             f"duration={self.duration_s():.1f}s  "
             f"rss=[{self.rss_min_mb():.1f},{self.rss_peak_mb():.1f}]MB  "
             f"Δrss={self.rss_delta_mb():+.1f}MB  "
+            f"Δheap={_format_mb(self.heap_delta_mb())}  "
             f"cpu_avg={self.cpu_percent_avg():.1f}%  "
             f"cpu_p95={self.cpu_percent_p95():.1f}%  "
             f"cpu_peak={self.cpu_percent_peak():.1f}%  "
@@ -166,6 +174,10 @@ class ResourceReport:
             f"threads_peak={self.thread_peak()}  "
             f"samples={len(self.samples)}"
         )
+
+
+def _format_mb(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:+.1f}MB"
 
 
 class ResourceMonitor:
@@ -182,15 +194,13 @@ class ResourceMonitor:
         self.harness_url = harness_url.rstrip("/")
         self.sample_interval_s = sample_interval_s
         self.report = ResourceReport(harness_url=self.harness_url)
-        self._proc: Optional[psutil.Process] = None
+        self._proc: psutil.Process | None = None
         self._running = False
 
     def __enter__(self) -> ResourceMonitor:
         pid = find_harness_pid(harness_url=self.harness_url)
         if pid is None:
-            raise RuntimeError(
-                f"Could not find harness PID via {self.harness_url} — is the harness running?"
-            )
+            raise RuntimeError(f"Could not find harness PID via {self.harness_url} — is the harness running?")
         self._proc = psutil.Process(pid)
         # Prime cpu_percent for delta sampling.
         self._proc.cpu_percent(interval=None)
@@ -208,10 +218,8 @@ class ResourceMonitor:
         return self
 
     def __exit__(self, exc_type, exc, tb) -> None:
-        try:
+        with suppress(requests.RequestException):
             requests.post(f"{self.harness_url}/metrics/stop", timeout=2.0)
-        except requests.RequestException:
-            pass
         self._running = False
 
     def sample(self) -> Sample:
@@ -223,14 +231,13 @@ class ResourceMonitor:
             cpu = self._proc.cpu_percent(interval=None)
             threads = self._proc.num_threads()
         except psutil.NoSuchProcess:
-            raise RuntimeError(
-                "Harness process disappeared during monitoring — likely a crash."
-            ) from None
+            raise RuntimeError("Harness process disappeared during monitoring — likely a crash.") from None
         fps = 0.0
         harness_cpu = 0.0
         harness_mem_mb = 0.0
         osc_count = 0
         source_count = 0
+        heap_mb = None
         try:
             resp = requests.get(f"{self.harness_url}/metrics/current", timeout=2.0)
             if resp.status_code == 200:
@@ -259,6 +266,8 @@ class ResourceMonitor:
                 harness_mem_mb = _as_float(m.get("memoryMB"))
                 osc_count = _as_int(m.get("oscillatorCount"))
                 source_count = _as_int(m.get("sourceCount"))
+                if m.get("heapInUseMB") is not None:
+                    heap_mb = _as_float(m.get("heapInUseMB"))
         except requests.RequestException:
             pass
         s = Sample(
@@ -271,6 +280,7 @@ class ResourceMonitor:
             harness_mem_mb=harness_mem_mb,
             osc_count=osc_count,
             source_count=source_count,
+            heap_mb=heap_mb,
         )
         self.report.samples.append(s)
         return s
@@ -289,9 +299,7 @@ def monitor_resources(
     sample_interval_s: float = 0.25,
 ) -> Iterator[ResourceMonitor]:
     """Convenience wrapper: with monitor_resources() as mon: ..."""
-    with ResourceMonitor(
-        harness_url=harness_url, sample_interval_s=sample_interval_s
-    ) as mon:
+    with ResourceMonitor(harness_url=harness_url, sample_interval_s=sample_interval_s) as mon:
         yield mon
 
 
@@ -299,10 +307,13 @@ def monitor_resources(
 # Assertions
 # ---------------------------------------------------------------------------
 def assert_no_memory_leak(report: ResourceReport, max_growth_mb: float) -> None:
-    """Fail if RSS grew more than max_growth_mb from first to last sample."""
-    delta = report.rss_delta_mb()
+    """Fail if the live heap grew more than max_growth_mb from first to last sample."""
+    delta = report.heap_delta_mb()
+    assert delta is not None, (
+        "the harness reports no live heap (heapInUseMB) on this platform; memory growth cannot be measured"
+    )
     assert delta <= max_growth_mb, (
-        f"Memory leak suspected: RSS grew {delta:.1f} MB over "
+        f"Memory leak suspected: live heap grew {delta:.1f} MB over "
         f"{report.duration_s():.1f}s (threshold {max_growth_mb:.1f} MB). "
         f"Summary: {report.summary()}"
     )
@@ -312,8 +323,7 @@ def assert_cpu_below(report: ResourceReport, max_avg_percent: float) -> None:
     """Fail if average CPU% across the run exceeded max_avg_percent."""
     avg = report.cpu_percent_avg()
     assert avg <= max_avg_percent, (
-        f"CPU hog: avg CPU {avg:.1f}% exceeds threshold {max_avg_percent:.1f}%. "
-        f"Summary: {report.summary()}"
+        f"CPU hog: avg CPU {avg:.1f}% exceeds threshold {max_avg_percent:.1f}%. Summary: {report.summary()}"
     )
 
 
@@ -321,6 +331,5 @@ def assert_fps_above(report: ResourceReport, min_fps: float) -> None:
     """Fail if the average FPS reported by the harness fell below min_fps."""
     fps = report.fps_avg()
     assert fps >= min_fps, (
-        f"GPU/render hog: avg FPS {fps:.1f} below threshold {min_fps:.1f}. "
-        f"Summary: {report.summary()}"
+        f"GPU/render hog: avg FPS {fps:.1f} below threshold {min_fps:.1f}. Summary: {report.summary()}"
     )

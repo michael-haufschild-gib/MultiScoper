@@ -28,16 +28,13 @@ Bugs caught
 
 from __future__ import annotations
 
-import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
 
 
 def _arm_audio_thread_prepare(client: MultiScoperTestClient, enabled: bool) -> None:
     resp = client._post_json("/daw/audioThreadPrepare", {"enabled": enabled})
-    assert resp is not None and resp.get("success"), (
-        f"Failed to set audioThreadPrepare={enabled}: {resp}"
-    )
+    assert resp is not None, f"Failed to set audioThreadPrepare={enabled}: {resp}"
+    assert resp.get("success"), f"Failed to set audioThreadPrepare={enabled}: {resp}"
     assert resp.get("data", {}).get("enabled") is enabled
 
 
@@ -47,9 +44,7 @@ class TestAudioThreadPrepareContract:
         _arm_audio_thread_prepare(client, True)
         _arm_audio_thread_prepare(client, False)
 
-    def test_twenty_sample_rate_toggles_no_crash(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_twenty_sample_rate_toggles_no_crash(self, editor: MultiScoperTestClient, source_id: str):
         """
         With audio-thread-prepare armed, flip between 44.1k and 48k 20
         times and assert:
@@ -65,9 +60,8 @@ class TestAudioThreadPrepareContract:
             for i in range(20):
                 rate = 48000.0 if i % 2 == 0 else 44100.0
                 resp = editor._post_json("/daw/sampleRate", {"rate": rate})
-                assert resp is not None and resp.get("success"), (
-                    f"Toggle #{i} to {rate} failed: {resp}"
-                )
+                assert resp is not None, f"Toggle #{i} to {rate} failed: {resp}"
+                assert resp.get("success"), f"Toggle #{i} to {rate} failed: {resp}"
 
                 # Source registration is async; poll.  This is the key
                 # assertion — deferRegistration must successfully re-post
@@ -84,9 +78,7 @@ class TestAudioThreadPrepareContract:
         finally:
             _arm_audio_thread_prepare(editor, False)
 
-    def test_source_id_stable_under_audio_thread_prepare(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_source_id_stable_under_audio_thread_prepare(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: if `deferRegistration` ever re-registers (instead of
         calling updateSource) on the audio-thread branch, the source id

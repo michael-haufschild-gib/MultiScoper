@@ -16,13 +16,14 @@ What bugs these tests catch:
 
 from __future__ import annotations
 
+import contextlib
 import os
+import pathlib
+import tempfile
 import typing
 
 import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
-
 
 UNSAFE_PATHS = [
     "",
@@ -31,7 +32,7 @@ UNSAFE_PATHS = [
     "/dev/null",
     "NUL",
     "nonexistent_dir/state.xml",
-    "/tmp/multiscoper_e2e_with_null\x00byte.xml",
+    f"{tempfile.gettempdir()}/multiscoper_e2e_with_null\x00byte.xml",
 ]
 
 # Relative unsafe paths that, if the plugin writes them verbatim, end up as
@@ -46,12 +47,11 @@ _RELATIVE_POLLUTION_CANDIDATES: tuple[str, ...] = (
 
 
 @pytest.fixture
-def _cleanup_harness_cwd() -> "typing.Iterator[None]":
+def _cleanup_harness_cwd() -> typing.Iterator[None]:
     """Remove any repo-root files created by the harness writing to a
     relative unsafe path. The harness runs from the repository root in
     CI and local development, so we scrub known-pollution paths there.
     """
-    import pathlib
 
     yield
     # Search upward from this file to locate the repo root, then remove
@@ -76,38 +76,30 @@ def _cleanup_harness_cwd() -> "typing.Iterator[None]":
         # Clean up the parent directory if we created it and it is now empty.
         parent_dir = target.parent
         if parent_dir != repo_root and parent_dir.is_dir():
-            try:
+            with contextlib.suppress(OSError):  # not empty: leave it alone
                 parent_dir.rmdir()
-            except OSError:
-                pass  # not empty — leave it alone
 
 
 class TestUnsafeSavePaths:
     @pytest.mark.parametrize("path", UNSAFE_PATHS)
-    def test_save_unsafe_path_does_not_crash(
-        self, editor: MultiScoperTestClient, path: str, _cleanup_harness_cwd: None
-    ):
+    @pytest.mark.usefixtures("_cleanup_harness_cwd")
+    def test_save_unsafe_path_does_not_crash(self, editor: MultiScoperTestClient, path: str):
         """Bug caught: save endpoint crashes or corrupts a system
         file when given a malicious path."""
-        # The save may succeed or fail; neither must crash the
-        # harness.  If it succeeds, the path write is constrained
-        # by the OS.  We don't assert anything about what WAS
-        # written; the security property is "didn't crash".
-        editor.save_state(path)
+        # Every one of these is refused up front: empty, relative, a system
+        # file, a device, or cut short by an embedded NUL.
+        assert editor.save_state(path) is False, f"save to {path!r} must be refused"
         assert editor.health_check()["data"]["status"] == "ok"
 
     @pytest.mark.parametrize("path", UNSAFE_PATHS)
-    def test_load_unsafe_path_does_not_crash(
-        self, editor: MultiScoperTestClient, path: str, _cleanup_harness_cwd: None
-    ):
-        editor.load_state(path)
+    @pytest.mark.usefixtures("_cleanup_harness_cwd")
+    def test_load_unsafe_path_does_not_crash(self, editor: MultiScoperTestClient, path: str):
+        assert editor.load_state(path) is False, f"load from {path!r} must be refused"
         assert editor.health_check()["data"]["status"] == "ok"
 
 
 class TestSaveDoesNotOverwriteImportantFile:
-    def test_save_to_etc_passwd_does_not_actually_write(
-        self, editor: MultiScoperTestClient
-    ):
+    def test_save_to_etc_passwd_does_not_actually_write(self, editor: MultiScoperTestClient):
         """Check /etc/passwd did not change size after a malicious
         save attempt.
 
@@ -118,6 +110,4 @@ class TestSaveDoesNotOverwriteImportantFile:
         size_before = os.path.getsize(target)
         editor.save_state(target)
         size_after = os.path.getsize(target)
-        assert size_before == size_after, (
-            f"/etc/passwd size changed: {size_before} → {size_after}"
-        )
+        assert size_before == size_after, f"/etc/passwd size changed: {size_before} → {size_after}"

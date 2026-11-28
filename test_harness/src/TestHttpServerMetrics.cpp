@@ -27,8 +27,8 @@ void TestHttpServer::handleMetricsStart(const httplib::Request& req, httplib::Re
 {
     try
     {
-        auto body = json::parse(req.body);
-        int intervalMs = body.value("intervalMs", 100);
+        auto const body = json::parse(req.body);
+        int const intervalMs = body.value("intervalMs", 100);
 
         metrics_.startCollection(intervalMs);
 
@@ -43,7 +43,7 @@ void TestHttpServer::handleMetricsStart(const httplib::Request& req, httplib::Re
     }
 }
 
-void TestHttpServer::handleMetricsStop(const httplib::Request&, httplib::Response& res)
+void TestHttpServer::handleMetricsStop(const httplib::Request& /*unused*/, httplib::Response& res)
 {
     metrics_.stopCollection();
 
@@ -52,15 +52,19 @@ void TestHttpServer::handleMetricsStop(const httplib::Request&, httplib::Respons
     res.set_content(successResponse(data).dump(), "application/json");
 }
 
-void TestHttpServer::handleMetricsCurrent(const httplib::Request&, httplib::Response& res)
+void TestHttpServer::handleMetricsCurrent(const httplib::Request& /*unused*/, httplib::Response& res)
 {
-    auto snapshot = metrics_.getCurrentSnapshot();
+    auto const snapshot = metrics_.getCurrentSnapshot();
 
     json data;
     data["fps"] = snapshot.fps;
     data["cpuPercent"] = snapshot.cpuPercent;
     data["memoryBytes"] = snapshot.memoryBytes;
     data["memoryMB"] = snapshot.memoryMB;
+    if (auto const heap = TestMetrics::measureHeapInUse())
+        data["heapInUseMB"] = static_cast<double>(*heap) / (1024.0 * 1024.0);
+    else
+        data["heapInUseMB"] = nullptr;
     data["oscillatorCount"] = snapshot.oscillatorCount;
     data["sourceCount"] = snapshot.sourceCount;
     data["timestamp"] = snapshot.timestamp;
@@ -72,7 +76,7 @@ void TestHttpServer::handleMetricsCurrent(const httplib::Request&, httplib::Resp
 void TestHttpServer::handleMetricsStats(const httplib::Request& req, httplib::Response& res)
 {
     int periodMs = 0;
-    auto periodParam = req.get_param_value("periodMs");
+    auto const periodParam = req.get_param_value("periodMs");
     if (!periodParam.empty())
     {
         try
@@ -110,13 +114,13 @@ void TestHttpServer::handleMetricsStats(const httplib::Request& req, httplib::Re
     res.set_content(successResponse(data).dump(), "application/json");
 }
 
-void TestHttpServer::handleMetricsReset(const httplib::Request&, httplib::Response& res)
+void TestHttpServer::handleMetricsReset(const httplib::Request& /*unused*/, httplib::Response& res)
 {
     metrics_.reset();
     res.set_content(successResponse().dump(), "application/json");
 }
 
-void TestHttpServer::handleMetricsRecordFrame(const httplib::Request&, httplib::Response& res)
+void TestHttpServer::handleMetricsRecordFrame(const httplib::Request& /*unused*/, httplib::Response& res)
 {
     metrics_.recordFrame();
     res.set_content(successResponse().dump(), "application/json");

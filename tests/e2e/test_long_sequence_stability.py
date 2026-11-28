@@ -17,17 +17,14 @@ What bugs these tests catch:
 
 from __future__ import annotations
 
+import tempfile
 import time
-
-import pytest
 
 from multiscoper_test_utils import MultiScoperTestClient
 
 
 class TestSustainedOperations:
-    def test_50_add_delete_cycles(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_50_add_delete_cycles(self, editor: MultiScoperTestClient, source_id: str):
         """50 full add+delete cycles — state must return to empty
         after each."""
         for i in range(50):
@@ -40,9 +37,7 @@ class TestSustainedOperations:
         health = editor.health_check()
         assert health["data"]["status"] == "ok"
 
-    def test_200_mixed_operations(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_200_mixed_operations(self, editor: MultiScoperTestClient, source_id: str):
         """200 mixed operations: add, update, delete, save, load.
         Final state must equal the exact surviving set."""
         # Build up 20 oscillators first.
@@ -64,7 +59,6 @@ class TestSustainedOperations:
         editor.wait_for_oscillator_count(len(ids) - len(to_delete), timeout_s=10.0)
 
         # Save, reset, reload.
-        import tempfile
         with tempfile.NamedTemporaryFile(suffix=".xml", delete=False) as f:
             path = f.name
         editor.save_state(path)
@@ -76,9 +70,7 @@ class TestSustainedOperations:
         # Harness still healthy.
         assert editor.health_check()["data"]["status"] == "ok"
 
-    def test_latency_stable_across_many_adds(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_latency_stable_across_many_adds(self, editor: MultiScoperTestClient, source_id: str):
         """First 10 adds vs. last 10 adds (out of 40) must not differ
         by more than a factor of ~5 in latency.
 
@@ -86,6 +78,7 @@ class TestSustainedOperations:
         SourceManager, so adds gradually slow as the listener list
         grows.
         """
+
         # Batched add + wait-for-settle timing. `add_oscillator` is a
         # synchronous HTTP call, but the message-thread processing that
         # follows (UI refresh, listener notifications) is async. Include
@@ -96,10 +89,7 @@ class TestSustainedOperations:
         # this latency-regression test was built to catch.
         def measure_batch(n: int, running_total: int) -> float:
             start = time.monotonic()
-            ids = [
-                editor.add_oscillator(source_id, name=f"Latency{n}_{i}")
-                for i in range(n)
-            ]
+            ids = [editor.add_oscillator(source_id, name=f"Latency{n}_{i}") for i in range(n)]
             assert all(i is not None for i in ids)
             editor.wait_for_oscillator_count(running_total + n, timeout_s=10.0)
             return time.monotonic() - start
@@ -113,7 +103,7 @@ class TestSustainedOperations:
         last_batch = measure_batch(10, running_total=30)
 
         ratio = last_batch / max(first_batch, 0.001)
-        # A more than 30× slowdown would indicate a runaway leak
+        # A more than 30x slowdown would indicate a runaway leak
         # rather than the expected O(n) UI refresh cost.  The plugin's
         # oscillator list has a known ~O(n) per-add refresh cost that
         # accumulates for large lists; this test is a regression guard

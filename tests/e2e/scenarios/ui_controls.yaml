@@ -8,7 +8,6 @@
     open_editor: true
   steps:
     - action: {click: "sidebar_addOscillator"}
-    - wait: 500ms
     - check:
         - {check: snapshot_field, path: "ui.elementIds", op: "contains", value: "addOscillatorDialog"}
 
@@ -17,11 +16,12 @@
     open_editor: true
   steps:
     - action: {click: "sidebar_addOscillator"}
-    - wait: 300ms
+      wait_for: {check: snapshot_field, path: "ui.elementIds", op: "contains", value: "addOscillatorDialog_cancelBtn"}
     - action: {click: "addOscillatorDialog_cancelBtn"}
-    - wait: 300ms
+    # Nothing may be added, now or once the dialog's close has run
     - check:
         - {check: oscillator_count, expected: 0}
+      hold_for: 300ms
 
 # ---- Sidebar Accordion ----
 
@@ -30,7 +30,6 @@
     open_editor: true
   steps:
     - action: {click: "sidebar_timing"}
-    - wait: 300ms
     - check:
         - {check: snapshot_field, path: "ui.elementIds", op: "contains", value: "sidebar_timing_modeToggle"}
 
@@ -39,24 +38,8 @@
     open_editor: true
   steps:
     - action: {click: "sidebar_options"}
-    - wait: 300ms
     - check:
         - {check: snapshot_field, path: "ui.elementIds", op: "contains", value: "sidebar_options_themeDropdown"}
-
-# ---- Oscillator List Selection ----
-
-- name: "Clicking oscillator selects it"
-  setup:
-    oscillators:
-      - {source: auto, name: "Select Me 1"}
-      - {source: auto, name: "Select Me 2"}
-  steps:
-    - action: {click: "sidebar_oscillators_item_0"}
-    - wait: 200ms
-    - action: {click: "sidebar_oscillators_item_1"}
-    - wait: 200ms
-    - check:
-        - {check: oscillator_count, expected: 2}
 
 # ---- Config Popup ----
 
@@ -66,36 +49,36 @@
       - {source: auto, name: "Config Test"}
   steps:
     - action: {click: "sidebar_oscillators_item_0_settings"}
-    - wait: 500ms
     - check:
         - {check: snapshot_field, path: "ui.elementIds", op: "contains", value: "configPopup"}
 
 # ---- Timing Controls ----
 
-- name: "Time interval field accepts new value"
+- name: "Time interval field sets the display window"
   setup:
     oscillators:
       - {source: auto, name: "Interval Test"}
   steps:
     - action: {click: "sidebar_timing"}
-    - wait: 200ms
+      wait_for: {check: snapshot_field, path: "ui.elementIds", op: "contains", value: "sidebar_timing_modeToggle_time"}
     - action: {click: "sidebar_timing_modeToggle_time"}
-    - wait: 200ms
+      wait_for: {check: snapshot_field, path: "timing.mode", op: "==", value: "TIME"}
     - action: {set_slider: {element: "sidebar_timing_intervalField", value: 100.0}}
-    - wait: 200ms
     - check:
+        - {check: snapshot_field, path: "timing.timeIntervalMs", op: "==", value: 100.0}
         - {check: display_samples_positive}
 
-- name: "Melodic mode switch shows different controls"
+- name: "Melodic mode switch shows the note controls"
   setup:
     oscillators:
       - {source: auto, name: "Melodic Switch"}
   steps:
     - action: {click: "sidebar_timing"}
-    - wait: 200ms
+      wait_for: {check: snapshot_field, path: "ui.elementIds", op: "contains", value: "sidebar_timing_modeToggle_melodic"}
     - action: {click: "sidebar_timing_modeToggle_melodic"}
-    - wait: 300ms
     - check:
+        - {check: snapshot_field, path: "timing.mode", op: "==", value: "MELODIC"}
+        - {check: snapshot_field, path: "ui.elementIds", op: "contains", value: "sidebar_timing_noteDropdown"}
         - {check: display_samples_positive}
 
 # ---- Transport Controls ----
@@ -112,7 +95,6 @@
         - {check: transport_playing}
         - {check: waveform_has_data, oscillator: 0}
     - action: {transport_stop: true}
-    - wait: 200ms
     - check:
         - {check: transport_stopped}
         - {check: oscillator_count, expected: 1}

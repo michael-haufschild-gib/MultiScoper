@@ -40,7 +40,7 @@ void TestHttpServer::setupTrackRoutes()
 
 // Transport handlers
 
-void TestHttpServer::handleTransportPlay(const httplib::Request&, httplib::Response& res)
+void TestHttpServer::handleTransportPlay(const httplib::Request& /*unused*/, httplib::Response& res)
 {
     juce::Logger::writeToLog("[Harness] Transport play");
     // Only toggle transport state — do NOT call daw_.start()/stop() which
@@ -55,7 +55,7 @@ void TestHttpServer::handleTransportPlay(const httplib::Request&, httplib::Respo
     res.set_content(successResponse().dump(), "application/json");
 }
 
-void TestHttpServer::handleTransportStop(const httplib::Request&, httplib::Response& res)
+void TestHttpServer::handleTransportStop(const httplib::Request& /*unused*/, httplib::Response& res)
 {
     juce::Logger::writeToLog("[Harness] Transport stop");
     // Only pause transport — keep DAW audio processing running.
@@ -67,8 +67,8 @@ void TestHttpServer::handleTransportSetBpm(const httplib::Request& req, httplib:
 {
     try
     {
-        auto body = json::parse(req.body);
-        double bpm = body.value("bpm", 120.0);
+        auto const body = json::parse(req.body);
+        double const bpm = body.value("bpm", 120.0);
 
         // Fold the transport mutation + per-track refresh into a single
         // MT-dispatched block so a timeout or missing track surfaces as an
@@ -105,8 +105,8 @@ void TestHttpServer::handleTransportSetPosition(const httplib::Request& req, htt
 {
     try
     {
-        auto body = json::parse(req.body);
-        int64_t samples = body.value("samples", 0);
+        auto const body = json::parse(req.body);
+        int64_t const samples = body.value("samples", 0);
         daw_.getTransport().setPositionSamples(samples);
         res.set_content(successResponse().dump(), "application/json");
     }
@@ -116,7 +116,7 @@ void TestHttpServer::handleTransportSetPosition(const httplib::Request& req, htt
     }
 }
 
-void TestHttpServer::handleTransportState(const httplib::Request&, httplib::Response& res)
+void TestHttpServer::handleTransportState(const httplib::Request& /*unused*/, httplib::Response& res)
 {
     json data;
     data["playing"] = daw_.getTransport().isPlaying();
@@ -133,17 +133,31 @@ void TestHttpServer::handleTrackAudio(const httplib::Request& req, httplib::Resp
 {
     try
     {
-        int trackId = std::stoi(req.matches[1]);
-        auto body = json::parse(req.body);
-        std::string waveform = body.value("waveform", "sine");
-        float frequency = body.value("frequency", 440.0f);
-        float amplitude = body.value("amplitude", 0.8f);
+        int const trackId = std::stoi(req.matches[1]);
+        auto const body = json::parse(req.body);
+        const std::string waveformName = body.value("waveform", "sine");
+        const std::string stereoName = body.value("stereo", "mono");
+        float const frequency = body.value("frequency", 440.0f);
+        float const amplitude = body.value("amplitude", 0.8f);
+        const auto waveform = TestAudioGenerator::stringToWaveform(waveformName);
+        const auto stereo = TestAudioGenerator::stringToStereoImage(stereoName);
+        if (!waveform || !stereo)
+        {
+            res.status = 400;
+            res.set_content(
+                errorResponse(!waveform ? "Unknown waveform: " + waveformName : "Unknown stereo image: " + stereoName)
+                    .dump(),
+                "application/json");
+            return;
+        }
 
-        const auto result = runOnTrackSync(trackId, [waveform, frequency, amplitude](TestTrack& track) {
-            track.getAudioGenerator().setWaveform(TestAudioGenerator::stringToWaveform(waveform));
-            track.getAudioGenerator().setFrequency(frequency);
-            track.getAudioGenerator().setAmplitude(amplitude);
-        });
+        const auto result =
+            runOnTrackSync(trackId, [shape = *waveform, frequency, amplitude, image = *stereo](TestTrack& track) {
+                track.getAudioGenerator().setWaveform(shape);
+                track.getAudioGenerator().setFrequency(frequency);
+                track.getAudioGenerator().setAmplitude(amplitude);
+                track.getAudioGenerator().setStereoImage(image);
+            });
 
         if (respondIfTrackCallFailed(result, res, "Track not found", "Timeout updating track audio"))
             return;
@@ -159,14 +173,25 @@ void TestHttpServer::handleTrackBurst(const httplib::Request& req, httplib::Resp
 {
     try
     {
-        int trackId = std::stoi(req.matches[1]);
-        auto body = json::parse(req.body);
-        int samples = body.value("samples", 4410);
-        std::string waveform = body.value("waveform", "");
+        int const trackId = std::stoi(req.matches[1]);
+        auto const body = json::parse(req.body);
+        int const samples = body.value("samples", 4410);
+        const std::string waveformName = body.value("waveform", "");
+        std::optional<Waveform> waveform;
+        if (!waveformName.empty())
+        {
+            waveform = TestAudioGenerator::stringToWaveform(waveformName);
+            if (!waveform)
+            {
+                res.status = 400;
+                res.set_content(errorResponse("Unknown waveform: " + waveformName).dump(), "application/json");
+                return;
+            }
+        }
 
         const auto result = runOnTrackSync(trackId, [samples, waveform](TestTrack& track) {
-            if (!waveform.empty())
-                track.getAudioGenerator().setWaveform(TestAudioGenerator::stringToWaveform(waveform));
+            if (waveform)
+                track.getAudioGenerator().setWaveform(*waveform);
             track.getAudioGenerator().setBurstSamples(samples);
         });
 
@@ -184,9 +209,9 @@ void TestHttpServer::handleTrackInfo(const httplib::Request& req, httplib::Respo
 {
     try
     {
-        int trackId = std::stoi(req.matches[1]);
+        int const trackId = std::stoi(req.matches[1]);
 
-        auto data = std::make_shared<json>();
+        auto const data = std::make_shared<json>();
         const auto result = runOnTrackSync(trackId, [data](TestTrack& track) {
             (*data)["index"] = track.getTrackIndex();
             (*data)["name"] = track.getName().toStdString();
@@ -212,11 +237,11 @@ void TestHttpServer::handleTrackShowEditor(const httplib::Request& req, httplib:
 {
     try
     {
-        int trackId = std::stoi(req.matches[1]);
+        int const trackId = std::stoi(req.matches[1]);
         juce::Logger::writeToLog("[Harness] Opening editor for track " + juce::String(trackId));
 
-        auto alreadyOpen = std::make_shared<bool>(false);
-        auto editorVisible = std::make_shared<bool>(false);
+        auto const alreadyOpen = std::make_shared<bool>(false);
+        auto const editorVisible = std::make_shared<bool>(false);
 
         const auto result = runOnTrackSync(
             trackId,
@@ -241,7 +266,7 @@ void TestHttpServer::handleTrackShowEditor(const httplib::Request& req, httplib:
 
         // TestElementRegistry is process-lifetime and internally locked, so
         // reading from the HTTP thread after the MT hop is safe.
-        int elemCount = static_cast<int>(TestElementRegistry::getInstance().getAllElements().size());
+        int const elemCount = static_cast<int>(TestElementRegistry::getInstance().getAllElements().size());
         json data;
         data["trackId"] = trackId;
         data["editorVisible"] = *editorVisible;
@@ -259,9 +284,9 @@ void TestHttpServer::handleTrackHideEditor(const httplib::Request& req, httplib:
 {
     try
     {
-        int trackId = std::stoi(req.matches[1]);
+        int const trackId = std::stoi(req.matches[1]);
 
-        auto editorVisible = std::make_shared<bool>(false);
+        auto const editorVisible = std::make_shared<bool>(false);
         const auto result = runOnTrackSync(
             trackId,
             [editorVisible](TestTrack& track) {

@@ -19,7 +19,7 @@ TestElementRegistry& TestElementRegistry::getInstance()
 
 void TestElementRegistry::registerElement(const juce::String& testId, juce::Component* component)
 {
-    std::scoped_lock lock(mutex_);
+    std::scoped_lock const lock(mutex_);
     auto& entries = elements_[testId];
 
     // Prune stale SafePointers first so each open/close cycle does not
@@ -28,7 +28,7 @@ void TestElementRegistry::registerElement(const juce::String& testId, juce::Comp
     pruneStaleEntries(entries);
 
     // Avoid duplicate registrations of the same component
-    for (auto& sp : entries)
+    for (auto const& sp : entries)
     {
         if (sp.getComponent() == component)
             return;
@@ -39,7 +39,7 @@ void TestElementRegistry::registerElement(const juce::String& testId, juce::Comp
 
 void TestElementRegistry::unregisterElement(juce::Component* component)
 {
-    std::scoped_lock lock(mutex_);
+    std::scoped_lock const lock(mutex_);
     for (auto it = elements_.begin(); it != elements_.end();)
     {
         auto& entries = it->second;
@@ -55,14 +55,14 @@ void TestElementRegistry::unregisterElement(juce::Component* component)
 
 void TestElementRegistry::unregisterElement(const juce::String& testId)
 {
-    std::scoped_lock lock(mutex_);
+    std::scoped_lock const lock(mutex_);
     elements_.erase(testId);
 }
 
 void TestElementRegistry::unregisterElement(const juce::String& testId, juce::Component* component)
 {
-    std::scoped_lock lock(mutex_);
-    auto it = elements_.find(testId);
+    std::scoped_lock const lock(mutex_);
+    auto const it = elements_.find(testId);
     if (it == elements_.end())
         return;
 
@@ -83,7 +83,7 @@ juce::Component*
 TestElementRegistry::findFirstValid(std::vector<juce::Component::SafePointer<juce::Component>>& entries)
 {
     pruneStaleEntries(entries);
-    for (auto& sp : entries)
+    for (auto const& sp : entries)
     {
         auto* comp = sp.getComponent();
         if (comp != nullptr)
@@ -94,8 +94,8 @@ TestElementRegistry::findFirstValid(std::vector<juce::Component::SafePointer<juc
 
 juce::Component* TestElementRegistry::findElement(const juce::String& testId)
 {
-    std::scoped_lock lock(mutex_);
-    auto it = elements_.find(testId);
+    std::scoped_lock const lock(mutex_);
+    auto const it = elements_.find(testId);
     if (it == elements_.end())
         return nullptr;
 
@@ -104,15 +104,15 @@ juce::Component* TestElementRegistry::findElement(const juce::String& testId)
 
 juce::Component* TestElementRegistry::findValidElement(const juce::String& testId)
 {
-    std::scoped_lock lock(mutex_);
-    auto it = elements_.find(testId);
+    std::scoped_lock const lock(mutex_);
+    auto const it = elements_.find(testId);
     if (it == elements_.end())
         return nullptr;
 
     auto& entries = it->second;
     pruneStaleEntries(entries);
 
-    for (auto& sp : entries)
+    for (auto const& sp : entries)
     {
         auto* comp = sp.getComponent();
         if (comp == nullptr)
@@ -138,8 +138,8 @@ juce::Component* TestElementRegistry::findValidElement(const juce::String& testI
 
 juce::Component* TestElementRegistry::findElementForTrack(const juce::String& testId, int trackIndex, TestDAW& daw)
 {
-    std::scoped_lock lock(mutex_);
-    auto it = elements_.find(testId);
+    std::scoped_lock const lock(mutex_);
+    auto const it = elements_.find(testId);
     if (it == elements_.end())
         return nullptr;
 
@@ -148,12 +148,12 @@ juce::Component* TestElementRegistry::findElementForTrack(const juce::String& te
         return nullptr;
 
     // The editor's top-level component is the DocumentWindow that contains it
-    auto* editorTopLevel = track->getEditor()->getTopLevelComponent();
+    auto const* editorTopLevel = track->getEditor()->getTopLevelComponent();
 
     auto& entries = it->second;
     pruneStaleEntries(entries);
 
-    for (auto& sp : entries)
+    for (auto const& sp : entries)
     {
         auto* comp = sp.getComponent();
         if (comp == nullptr)
@@ -168,8 +168,8 @@ juce::Component* TestElementRegistry::findElementForTrack(const juce::String& te
 
 juce::Component* TestElementRegistry::findValidElementForTrack(const juce::String& testId, int trackIndex, TestDAW& daw)
 {
-    std::scoped_lock lock(mutex_);
-    auto it = elements_.find(testId);
+    std::scoped_lock const lock(mutex_);
+    auto const it = elements_.find(testId);
     if (it == elements_.end())
         return nullptr;
 
@@ -177,12 +177,12 @@ juce::Component* TestElementRegistry::findValidElementForTrack(const juce::Strin
     if (track == nullptr || track->getEditor() == nullptr)
         return nullptr;
 
-    auto* editorTopLevel = track->getEditor()->getTopLevelComponent();
+    auto const* editorTopLevel = track->getEditor()->getTopLevelComponent();
 
     auto& entries = it->second;
     pruneStaleEntries(entries);
 
-    for (auto& sp : entries)
+    for (auto const& sp : entries)
     {
         auto* comp = sp.getComponent();
         if (comp == nullptr)
@@ -201,7 +201,7 @@ juce::Component* TestElementRegistry::findValidElementForTrack(const juce::Strin
 
 std::map<juce::String, juce::Component*> TestElementRegistry::getAllElements()
 {
-    std::scoped_lock lock(mutex_);
+    std::scoped_lock const lock(mutex_);
     std::map<juce::String, juce::Component*> result;
     for (auto it = elements_.begin(); it != elements_.end();)
     {
@@ -222,19 +222,19 @@ std::map<juce::String, juce::Component*> TestElementRegistry::getAllElements()
 
 std::map<juce::String, juce::Component*> TestElementRegistry::getAllElementsForTrack(int trackIndex, TestDAW& daw)
 {
-    std::scoped_lock lock(mutex_);
+    std::scoped_lock const lock(mutex_);
     std::map<juce::String, juce::Component*> result;
 
     auto* track = daw.getTrack(trackIndex);
     if (track == nullptr || track->getEditor() == nullptr)
         return result;
 
-    auto* editorTopLevel = track->getEditor()->getTopLevelComponent();
+    auto const* editorTopLevel = track->getEditor()->getTopLevelComponent();
 
     for (auto& [testId, entries] : elements_)
     {
         pruneStaleEntries(entries);
-        for (auto& sp : entries)
+        for (auto const& sp : entries)
         {
             auto* comp = sp.getComponent();
             if (comp != nullptr && comp->getTopLevelComponent() == editorTopLevel)
@@ -252,7 +252,7 @@ std::map<juce::String, juce::Component*> TestElementRegistry::getAllElementsForT
 
 std::vector<juce::String> TestElementRegistry::getAllTestIds()
 {
-    std::scoped_lock lock(mutex_);
+    std::scoped_lock const lock(mutex_);
     std::vector<juce::String> ids;
     ids.reserve(elements_.size());
     for (const auto& [id, _] : elements_)
@@ -262,14 +262,14 @@ std::vector<juce::String> TestElementRegistry::getAllTestIds()
 
 void TestElementRegistry::clear()
 {
-    std::scoped_lock lock(mutex_);
+    std::scoped_lock const lock(mutex_);
     elements_.clear();
 }
 
 bool TestElementRegistry::hasElement(const juce::String& testId)
 {
-    std::scoped_lock lock(mutex_);
-    auto it = elements_.find(testId);
+    std::scoped_lock const lock(mutex_);
+    auto const it = elements_.find(testId);
     if (it == elements_.end())
         return false;
 
@@ -285,7 +285,7 @@ bool TestElementRegistry::hasElement(const juce::String& testId)
 
 juce::Rectangle<int> TestElementRegistry::getElementScreenBounds(const juce::String& testId)
 {
-    if (auto* component = findValidElement(testId))
+    if (auto const* component = findValidElement(testId))
     {
         return component->getScreenBounds();
     }
@@ -294,11 +294,11 @@ juce::Rectangle<int> TestElementRegistry::getElementScreenBounds(const juce::Str
 
 juce::Rectangle<int> TestElementRegistry::getElementBounds(const juce::String& testId)
 {
-    if (auto* component = findValidElement(testId))
+    if (auto const* component = findValidElement(testId))
     {
         // Get bounds relative to top-level parent
         auto bounds = component->getBounds();
-        auto* parent = component->getParentComponent();
+        auto const* parent = component->getParentComponent();
 
         while (parent != nullptr && parent->getParentComponent() != nullptr)
         {

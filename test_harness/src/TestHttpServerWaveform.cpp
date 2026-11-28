@@ -25,7 +25,7 @@ void TestHttpServer::handleStateDeleteOscillator(const httplib::Request& req, ht
         if (!trackIdOpt)
             return;
         const int trackId = *trackIdOpt;
-        auto body = json::parse(req.body);
+        auto const body = json::parse(req.body);
         const std::string idStr = body.value("oscillatorId", "");
         if (idStr.empty())
         {
@@ -33,8 +33,8 @@ void TestHttpServer::handleStateDeleteOscillator(const httplib::Request& req, ht
             return;
         }
 
-        auto oscId = std::make_shared<OscillatorId>(OscillatorId{juce::String(idStr)});
-        auto oscMissing = std::make_shared<bool>(false);
+        auto const oscId = std::make_shared<OscillatorId>(OscillatorId{juce::String(idStr)});
+        auto const oscMissing = std::make_shared<bool>(false);
 
         juce::Logger::writeToLog("[Harness] Deleting oscillator: " + juce::String(idStr));
         const auto result = runOnTrackSync(
@@ -79,16 +79,16 @@ json buildWaveformJson(const Oscillator& osc, MultiScoperPluginProcessor& proces
     wfJson["visible"] = osc.isVisible();
     wfJson["displaySamples"] = displaySamples;
 
-    auto buffer = processor.getBuffer(osc.getSourceId());
+    auto const buffer = processor.getBuffer(osc.getSourceId());
     if (buffer)
     {
-        size_t available = buffer->getAvailableSamples();
-        float peakL = buffer->getPeakLevel(0, 1024);
-        float peakR = buffer->getPeakLevel(1, 1024);
-        float rmsL = buffer->getRMSLevel(0, 1024);
-        float rmsR = buffer->getRMSLevel(1, 1024);
-        float peak = std::max(peakL, peakR);
-        float rms = std::max(rmsL, rmsR);
+        size_t const available = buffer->getAvailableSamples();
+        float const peakL = buffer->getPeakLevel(0, 1024);
+        float const peakR = buffer->getPeakLevel(1, 1024);
+        float const rmsL = buffer->getRMSLevel(0, 1024);
+        float const rmsR = buffer->getRMSLevel(1, 1024);
+        float const peak = std::max(peakL, peakR);
+        float const rms = std::max(rmsL, rmsR);
 
         wfJson["hasWaveformData"] = available > 0 && peak > 0.0001f;
         wfJson["availableSamples"] = static_cast<int64_t>(available);
@@ -120,19 +120,19 @@ void TestHttpServer::handleWaveformState(const httplib::Request& req, httplib::R
         if (!trackIdOpt)
             return;
         const int trackId = *trackIdOpt;
-        auto data = std::make_shared<json>();
+        auto const data = std::make_shared<json>();
 
         const auto result = runOnTrackSync(
             trackId,
             [data](TestTrack& track) {
                 auto& processor = track.getProcessor();
                 auto& state = processor.getState();
-                auto& timingEngine = processor.getTimingEngine();
-                double sampleRate = processor.getSampleRate();
-                int displaySamples = timingEngine.getDisplaySampleCount(sampleRate);
+                auto const& timingEngine = processor.getTimingEngine();
+                double const sampleRate = processor.getSampleRate();
+                int const displaySamples = timingEngine.getDisplaySampleCount(sampleRate);
 
-                auto oscillators = state.getOscillators();
-                auto panes = state.getLayoutManager().getPanes();
+                auto const oscillators = state.getOscillators();
+                auto const panes = state.getLayoutManager().getPanes();
 
                 json panesJson = json::array();
                 for (const auto& pane : panes)

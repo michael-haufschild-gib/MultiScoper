@@ -38,45 +38,25 @@ bool TestUIController::setFocus(const juce::String& elementId)
 
 juce::String TestUIController::getFocusedElementId()
 {
-    struct State
-    {
-        juce::String result;
-        juce::WaitableEvent done;
-    };
-    auto state = std::make_shared<State>();
-    juce::MessageManager::callAsync([state]() {
-        auto* focused = juce::Component::getCurrentlyFocusedComponent();
-        if (focused)
-        {
-            auto elements = TestElementRegistry::getInstance().getAllElements();
-            for (const auto& [testId, component] : elements)
-            {
-                if (component == focused)
-                {
-                    state->result = testId;
-                    break;
-                }
-            }
-        }
-        state->done.signal();
+    auto const focusedId = std::make_shared<juce::String>();
+    runOnMessageThreadSync([this, focusedId] {
+        *focusedId = getFocusedElementIdOnMessageThread();
+        return true;
     });
-    if (!state->done.wait(MESSAGE_THREAD_TIMEOUT_MS))
-        return {};
-    return state->result;
+    return *focusedId;
 }
 
 juce::String TestUIController::getFocusedElementIdOnMessageThread()
 {
-    // Must be called from the message thread — no dispatch needed
-    auto* focused = juce::Component::getCurrentlyFocusedComponent();
-    if (focused == nullptr)
-        return {};
-
-    auto elements = TestElementRegistry::getInstance().getAllElements();
-    for (const auto& [testId, component] : elements)
+    // Must be called from the message thread. Keyboard focus often sits on an unregistered
+    // part of a registered control (a text field's inner editor), so the control's id is
+    // that of the nearest registered ancestor.
+    auto const elements = TestElementRegistry::getInstance().getAllElements();
+    for (auto const* c = juce::Component::getCurrentlyFocusedComponent(); c != nullptr; c = c->getParentComponent())
     {
-        if (component == focused)
-            return testId;
+        for (const auto& [testId, component] : elements)
+            if (component == c)
+                return testId;
     }
     return {};
 }
@@ -123,10 +103,10 @@ json TestUIController::getUIState()
         json result;
         juce::WaitableEvent done;
     };
-    auto state = std::make_shared<State>();
-    std::weak_ptr<ControlBlock> weak = self_;
-    juce::MessageManager::callAsync([weak, state]() {
-        auto locked = weak.lock();
+    auto const state = std::make_shared<State>();
+    std::weak_ptr<ControlBlock> const weak = self_;
+    juce::MessageManager::callAsync([weak, state] {
+        auto const locked = weak.lock();
         if (!isControllerAlive(locked))
         {
             state->done.signal();
@@ -134,7 +114,7 @@ json TestUIController::getUIState()
         }
         auto* self = locked->controller;
         state->result["elements"] = json::object();
-        auto elements = TestElementRegistry::getInstance().getAllElements();
+        auto const elements = TestElementRegistry::getInstance().getAllElements();
         for (const auto& [testId, component] : elements)
             state->result["elements"][testId.toStdString()] = self->componentToJson(component, testId);
         state->result["focusedElement"] = self->getFocusedElementIdOnMessageThread().toStdString();
@@ -176,9 +156,9 @@ double TestUIController::getSliderValue(const juce::String& elementId)
 {
     return runOnMessageThreadSyncWithResult<double>(
         elementId, std::numeric_limits<double>::quiet_NaN(), [](juce::Component* component) -> double {
-            if (auto* multiscoperSlider = dynamic_cast<multiscoper::MultiScoperSlider*>(component))
+            if (auto const* multiscoperSlider = dynamic_cast<multiscoper::MultiScoperSlider*>(component))
                 return multiscoperSlider->getValue();
-            if (auto* slider = dynamic_cast<juce::Slider*>(component))
+            if (auto const* slider = dynamic_cast<juce::Slider*>(component))
                 return slider->getValue();
             return std::numeric_limits<double>::quiet_NaN();
         });
@@ -188,9 +168,9 @@ std::pair<double, double> TestUIController::getSliderRange(const juce::String& e
 {
     return runOnMessageThreadSyncWithResult<std::pair<double, double>>(
         elementId, {0.0, 1.0}, [](juce::Component* component) -> std::pair<double, double> {
-            if (auto* multiscoperSlider = dynamic_cast<multiscoper::MultiScoperSlider*>(component))
+            if (auto const* multiscoperSlider = dynamic_cast<multiscoper::MultiScoperSlider*>(component))
                 return {multiscoperSlider->getMinimum(), multiscoperSlider->getMaximum()};
-            if (auto* slider = dynamic_cast<juce::Slider*>(component))
+            if (auto const* slider = dynamic_cast<juce::Slider*>(component))
                 return {slider->getMinimum(), slider->getMaximum()};
             return {0.0, 1.0};
         });
@@ -199,9 +179,9 @@ std::pair<double, double> TestUIController::getSliderRange(const juce::String& e
 bool TestUIController::getToggleState(const juce::String& elementId)
 {
     return runOnMessageThreadSync(elementId, [](juce::Component* component) -> bool {
-        if (auto* multiscoperToggle = dynamic_cast<multiscoper::MultiScoperToggle*>(component))
+        if (auto const* multiscoperToggle = dynamic_cast<multiscoper::MultiScoperToggle*>(component))
             return multiscoperToggle->getValue();
-        if (auto* button = dynamic_cast<juce::Button*>(component))
+        if (auto const* button = dynamic_cast<juce::Button*>(component))
             return button->getToggleState();
         return false;
     });
@@ -211,13 +191,13 @@ juce::String TestUIController::getTextContent(const juce::String& elementId)
 {
     return runOnMessageThreadSyncWithResult<juce::String>(
         elementId, juce::String{}, [](juce::Component* component) -> juce::String {
-            if (auto* multiscoperTextField = dynamic_cast<multiscoper::MultiScoperTextField*>(component))
+            if (auto const* multiscoperTextField = dynamic_cast<multiscoper::MultiScoperTextField*>(component))
                 return multiscoperTextField->getText();
-            if (auto* textEditor = dynamic_cast<juce::TextEditor*>(component))
+            if (auto const* textEditor = dynamic_cast<juce::TextEditor*>(component))
                 return textEditor->getText();
-            if (auto* label = dynamic_cast<juce::Label*>(component))
+            if (auto const* label = dynamic_cast<juce::Label*>(component))
                 return label->getText();
-            if (auto* button = dynamic_cast<juce::Button*>(component))
+            if (auto const* button = dynamic_cast<juce::Button*>(component))
                 return button->getButtonText();
             return {};
         });
@@ -226,9 +206,9 @@ juce::String TestUIController::getTextContent(const juce::String& elementId)
 int TestUIController::getSelectedItemId(const juce::String& elementId)
 {
     return runOnMessageThreadSyncWithResult<int>(elementId, 0, [](juce::Component* component) -> int {
-        if (auto* multiscoperDropdown = dynamic_cast<multiscoper::MultiScoperDropdown*>(component))
+        if (auto const* multiscoperDropdown = dynamic_cast<multiscoper::MultiScoperDropdown*>(component))
             return multiscoperDropdown->getSelectedIndex();
-        if (auto* comboBox = dynamic_cast<juce::ComboBox*>(component))
+        if (auto const* comboBox = dynamic_cast<juce::ComboBox*>(component))
             return comboBox->getSelectedId();
         return 0;
     });
@@ -238,14 +218,14 @@ int TestUIController::getSelectedItemId(const juce::String& elementId)
 
 bool TestUIController::waitForElement(const juce::String& elementId, int timeoutMs)
 {
-    auto startTime = std::chrono::steady_clock::now();
+    auto const startTime = std::chrono::steady_clock::now();
 
     while (true)
     {
         if (TestElementRegistry::getInstance().hasElement(elementId))
             return true;
 
-        auto elapsed =
+        auto const elapsed =
             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - startTime).count();
 
         if (elapsed >= timeoutMs)
@@ -257,14 +237,14 @@ bool TestUIController::waitForElement(const juce::String& elementId, int timeout
 
 bool TestUIController::waitForVisible(const juce::String& elementId, int timeoutMs)
 {
-    auto startTime = std::chrono::steady_clock::now();
+    auto const startTime = std::chrono::steady_clock::now();
 
     while (true)
     {
         if (isElementVisible(elementId))
             return true;
 
-        auto elapsed =
+        auto const elapsed =
             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - startTime).count();
 
         if (elapsed >= timeoutMs)
@@ -276,14 +256,14 @@ bool TestUIController::waitForVisible(const juce::String& elementId, int timeout
 
 bool TestUIController::waitForEnabled(const juce::String& elementId, int timeoutMs)
 {
-    auto startTime = std::chrono::steady_clock::now();
+    auto const startTime = std::chrono::steady_clock::now();
 
     while (true)
     {
         if (isElementEnabled(elementId))
             return true;
 
-        auto elapsed =
+        auto const elapsed =
             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - startTime).count();
 
         if (elapsed >= timeoutMs)
@@ -295,17 +275,17 @@ bool TestUIController::waitForEnabled(const juce::String& elementId, int timeout
 
 bool TestUIController::waitForSliderValue(const juce::String& elementId, double value, double tolerance, int timeoutMs)
 {
-    auto startTime = std::chrono::steady_clock::now();
+    auto const startTime = std::chrono::steady_clock::now();
 
     while (true)
     {
-        double currentValue = getSliderValue(elementId);
+        double const currentValue = getSliderValue(elementId);
         if (std::isnan(currentValue))
             return false;
         if (std::abs(currentValue - value) <= tolerance)
             return true;
 
-        auto elapsed =
+        auto const elapsed =
             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - startTime).count();
 
         if (elapsed >= timeoutMs)

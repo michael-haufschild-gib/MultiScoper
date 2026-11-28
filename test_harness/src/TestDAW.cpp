@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <thread>
+#include <utility>
 
 namespace multiscoper::test
 {
@@ -37,7 +38,7 @@ TestDAW::~TestDAW()
     // Clear tracks under the dispatch mutex so we can never collide with an
     // in-flight pool job (stop() above will have drained, but this is belt-
     // and-suspenders for teardown ordering).
-    std::lock_guard<std::mutex> lock(dispatchMutex_);
+    std::scoped_lock const lock(dispatchMutex_);
     for (int i = static_cast<int>(tracks_.size()) - 1; i >= 0; --i)
         tracks_[static_cast<size_t>(i)].reset();
     tracks_.clear();
@@ -58,13 +59,13 @@ void TestDAW::initialize(int numTracks)
     // Create tracks
     for (int i = 0; i < numTracks; ++i)
     {
-        juce::String trackName = "Track " + juce::String(i + 1);
+        juce::String const trackName = "Track " + juce::String(i + 1);
         auto track = std::make_unique<TestTrack>(i, trackName, transport_);
         track->prepare(sampleRate_, bufferSize_);
 
         // Set default audio - each track gets a different LFO frequency for visual testing
         constexpr float trackFrequencies[] = {2.0f, 6.0f, 3.0f};
-        float freq = (i < 3) ? trackFrequencies[i] : 0.5f;
+        float const freq = (i < 3) ? trackFrequencies[i] : 0.5f;
         track->getAudioGenerator().setFrequency(freq);
         track->getAudioGenerator().setWaveform(Waveform::Sine);
         track->getAudioGenerator().setAmplitude(0.5f);
@@ -98,19 +99,19 @@ void TestDAW::stop()
     // right as we were stopping, we don't want leftover jobs to run after
     // teardown begins.
     if (audioThreadPool_)
-        audioThreadPool_->removeAllJobs(/*interruptRunningJobs=*/false, /*timeOutMs=*/2000);
+        audioThreadPool_->removeAllJobs(/*interruptRunningJobs=*/false, /*timeOutMilliseconds=*/2000);
 }
 
 TestTrack* TestDAW::getTrack(int index)
 {
-    if (index >= 0 && index < static_cast<int>(tracks_.size()))
+    if (index >= 0 && std::cmp_less(index, tracks_.size()))
         return tracks_[static_cast<size_t>(index)].get();
     return nullptr;
 }
 
 const TestTrack* TestDAW::getTrack(int index) const
 {
-    if (index >= 0 && index < static_cast<int>(tracks_.size()))
+    if (index >= 0 && std::cmp_less(index, tracks_.size()))
         return tracks_[static_cast<size_t>(index)].get();
     return nullptr;
 }
@@ -118,7 +119,7 @@ const TestTrack* TestDAW::getTrack(int index) const
 std::vector<TestTrack*> TestDAW::getTracks()
 {
     std::vector<TestTrack*> result;
-    for (auto& track : tracks_)
+    for (auto const& track : tracks_)
     {
         if (track != nullptr)
             result.push_back(track.get());
@@ -132,7 +133,7 @@ void TestDAW::showTrackEditor(int trackIndex)
     // track state), and showEditor() must not overlap with a pool job on the
     // same track: the editor caches source-view state the processor mutates
     // during processBlock.
-    std::lock_guard<std::mutex> lock(dispatchMutex_);
+    std::scoped_lock const lock(dispatchMutex_);
     if (auto* track = getTrack(trackIndex))
     {
         track->showEditor();
@@ -141,7 +142,7 @@ void TestDAW::showTrackEditor(int trackIndex)
 
 void TestDAW::hideAllEditors()
 {
-    std::lock_guard<std::mutex> lock(dispatchMutex_);
+    std::scoped_lock const lock(dispatchMutex_);
     for (auto& track : tracks_)
     {
         if (track != nullptr)
@@ -163,7 +164,7 @@ int TestDAW::addTrack(const juce::String& name)
     // Serialize with the audio dispatcher. Real DAWs do the same: adding a
     // track on a running session drops a graph-rebuild barrier so the audio
     // thread pool sees a consistent track list.
-    std::lock_guard<std::mutex> lock(dispatchMutex_);
+    std::scoped_lock const lock(dispatchMutex_);
 
     // Reuse a freed slot (from removeTrack) if available so track indices
     // stay stable across add/remove cycles — essential for tests that remove
@@ -200,14 +201,14 @@ int TestDAW::addTrack(const juce::String& name)
         perTrackRegistries_[static_cast<size_t>(index)].reset();
     }
 
-    juce::String trackName = name.isEmpty() ? ("Track " + juce::String(index + 1)) : name;
+    juce::String const trackName = name.isEmpty() ? ("Track " + juce::String(index + 1)) : name;
     auto track = std::make_unique<TestTrack>(index, trackName, transport_, overrideRegistry);
     track->prepare(sampleRate_, bufferSize_);
     track->getAudioGenerator().setFrequency(440.0f);
     track->getAudioGenerator().setWaveform(Waveform::Sine);
     track->getAudioGenerator().setAmplitude(0.5f);
 
-    if (index < static_cast<int>(tracks_.size()))
+    if (std::cmp_less(index, tracks_.size()))
         tracks_[static_cast<size_t>(index)] = std::move(track);
     else
         tracks_.push_back(std::move(track));
@@ -216,9 +217,9 @@ int TestDAW::addTrack(const juce::String& name)
 
 bool TestDAW::removeTrack(int trackIndex)
 {
-    std::lock_guard<std::mutex> lock(dispatchMutex_);
+    std::scoped_lock const lock(dispatchMutex_);
 
-    if (trackIndex < 0 || trackIndex >= static_cast<int>(tracks_.size()))
+    if (trackIndex < 0 || std::cmp_greater_equal(trackIndex, tracks_.size()))
         return false;
     if (tracks_[static_cast<size_t>(trackIndex)] == nullptr)
         return false;
@@ -236,7 +237,7 @@ bool TestDAW::removeTrack(int trackIndex)
 
 void TestDAW::runSingleBlockSynchronously(TestTrack& track)
 {
-    std::lock_guard<std::mutex> lock(dispatchMutex_);
+    std::scoped_lock const lock(dispatchMutex_);
     track.processBlock();
     // Advance the transport once for this forced block, matching the
     // dispatcher's own per-tick discipline.
@@ -254,10 +255,10 @@ namespace
 class PreparePoolJob final : public juce::ThreadPoolJob
 {
 public:
-    PreparePoolJob(std::function<void()> fn, juce::WaitableEvent& done)
+    PreparePoolJob(std::function<void()> fn, std::shared_ptr<juce::WaitableEvent> done)
         : juce::ThreadPoolJob("MultiScoperTestDAW::prepare")
         , fn_(std::move(fn))
-        , done_(done)
+        , done_(std::move(done))
     {
     }
 
@@ -265,17 +266,18 @@ public:
     {
         if (fn_)
             fn_();
-        done_.signal();
+        done_->signal();
         return jobHasFinished;
     }
 
 private:
     std::function<void()> fn_;
-    juce::WaitableEvent& done_;
+    // Shared: the caller stops waiting after a timeout while this job still runs.
+    std::shared_ptr<juce::WaitableEvent> done_;
 };
 } // namespace
 
-bool TestDAW::setSampleRate(double newRate)
+DawSettingResult TestDAW::setSampleRate(double newRate)
 {
     // Accept only plausible audio rates. Real-world DAW support spans
     // roughly 8 kHz (voice-grade) to 384 kHz (DXD). Outside this range
@@ -284,75 +286,73 @@ bool TestDAW::setSampleRate(double newRate)
     constexpr double kMinSampleRate = 8000.0;
     constexpr double kMaxSampleRate = 384000.0;
     if (!std::isfinite(newRate) || newRate < kMinSampleRate || newRate > kMaxSampleRate)
-        return false;
+        return DawSettingResult::OutOfRange;
 
     // Serialize with the audio dispatcher.  prepareToPlay mutates per-track
     // state that the pool reads — the dispatch mutex is the only place in
     // the harness that provides that ordering guarantee.
-    std::lock_guard<std::mutex> lock(dispatchMutex_);
+    std::scoped_lock const lock(dispatchMutex_);
 
     sampleRate_.store(newRate, std::memory_order_release);
     transport_.prepare(newRate);
 
     const int currentBuffer = bufferSize_.load(std::memory_order_acquire);
-    auto runPrepare = [this, newRate, currentBuffer]() {
+    return runPrepare([this, newRate, currentBuffer] {
         for (auto& track : tracks_)
         {
             if (track != nullptr)
                 track->prepare(newRate, currentBuffer);
         }
-    };
-
-    if (audioThreadPrepareMode_.load() && audioThreadPool_ != nullptr)
-    {
-        juce::WaitableEvent done;
-        // ThreadPool takes ownership of raw pointer (deleteJob=true).
-        audioThreadPool_->addJob(new PreparePoolJob(std::move(runPrepare), done), true);
-        // Return honestly: if the pool-dispatched prepare didn't complete
-        // in 5s, the DAW's cached sample rate is already updated but the
-        // tracks haven't been re-prepared. Callers who rely on "true means
-        // the tracks are at the new rate" need that distinction.
-        return done.wait(5000);
-    }
-    runPrepare();
-    return true;
+    });
 }
 
-bool TestDAW::setBufferSize(int newSize)
+DawSettingResult TestDAW::runPrepare(std::function<void()> prepare)
+{
+    if (audioThreadPrepareMode_.load() && audioThreadPool_ != nullptr)
+    {
+        auto const done = std::make_shared<juce::WaitableEvent>();
+        // ThreadPool takes ownership of the job (deleteJob=true). On timeout the
+        // DAW's cached setting is already updated but the tracks are not yet
+        // re-prepared; report that distinctly instead of pretending it applied.
+        audioThreadPool_->addJob(new PreparePoolJob(std::move(prepare), done), true);
+        return done->wait(5000) ? DawSettingResult::Applied : DawSettingResult::PrepareTimedOut;
+    }
+    prepare();
+    return DawSettingResult::Applied;
+}
+
+void TestDAW::restoreDefaultAudioSettings()
+{
+    if (std::abs(getSampleRate() - DEFAULT_SAMPLE_RATE) > 0.5)
+        setSampleRate(DEFAULT_SAMPLE_RATE);
+    if (getBufferSize() != DEFAULT_BUFFER_SIZE)
+        setBufferSize(DEFAULT_BUFFER_SIZE);
+}
+
+DawSettingResult TestDAW::setBufferSize(int newSize)
 {
     if (newSize < 16 || newSize > 8192)
-        return false;
+        return DawSettingResult::OutOfRange;
 
-    std::lock_guard<std::mutex> lock(dispatchMutex_);
+    std::scoped_lock const lock(dispatchMutex_);
 
     bufferSize_.store(newSize, std::memory_order_release);
 
     const double currentRate = sampleRate_.load(std::memory_order_acquire);
-    auto runPrepare = [this, newSize, currentRate]() {
+    return runPrepare([this, newSize, currentRate] {
         for (auto& track : tracks_)
         {
             if (track != nullptr)
                 track->prepare(currentRate, newSize);
         }
-    };
-
-    if (audioThreadPrepareMode_.load() && audioThreadPool_ != nullptr)
-    {
-        juce::WaitableEvent done;
-        audioThreadPool_->addJob(new PreparePoolJob(std::move(runPrepare), done), true);
-        // Same timeout honesty as setSampleRate — return false so callers
-        // can distinguish a completed prepare from a silent stall.
-        return done.wait(5000);
-    }
-    runPrepare();
-    return true;
+    });
 }
 
 bool TestDAW::setChannelLayout(int trackIndex, const juce::String& layout)
 {
-    std::lock_guard<std::mutex> lock(dispatchMutex_);
+    std::scoped_lock const lock(dispatchMutex_);
 
-    if (trackIndex < 0 || trackIndex >= static_cast<int>(tracks_.size()))
+    if (trackIndex < 0 || std::cmp_greater_equal(trackIndex, tracks_.size()))
         return false;
 
     auto& track = tracks_[static_cast<size_t>(trackIndex)];
@@ -381,13 +381,13 @@ int TestDAW::scanCycle(const juce::String& trackName, int cycles)
         // dispatch lock keeps the pool from racing us on the track slot;
         // asm-volatile-free reads prevent the optimizer from elidng them.
         {
-            std::lock_guard<std::mutex> lock(dispatchMutex_);
-            if (auto* t = (index >= 0 && index < static_cast<int>(tracks_.size()))
+            std::scoped_lock const lock(dispatchMutex_);
+            if (auto* t = (index >= 0 && std::cmp_less(index, tracks_.size()))
                               ? tracks_[static_cast<size_t>(index)].get()
                               : nullptr)
             {
-                auto name = t->getName();
-                auto channels = t->getProcessor().getTotalNumInputChannels();
+                auto const name = t->getName();
+                auto const channels = t->getProcessor().getTotalNumInputChannels();
                 juce::ignoreUnused(name, channels);
             }
         }
@@ -411,7 +411,7 @@ void TestDAW::processAudioTick()
     // Hold the mutex for the whole tick: keeps the track list stable while we
     // enumerate it, and blocks add/remove until pool jobs finish so the pool
     // never touches a track that has been destroyed.
-    std::lock_guard<std::mutex> lock(dispatchMutex_);
+    std::scoped_lock const lock(dispatchMutex_);
 
     if (audioThreadPool_ == nullptr)
         return;
@@ -421,7 +421,7 @@ void TestDAW::processAudioTick()
     // before we unlock.
     std::vector<TestTrack*> live;
     live.reserve(tracks_.size());
-    for (auto& t : tracks_)
+    for (auto const& t : tracks_)
     {
         if (t != nullptr)
             live.push_back(t.get());
@@ -448,11 +448,11 @@ void TestDAW::processAudioTick()
         std::atomic<int> remaining;
         explicit TickState(int n) : remaining(n) {}
     };
-    auto state = std::make_shared<TickState>(static_cast<int>(live.size()));
+    auto const state = std::make_shared<TickState>(static_cast<int>(live.size()));
 
     for (TestTrack* track : live)
     {
-        audioThreadPool_->addJob([track, state]() {
+        audioThreadPool_->addJob([track, state] {
             track->processBlock();
             if (state->remaining.fetch_sub(1, std::memory_order_acq_rel) == 1)
                 state->done.signal();
@@ -468,7 +468,7 @@ void TestDAW::processAudioTick()
         // is advisory — lambda jobs don't check shouldExit(), so a truly
         // stuck processBlock keeps running. The shared_ptr above ensures
         // that's safe wrt sync-state lifetime.
-        audioThreadPool_->removeAllJobs(/*interruptRunningJobs=*/true, /*timeOutMs=*/2000);
+        audioThreadPool_->removeAllJobs(/*interruptRunningJobs=*/true, /*timeOutMilliseconds=*/2000);
     }
 
     // One transport advance per tick, regardless of track count — matches

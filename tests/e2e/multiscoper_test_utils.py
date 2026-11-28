@@ -10,9 +10,10 @@ the C++ TestHttpServer running on localhost:8765. This module provides:
 """
 
 import time
-import requests
-from typing import Optional, Dict, Any, List
 from dataclasses import dataclass, field
+from typing import Any
+
+import requests
 
 
 def settle(seconds: float, *, reason: str = "") -> None:
@@ -30,13 +31,14 @@ def settle(seconds: float, *, reason: str = "") -> None:
 @dataclass
 class ElementInfo:
     """Snapshot of a UI element's state from the test harness registry."""
+
     element_id: str
     visible: bool
     enabled: bool
-    bounds: Dict[str, int]
+    bounds: dict[str, int]
     showing: bool = False
     focused: bool = False
-    extra: Dict[str, Any] = field(default_factory=dict)
+    extra: dict[str, Any] = field(default_factory=dict)
 
     @property
     def width(self) -> int:
@@ -51,7 +53,7 @@ class ElementInfo:
         return self.visible and self.showing and self.enabled
 
     @classmethod
-    def from_response(cls, element_id: str, data: Dict) -> "ElementInfo":
+    def from_response(cls, element_id: str, data: dict) -> "ElementInfo":
         return cls(
             element_id=element_id,
             visible=data.get("visible", False),
@@ -69,6 +71,13 @@ class HarnessConnectionError(Exception):
 
 class HarnessCrashedError(Exception):
     """Raised when a previously connected harness stops responding (crash)."""
+
+
+class HarnessQueryError(RuntimeError):
+    """A state query the harness could not answer (timeout, missing track, error).
+
+    Never read as an empty result: an empty list means the harness answered "none".
+    """
 
 
 class ElementNotFoundError(Exception):
@@ -104,16 +113,14 @@ class MultiScoperTestClient:
         )
 
     def _get(self, path: str, **kwargs) -> requests.Response:
-        return requests.get(
-            f"{self.base_url}{path}", timeout=self.timeout, **kwargs
-        )
+        return requests.get(f"{self.base_url}{path}", timeout=self.timeout, **kwargs)
 
     def _post(
         self,
         path: str,
-        payload: Optional[Dict[str, Any]] = None,
+        payload: dict[str, Any] | None = None,
         *,
-        timeout: Optional[float] = None,
+        timeout: float | None = None,
     ) -> requests.Response:
         return requests.post(
             f"{self.base_url}{path}",
@@ -121,7 +128,7 @@ class MultiScoperTestClient:
             timeout=timeout if timeout is not None else self.timeout,
         )
 
-    def _get_json(self, path: str, **kwargs) -> Optional[Dict[str, Any]]:
+    def _get_json(self, path: str, **kwargs) -> dict[str, Any] | None:
         try:
             r = self._get(path, **kwargs)
         except requests.exceptions.ConnectionError:
@@ -132,13 +139,31 @@ class MultiScoperTestClient:
             return r.json()
         return None
 
+    def _get_list(self, path: str) -> list[dict]:
+        """GET a list the harness reports in `data`; raise HarnessQueryError when it cannot answer."""
+        try:
+            r = self._get(path)
+        except requests.exceptions.ConnectionError as err:
+            self._check_crash()
+            raise HarnessQueryError(f"GET {path}: harness unreachable") from err
+        self._was_connected = True
+        try:
+            body = r.json()
+        except ValueError:
+            body = {}
+        data = body.get("data") if isinstance(body, dict) else None
+        if r.status_code == 200 and isinstance(body, dict) and body.get("success") and isinstance(data, list):
+            return data
+        error = body.get("error") if isinstance(body, dict) else None
+        raise HarnessQueryError(f"GET {path} failed (HTTP {r.status_code}): {error or r.text[:200]}")
+
     def _post_json(
         self,
         path: str,
-        payload: Optional[Dict[str, Any]] = None,
+        payload: dict[str, Any] | None = None,
         *,
-        timeout: Optional[float] = None,
-    ) -> Optional[Dict[str, Any]]:
+        timeout: float | None = None,
+    ) -> dict[str, Any] | None:
         try:
             r = self._post(path, payload, timeout=timeout)
         except requests.exceptions.ConnectionError:
@@ -149,7 +174,7 @@ class MultiScoperTestClient:
             return r.json()
         return None
 
-    def _post_ok(self, path: str, payload: Optional[Dict[str, Any]] = None) -> bool:
+    def _post_ok(self, path: str, payload: dict[str, Any] | None = None) -> bool:
         """POST and return True only if response has success=true."""
         resp = self._post_json(path, payload)
         return resp is not None and resp.get("success", False)
@@ -167,11 +192,9 @@ class MultiScoperTestClient:
             except requests.exceptions.ConnectionError:
                 pass
             time.sleep(delay)
-        raise HarnessConnectionError(
-            f"Test harness unreachable at {self.base_url} after {max_retries} attempts"
-        )
+        raise HarnessConnectionError(f"Test harness unreachable at {self.base_url} after {max_retries} attempts")
 
-    def health_check(self) -> Dict:
+    def health_check(self) -> dict:
         """Raw health check. Returns full response dict or raises on failure."""
         r = self._get("/health")
         if r.status_code != 200:
@@ -180,54 +203,63 @@ class MultiScoperTestClient:
 
     # ── Condition-based waits ───────────────────────────────────────
 
-    def wait_until(
-        self, predicate, *, timeout_s: float = 5.0, poll_s: float = 0.15, desc: str = ""
-    ) -> bool:
+    def wait_until(self, predicate, *, timeout_s: float = 5.0, poll_s: float = 0.15, desc: str = "") -> bool:
         """
         Poll ``predicate()`` until it returns a truthy value or timeout expires.
+        A HarnessQueryError from the predicate counts as "not yet" and is retried.
         Returns the truthy value on success; raises TimeoutError on failure.
         """
         deadline = time.monotonic() + timeout_s
         last_result = None
         while time.monotonic() < deadline:
-            last_result = predicate()
-            if last_result:
-                return last_result
+            try:
+                last_result = predicate()
+            except HarnessQueryError as err:
+                # The harness could not answer this time (busy message thread): ask again
+                last_result = err
+            else:
+                if last_result:
+                    return last_result
             time.sleep(poll_s)
         msg = desc or "Condition not met"
         raise TimeoutError(f"{msg} (waited {timeout_s}s, last={last_result})")
 
     def wait_for_element(self, element_id: str, timeout_s: float = 5.0) -> ElementInfo:
         """Wait for an element to be registered. Returns its ElementInfo."""
+
         def check():
             return self.get_element(element_id)
+
         return self.wait_until(check, timeout_s=timeout_s, desc=f"element '{element_id}' to exist")
 
     def wait_for_visible(self, element_id: str, timeout_s: float = 5.0) -> ElementInfo:
         """Wait for an element to be visible+showing."""
+
         def check():
             el = self.get_element(element_id)
             return el if (el and el.visible and el.showing) else None
+
         return self.wait_until(check, timeout_s=timeout_s, desc=f"element '{element_id}' to be visible")
 
     def wait_for_not_visible(self, element_id: str, timeout_s: float = 5.0) -> bool:
         """Wait for an element to disappear or become invisible."""
+
         def check():
             el = self.get_element(element_id)
             return el is None or not el.visible or not el.showing
+
         return self.wait_until(check, timeout_s=timeout_s, desc=f"element '{element_id}' to disappear")
 
-    def wait_for_oscillator_count(self, expected: int, timeout_s: float = 5.0) -> List[Dict]:
+    def wait_for_oscillator_count(self, expected: int, timeout_s: float = 5.0) -> list[dict]:
         """Wait until oscillator list reaches expected count."""
+
         def check():
             oscs = self.get_oscillators()
             if len(oscs) == expected:
                 return oscs if oscs else True  # Avoid falsy [] for count==0
             return None
-        result = self.wait_until(
-            check, timeout_s=timeout_s,
-            desc=f"oscillator count to be {expected}"
-        )
+
+        result = self.wait_until(check, timeout_s=timeout_s, desc=f"oscillator count to be {expected}")
         return result if isinstance(result, list) else []
 
     # ── Editor lifecycle ────────────────────────────────────────────
@@ -239,9 +271,9 @@ class MultiScoperTestClient:
         """
         try:
             r = self._post(f"/track/{track_id}/showEditor")
-        except requests.exceptions.ConnectionError:
+        except requests.exceptions.ConnectionError as err:
             self._check_crash()
-            raise RuntimeError("Failed to open editor: harness unreachable")
+            raise RuntimeError("Failed to open editor: harness unreachable") from err
         resp = r.json()
         if r.status_code != 200 or not resp.get("success"):
             raise RuntimeError(f"Failed to open editor: {resp.get('error', 'unknown')}")
@@ -281,7 +313,7 @@ class MultiScoperTestClient:
         """Reset plugin to default state (remove all oscillators and panes)."""
         self._post_ok("/state/reset")
 
-    def save_state(self, path: str = "/tmp/state.xml") -> bool:
+    def save_state(self, path: str) -> bool:
         return self._post_ok("/state/save", {"path": path})
 
     def load_state(self, path: str) -> bool:
@@ -289,7 +321,7 @@ class MultiScoperTestClient:
 
     # ── Element queries ─────────────────────────────────────────────
 
-    def get_element(self, element_id: str) -> Optional[ElementInfo]:
+    def get_element(self, element_id: str) -> ElementInfo | None:
         """Query element info. Returns None if element not registered."""
         try:
             r = self._get(f"/ui/element/{element_id}")
@@ -340,8 +372,16 @@ class MultiScoperTestClient:
     def right_click(self, element_id: str) -> bool:
         return self._post_ok("/ui/rightClick", {"elementId": element_id})
 
-    def hover(self, element_id: str, duration_ms: int = 500) -> bool:
-        return self._post_ok("/ui/hover", {"elementId": element_id, "durationMs": duration_ms})
+    def hover(self, element_id: str, duration_ms: int = 500, offset: tuple[int, int] | None = None) -> bool:
+        """Hover the element at its centre, or at offset (x, y) in its local pixels.
+
+        Enter and move go to what a real pointer there is over (the deepest child
+        that takes the mouse), and the pointer leaves after duration_ms.
+        """
+        payload: dict[str, Any] = {"elementId": element_id, "durationMs": duration_ms}
+        if offset is not None:
+            payload.update(offsetX=offset[0], offsetY=offset[1])
+        return self._post_ok("/ui/hover", payload)
 
     def type_text(self, element_id: str, text: str) -> bool:
         return self._post_ok("/ui/typeText", {"elementId": element_id, "text": text})
@@ -358,13 +398,13 @@ class MultiScoperTestClient:
     def set_slider(self, element_id: str, value: float) -> bool:
         return self._post_ok("/ui/slider", {"elementId": element_id, "value": value})
 
-    def increment_slider(self, element_id: str) -> Optional[Dict]:
+    def increment_slider(self, element_id: str) -> dict | None:
         return self._post_json("/ui/slider/increment", {"elementId": element_id})
 
-    def decrement_slider(self, element_id: str) -> Optional[Dict]:
+    def decrement_slider(self, element_id: str) -> dict | None:
         return self._post_json("/ui/slider/decrement", {"elementId": element_id})
 
-    def reset_slider(self, element_id: str) -> Optional[Dict]:
+    def reset_slider(self, element_id: str) -> dict | None:
         return self._post_json("/ui/slider/reset", {"elementId": element_id})
 
     def toggle(self, element_id: str, state: bool) -> bool:
@@ -376,7 +416,7 @@ class MultiScoperTestClient:
     def drag_offset(self, element_id: str, dx: int, dy: int) -> bool:
         return self._post_ok("/ui/dragOffset", {"elementId": element_id, "deltaX": dx, "deltaY": dy})
 
-    def scroll(self, element_id: str, delta_y: float, delta_x: float = 0.0) -> Optional[Dict]:
+    def scroll(self, element_id: str, delta_y: float, delta_x: float = 0.0) -> dict | None:
         resp = self._post_json("/ui/scroll", {"elementId": element_id, "deltaY": delta_y, "deltaX": delta_x})
         if resp and resp.get("success"):
             return resp.get("data", {})
@@ -387,14 +427,10 @@ class MultiScoperTestClient:
 
     # ── Oscillator state ────────────────────────────────────────────
 
-    def get_oscillators(self) -> List[Dict]:
-        resp = self._get_json("/state/oscillators")
-        if resp and resp.get("success"):
-            data = resp.get("data", [])
-            return data if isinstance(data, list) else []
-        return []
+    def get_oscillators(self) -> list[dict]:
+        return self._get_list("/state/oscillators")
 
-    def get_oscillator_by_id(self, osc_id: str) -> Optional[Dict]:
+    def get_oscillator_by_id(self, osc_id: str) -> dict | None:
         for osc in self.get_oscillators():
             if osc.get("id") == osc_id:
                 return osc
@@ -408,9 +444,9 @@ class MultiScoperTestClient:
         colour: str = "",
         pane_id: str = "",
         mode: str = "FullStereo",
-    ) -> Optional[str]:
+    ) -> str | None:
         """Add oscillator via state API. Returns oscillator ID or None."""
-        payload: Dict[str, Any] = {"sourceId": source_id, "name": name, "mode": mode}
+        payload: dict[str, Any] = {"sourceId": source_id, "name": name, "mode": mode}
         if colour:
             payload["colour"] = colour
         if pane_id:
@@ -445,14 +481,10 @@ class MultiScoperTestClient:
 
     # ── Pane / Source state ─────────────────────────────────────────
 
-    def get_panes(self) -> List[Dict]:
-        resp = self._get_json("/state/panes")
-        if resp and resp.get("success"):
-            data = resp.get("data", [])
-            return data if isinstance(data, list) else []
-        return []
+    def get_panes(self) -> list[dict]:
+        return self._get_list("/state/panes")
 
-    def add_pane(self, name: str = "New Pane") -> Optional[str]:
+    def add_pane(self, name: str = "New Pane") -> str | None:
         """Add a new pane. Returns pane ID or None."""
         resp = self._post_json("/state/pane/add", {"name": name})
         if resp and resp.get("success"):
@@ -463,12 +495,8 @@ class MultiScoperTestClient:
         """Remove a pane by ID."""
         return self._post_ok("/state/pane/remove", {"id": pane_id})
 
-    def get_sources(self) -> List[Dict]:
-        resp = self._get_json("/state/sources")
-        if resp and resp.get("success"):
-            data = resp.get("data", [])
-            return data if isinstance(data, list) else []
-        return []
+    def get_sources(self) -> list[dict]:
+        return self._get_list("/state/sources")
 
     def get_first_source_id(self) -> str:
         """Return first source ID or raise if none available."""
@@ -491,7 +519,7 @@ class MultiScoperTestClient:
     def set_position(self, samples: int) -> bool:
         return self._post_ok("/transport/setPosition", {"samples": samples})
 
-    def get_transport_state(self) -> Optional[Dict]:
+    def get_transport_state(self) -> dict | None:
         resp = self._get_json("/transport/state")
         if resp and resp.get("success"):
             return resp.get("data", {})
@@ -508,84 +536,59 @@ class MultiScoperTestClient:
     # ── Track audio control ─────────────────────────────────────────
 
     def set_track_audio(
-        self, track_id: int, *, waveform: str = "sine",
-        frequency: float = 440.0, amplitude: float = 0.8
+        self,
+        track_id: int,
+        *,
+        waveform: str = "sine",
+        frequency: float = 440.0,
+        amplitude: float = 0.8,
+        stereo: str = "mono",
     ) -> bool:
+        """Set the track's test tone. waveform: "sine", "square", "saw", "triangle",
+        "noise", "silence" or "dc" (a constant level at amplitude); stereo: "mono"
+        (R = L), "antiphase" (R = -L) or "leftonly" (R silent). An unknown name fails."""
         return self._post_ok(
             f"/track/{track_id}/audio",
-            {"waveform": waveform, "frequency": frequency, "amplitude": amplitude},
+            {"waveform": waveform, "frequency": frequency, "amplitude": amplitude, "stereo": stereo},
         )
 
-    def get_track_info(self, track_id: int) -> Optional[Dict]:
+    def get_track_info(self, track_id: int) -> dict | None:
         resp = self._get_json(f"/track/{track_id}/info")
         if resp and resp.get("success"):
             return resp.get("data", {})
         return None
 
-    # ── Verification (server-side) ──────────────────────────────────
-
-    def verify_waveform_rendered(self, element_id: str, min_amplitude: float = 0.05) -> bool:
-        resp = self._post_json("/verify/waveform", {"elementId": element_id, "minAmplitude": min_amplitude})
-        if resp and resp.get("success"):
-            return resp.get("data", {}).get("pass", False)
-        return False
-
-    def verify_element_color(self, element_id: str, color_hex: str, tolerance: int = 10) -> bool:
-        resp = self._post_json("/verify/color", {
-            "elementId": element_id, "color": color_hex,
-            "tolerance": tolerance, "mode": "contains",
-        })
-        if resp and resp.get("success"):
-            return resp.get("data", {}).get("pass", False)
-        return False
-
-    def verify_element_bounds(self, element_id: str, width: int, height: int, tolerance: int = 5) -> Dict:
-        resp = self._post_json("/verify/bounds", {
-            "elementId": element_id, "width": width, "height": height, "tolerance": tolerance,
-        })
-        if resp and resp.get("success"):
-            return resp.get("data", {})
-        return {}
-
-    def verify_visible(self, element_id: str) -> bool:
-        """Server-side visibility verification (pixel-based, not DOM)."""
-        resp = self._post_json("/verify/visible", {"elementId": element_id})
-        if resp and resp.get("success"):
-            return resp.get("data", {}).get("pass", False)
-        return False
-
-    def analyze_waveform(self, element_id: str, bg_color: str = "#000000") -> Optional[Dict]:
-        """Server-side waveform analysis: amplitude, activity, zero crossings."""
-        resp = self._get_json(
-            f"/analyze/waveform?elementId={element_id}&backgroundColor={bg_color}"
-        )
-        if resp and resp.get("success"):
-            return resp.get("data", {})
-        return None
-
-    # ── Screenshots (last resort, for baselines only) ───────────────
+    # ── Screenshots (last resort) ────────────────────────────────────
 
     def take_screenshot(self, path: str, element: str = "window") -> bool:
         return self._post_ok("/screenshot", {"path": path, "element": element})
 
-    def compare_screenshot(self, element_id: str, baseline_path: str, tolerance: int = 5) -> Dict:
-        resp = self._post_json("/screenshot/compare", {
-            "elementId": element_id, "baseline": baseline_path, "tolerance": tolerance,
-        })
+    def capture_window(self, path: str, probe: dict[str, int] | None = None) -> dict[str, Any] | None:
+        """Screenshot the editor window and optionally sample a region of it.
+
+        `probe` is a rectangle {x, y, w, h} in editor coordinates; the response's
+        "probe" holds its median {r, g, b} and, under "brightest", its brightest
+        pixel. "method" is "nativeWindow" (includes
+        OpenGL output) or "componentSnapshot" (software paint only).
+        """
+        payload: dict[str, Any] = {"path": path, "element": "window"}
+        if probe is not None:
+            payload["probe"] = probe
+        resp = self._post_json("/screenshot", payload)
         if resp and resp.get("success"):
             return resp.get("data", {})
-        return {}
+        return None
 
     # ── Waveform state ─────────────────────────────────────────────
 
-    def get_waveform_state(self) -> Optional[Dict]:
+    def get_waveform_state(self) -> dict | None:
         """Get full waveform render state including per-pane waveform info."""
         resp = self._get_json("/waveform/state")
         if resp:
             return resp.get("data", resp)
         return None
 
-    def get_waveform_for_pane(self, pane_index: int = 0) -> List[Dict]:
+    def get_waveform_for_pane(self, pane_index: int = 0) -> list[dict]:
         """Get waveform info for a specific pane. Returns list of waveform dicts."""
         state = self.get_waveform_state()
         if state and "panes" in state and len(state["panes"]) > pane_index:
@@ -604,16 +607,14 @@ class MultiScoperTestClient:
         # Fall back to top-level displaySamples (from timing engine directly)
         return state.get("displaySamples", 0)
 
-    def wait_for_waveform_data(
-        self, pane_index: int = 0, timeout_s: float = 5.0
-    ) -> List[Dict]:
+    def wait_for_waveform_data(self, pane_index: int = 0, timeout_s: float = 5.0) -> list[dict]:
         """Wait until at least one waveform in the pane has data."""
+
         def check():
             wfs = self.get_waveform_for_pane(pane_index)
             return wfs if wfs and any(w.get("hasWaveformData") for w in wfs) else None
-        return self.wait_until(
-            check, timeout_s=timeout_s, desc="waveform data to be available"
-        )
+
+        return self.wait_until(check, timeout_s=timeout_s, desc="waveform data to be available")
 
     # ── Metrics ─────────────────────────────────────────────────────
 
@@ -626,13 +627,13 @@ class MultiScoperTestClient:
     def metrics_reset(self) -> bool:
         return self._post_ok("/metrics/reset")
 
-    def metrics_current(self) -> Optional[Dict]:
+    def metrics_current(self) -> dict | None:
         resp = self._get_json("/metrics/current")
         if resp and resp.get("success"):
             return resp.get("data", {})
         return None
 
-    def metrics_stats(self) -> Optional[Dict]:
+    def metrics_stats(self) -> dict | None:
         resp = self._get_json("/metrics/stats")
         if resp and resp.get("success"):
             return resp.get("data", {})
@@ -643,7 +644,7 @@ class MultiScoperTestClient:
     def focus(self, element_id: str) -> bool:
         return self._post_ok("/ui/focus", {"elementId": element_id})
 
-    def get_focused(self) -> Optional[Dict]:
+    def get_focused(self) -> dict | None:
         resp = self._get_json("/ui/focused")
         if resp and resp.get("success"):
             return resp.get("data", {})
@@ -657,14 +658,67 @@ class MultiScoperTestClient:
 
     # ── Diagnostic ─────────────────────────────────────────────────
 
-    def get_diagnostic_snapshot(self) -> Optional[Dict]:
+    def get_diagnostic_snapshot(self) -> dict | None:
         """Fetch the full diagnostic snapshot (all state in one call)."""
         resp = self._get_json("/diagnostic/snapshot")
         if resp and resp.get("success"):
             return resp.get("data", {})
         return None
 
-    def get_registered_element_ids(self) -> List[str]:
+    def wait_for_new_audio(self, samples: int | None = None, timeout_s: float = 5.0) -> None:
+        """Let the transport play `samples` more samples (default: one display window), so what is
+        measured or on screen holds only audio set before this call. Counts processed samples, not
+        wall time, so it holds on a loaded machine. The transport must be playing."""
+        snapshot = self.get_diagnostic_snapshot()
+        assert snapshot is not None, "diagnostic snapshot unavailable"
+        start = snapshot["transport"]["positionSamples"]
+        if samples is None:
+            samples = round(snapshot["timing"]["actualIntervalMs"] / 1000.0 * snapshot["daw"]["sampleRate"])
+
+        def played() -> float:
+            now = self.get_diagnostic_snapshot() or {}
+            return now.get("transport", {}).get("positionSamples", start) - start
+
+        self.wait_until(lambda: played() > samples, timeout_s=timeout_s, desc=f"{samples} samples of new audio")
+
+    def get_juce_assertions(self, after: int | None = None) -> dict | None:
+        """Failed JUCE assertions recorded by the harness.
+
+        Returns {"count": total so far, "assertions": [{"sequence", "message"}]};
+        the list holds the assertions numbered above `after` and is empty
+        when `after` is None.
+        """
+        params = {} if after is None else {"after": after}
+        resp = self._get_json("/diagnostic/assertions", params=params)
+        if resp and resp.get("success"):
+            return resp.get("data", {})
+        return None
+
+    def trigger_juce_assertion(self) -> bool:
+        """Make the harness fail a jassert on purpose (tests of the assertion guard)."""
+        return self._post_ok("/diagnostic/assertions/trigger")
+
+    def get_displayed_waveform(self, pane_index: int = 0, waveform_index: int = 0) -> dict | None:
+        """State of a waveform as the open editor displays it (gainLinear,
+        autoScale, mode, displayedPeaks, editorBounds, ...), or None while
+        that waveform does not exist."""
+        snapshot = self.get_diagnostic_snapshot() or {}
+        panes = snapshot.get("gui", {}).get("panes", [])
+        if pane_index >= len(panes):
+            return None
+        waveforms = panes[pane_index].get("waveforms", [])
+        if waveform_index >= len(waveforms):
+            return None
+        return waveforms[waveform_index]
+
+    def get_displayed_peaks(self, pane_index: int = 0, waveform_index: int = 0) -> dict | None:
+        """Peaks of what a waveform displays after its processing mode:
+        {"mode", "primary", "secondary"} (secondary None for single-channel
+        modes), or None while that waveform does not exist."""
+        wf = self.get_displayed_waveform(pane_index, waveform_index)
+        return None if wf is None else {"mode": wf["mode"], **wf["displayedPeaks"]}
+
+    def get_registered_element_ids(self) -> list[str]:
         """Return all currently registered element IDs."""
         resp = self._get_json("/ui/elements")
         if resp and resp.get("success"):
@@ -675,7 +729,7 @@ class MultiScoperTestClient:
 
     # ── Layout / column management ─────────────────────────────────
 
-    def get_layout_info(self) -> Optional[Dict]:
+    def get_layout_info(self) -> dict | None:
         """Get current column layout info (columns, paneCount, editor size)."""
         resp = self._get_json("/layout")
         if resp and resp.get("success"):
@@ -689,7 +743,7 @@ class MultiScoperTestClient:
             return resp.get("data", {}).get("status") == "ok"
         return False
 
-    def get_pane_layout(self) -> Optional[Dict]:
+    def get_pane_layout(self) -> dict | None:
         """Get per-pane bounds and column indices.
 
         Returns dict with:
@@ -711,15 +765,11 @@ class MultiScoperTestClient:
 
     # ── Multi-instance / Track lifecycle ──────────────────────────
 
-    def get_tracks(self) -> List[Dict]:
+    def get_tracks(self) -> list[dict]:
         """Get all tracks with indices, names, sourceIds, and editor state."""
-        resp = self._get_json("/daw/tracks")
-        if resp and resp.get("success"):
-            data = resp.get("data", [])
-            return data if isinstance(data, list) else []
-        return []
+        return self._get_list("/daw/tracks")
 
-    def add_track(self, name: str = "") -> Optional[Dict]:
+    def add_track(self, name: str = "") -> dict | None:
         """Add a new track at runtime. Returns {trackIndex, sourceId, name}."""
         resp = self._post_json("/daw/track/add", {"name": name})
         if resp and resp.get("success"):
@@ -732,13 +782,9 @@ class MultiScoperTestClient:
 
     # ── Track-scoped state ───────────────────────────────────────
 
-    def get_oscillators_for_track(self, track_id: int) -> List[Dict]:
+    def get_oscillators_for_track(self, track_id: int) -> list[dict]:
         """Get oscillators for a specific track's plugin instance."""
-        resp = self._get_json(f"/state/oscillators?trackId={track_id}")
-        if resp and resp.get("success"):
-            data = resp.get("data", [])
-            return data if isinstance(data, list) else []
-        return []
+        return self._get_list(f"/state/oscillators?trackId={track_id}")
 
     def add_oscillator_to_track(
         self,
@@ -748,10 +794,13 @@ class MultiScoperTestClient:
         name: str = "Test Oscillator",
         colour: str = "",
         mode: str = "FullStereo",
-    ) -> Optional[str]:
+    ) -> str | None:
         """Add oscillator to a specific track's plugin instance."""
-        payload: Dict[str, Any] = {
-            "sourceId": source_id, "name": name, "mode": mode, "trackId": track_id,
+        payload: dict[str, Any] = {
+            "sourceId": source_id,
+            "name": name,
+            "mode": mode,
+            "trackId": track_id,
         }
         if colour:
             payload["colour"] = colour
@@ -764,15 +813,11 @@ class MultiScoperTestClient:
         """Reset state for a specific track's plugin instance."""
         return self._post_ok(f"/state/reset?trackId={track_id}", {"trackId": track_id})
 
-    def get_panes_for_track(self, track_id: int) -> List[Dict]:
+    def get_panes_for_track(self, track_id: int) -> list[dict]:
         """Get panes for a specific track's plugin instance."""
-        resp = self._get_json(f"/state/panes?trackId={track_id}")
-        if resp and resp.get("success"):
-            data = resp.get("data", [])
-            return data if isinstance(data, list) else []
-        return []
+        return self._get_list(f"/state/panes?trackId={track_id}")
 
-    def get_waveform_state_for_track(self, track_id: int) -> Optional[Dict]:
+    def get_waveform_state_for_track(self, track_id: int) -> dict | None:
         """Get waveform state for a specific track's plugin instance."""
         resp = self._get_json(f"/waveform/state?trackId={track_id}")
         if resp:
@@ -788,7 +833,7 @@ class MultiScoperTestClient:
             {"elementId": element_id, "trackId": track_id},
         )
 
-    def get_element_for_track(self, element_id: str, track_id: int) -> Optional[ElementInfo]:
+    def get_element_for_track(self, element_id: str, track_id: int) -> ElementInfo | None:
         """Get element info scoped to a specific track's editor."""
         try:
             r = self._get(f"/ui/element/{element_id}?trackId={track_id}")
@@ -806,18 +851,35 @@ class MultiScoperTestClient:
 
     # ── Cross-instance queries ───────────────────────────────────
 
-    def get_source_for_track(self, track_id: int) -> Optional[str]:
+    def get_source_for_track(self, track_id: int) -> str | None:
         """Get the source ID registered by a specific track."""
         info = self.get_track_info(track_id)
         if info:
             return info.get("sourceId")
         return None
 
-    def wait_for_source_count(self, expected: int, timeout_s: float = 5.0) -> List[Dict]:
+    def wait_for_source_count(self, expected: int, timeout_s: float = 5.0) -> list[dict]:
         """Wait until the global source count reaches expected."""
+
         def check():
             sources = self.get_sources()
             return sources if len(sources) == expected else None
+
         return self.wait_until(
-            check, timeout_s=timeout_s, desc=f"source count to be {expected}",
+            check,
+            timeout_s=timeout_s,
+            desc=f"source count to be {expected}",
         )
+
+
+def displayed_peaks_match(
+    peaks: dict | None, mode: str, primary: float, secondary: float | None, tolerance: float = 0.06
+) -> bool:
+    """True when get_displayed_peaks() shows `mode` with these peaks; secondary
+    None means a single-channel display. The default tolerance covers the capture
+    decimation filter's ripple on a full-scale tone."""
+    if peaks is None or peaks["mode"] != mode or abs(peaks["primary"] - primary) > tolerance:
+        return False
+    if secondary is None:
+        return peaks["secondary"] is None
+    return peaks["secondary"] is not None and abs(peaks["secondary"] - secondary) <= tolerance

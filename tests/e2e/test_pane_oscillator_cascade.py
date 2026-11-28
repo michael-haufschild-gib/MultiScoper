@@ -26,9 +26,7 @@ class TestRemovePaneWithBoundOscillators:
     """When a pane is removed, bound oscillators must be handled
     coherently."""
 
-    def test_remove_non_last_pane_reassigns_or_orphans(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_remove_non_last_pane_reassigns_or_orphans(self, editor: MultiScoperTestClient, source_id: str):
         """Create two panes, one osc each, remove the first pane.
         The surviving osc in pane 2 must still be renderable; the
         osc in pane 1 must be reassigned OR orphaned — never leave
@@ -58,9 +56,8 @@ class TestRemovePaneWithBoundOscillators:
         # Oscillators must both still be valid objects in state.
         oscs = editor.get_oscillators()
         osc_ids = {o["id"] for o in oscs}
-        assert id_a in osc_ids and id_b in osc_ids, (
-            f"both oscillators must survive pane removal; got {osc_ids}"
-        )
+        assert id_a in osc_ids, f"both oscillators must survive pane removal; got {osc_ids}"
+        assert id_b in osc_ids, f"both oscillators must survive pane removal; got {osc_ids}"
 
         # The osc in pane 2 must still point at pane 2.
         remaining_pane_ids = {p["id"] for p in editor.get_panes()}
@@ -68,18 +65,14 @@ class TestRemovePaneWithBoundOscillators:
             # Every oscillator's paneId must now be valid (points to
             # a pane that exists) OR empty (orphaned but coherent).
             pid = osc.get("paneId", "")
-            assert pid == "" or pid in remaining_pane_ids, (
-                f"osc {osc['id']} has dangling paneId={pid!r}"
-            )
+            assert pid == "" or pid in remaining_pane_ids, f"osc {osc['id']} has dangling paneId={pid!r}"
 
 
 class TestRemoveLastPaneWithOscillators:
     """Removing the only pane with bound oscillators tests the edge
     case of "no valid pane remains"."""
 
-    def test_remove_last_pane_is_refused_cleanly(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_remove_last_pane_is_refused_cleanly(self, editor: MultiScoperTestClient, source_id: str):
         """The server MUST refuse to remove the last pane — this is the
         guard that prevents the "null pane context" path in the UI
         refresh from ever running in production. The test previously
@@ -103,18 +96,13 @@ class TestRemoveLastPaneWithOscillators:
 
         # Post-condition: pane still there, oscillator still there and bound to it.
         panes_after = editor.get_panes()
-        assert len(panes_after) == 1, (
-            f"Refused removal must not mutate state; pane count={len(panes_after)}"
-        )
-        assert panes_after[0]["id"] == panes[0]["id"], (
-            "Same pane must still exist after refused removal"
-        )
+        assert len(panes_after) == 1, f"Refused removal must not mutate state; pane count={len(panes_after)}"
+        assert panes_after[0]["id"] == panes[0]["id"], "Same pane must still exist after refused removal"
 
         oscs = editor.get_oscillators()
         assert len(oscs) == 1, "Oscillator must survive the refused removal"
         assert oscs[0].get("paneId") == panes[0]["id"], (
-            f"Oscillator's paneId should still point at the surviving pane, "
-            f"got {oscs[0].get('paneId')!r}"
+            f"Oscillator's paneId should still point at the surviving pane, got {oscs[0].get('paneId')!r}"
         )
 
         # Harness must stay responsive.
@@ -124,13 +112,11 @@ class TestRemoveLastPaneWithOscillators:
 class TestPaneCountAfterMixedAddRemove:
     """Add/remove a sequence of panes and verify count invariants."""
 
-    def test_add_remove_pane_cycle(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_add_remove_pane_cycle(self, editor: MultiScoperTestClient, source_id: str):
         """Verify that N adds followed by N removes returns to the
         original pane count.  Bug caught: add_pane leaks a pane after
         a remove_pane (orphan state entry)."""
-        osc_id = editor.add_oscillator(source_id, name="Seed")
+        assert editor.add_oscillator(source_id, name="Seed")
         editor.wait_for_oscillator_count(1, timeout_s=3.0)
         baseline_count = len(editor.get_panes())
 

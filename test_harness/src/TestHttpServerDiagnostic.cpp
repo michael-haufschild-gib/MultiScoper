@@ -30,8 +30,8 @@ namespace
 
 json snapshotOscillators(MultiScoperPluginProcessor& processor)
 {
-    auto& state = processor.getState();
-    auto oscillators = state.getOscillators();
+    auto const& state = processor.getState();
+    auto const oscillators = state.getOscillators();
     json arr = json::array();
 
     for (const auto& osc : oscillators)
@@ -48,7 +48,7 @@ json snapshotOscillators(MultiScoperPluginProcessor& processor)
         j["lineWidth"] = osc.getLineWidth();
 
         // Capture buffer stats for this oscillator's source
-        auto buffer = processor.getBuffer(osc.getSourceId());
+        auto const buffer = processor.getBuffer(osc.getSourceId());
         if (buffer)
         {
             auto available = static_cast<int64_t>(buffer->getAvailableSamples());
@@ -75,7 +75,7 @@ json snapshotOscillators(MultiScoperPluginProcessor& processor)
 
 json snapshotPanes(const MultiScoperState& state)
 {
-    auto& layoutManager = state.getLayoutManager();
+    const auto& layoutManager = state.getLayoutManager();
     json arr = json::array();
     for (const auto& pane : layoutManager.getPanes())
     {
@@ -90,7 +90,7 @@ json snapshotPanes(const MultiScoperState& state)
 
 json snapshotTransport(TestDAW& daw)
 {
-    auto& transport = daw.getTransport();
+    auto const& transport = daw.getTransport();
     return {{"playing", transport.isPlaying()},
             {"bpm", transport.getBpm()},
             {"positionSamples", transport.getPositionSamples()},
@@ -99,9 +99,9 @@ json snapshotTransport(TestDAW& daw)
 
 json snapshotTiming(MultiScoperPluginProcessor& processor)
 {
-    auto& timingEngine = processor.getTimingEngine();
+    auto const& timingEngine = processor.getTimingEngine();
     auto config = timingEngine.getConfig();
-    double sr = processor.getSampleRate();
+    double const sr = processor.getSampleRate();
     return {{"mode", config.timingMode == TimingMode::TIME ? "TIME" : "MELODIC"},
             {"timeIntervalMs", config.timeIntervalMs},
             {"actualIntervalMs", config.actualIntervalMs},
@@ -110,13 +110,15 @@ json snapshotTiming(MultiScoperPluginProcessor& processor)
             {"hostBPM", config.hostBPM},
             {"hostSyncEnabled", config.hostSyncEnabled},
             {"displaySamples", timingEngine.getDisplaySampleCount(sr)},
-            {"triggerMode", static_cast<int>(config.triggerMode)}};
+            {"triggerMode", static_cast<int>(config.triggerMode)},
+            {"triggerThreshold", config.triggerThreshold},
+            {"triggerHysteresis", config.triggerHysteresis}};
 }
 
-json snapshotSources(IInstanceRegistry& registry)
+json snapshotSources(IInstanceRegistry const& registry)
 {
     json arr = json::array();
-    auto allSources = registry.getAllSources();
+    auto const allSources = registry.getAllSources();
     for (const auto& s : allSources)
     {
         arr.push_back({{"id", s.sourceId.id.toStdString()},
@@ -130,7 +132,7 @@ json snapshotSources(IInstanceRegistry& registry)
 json snapshotUI()
 {
     auto& registry = TestElementRegistry::getInstance();
-    auto elements = registry.getAllElements();
+    auto const elements = registry.getAllElements();
     json ids = json::array();
     for (const auto& [id, _] : elements)
         ids.push_back(id.toStdString());
@@ -149,7 +151,7 @@ json snapshotMetrics(TestMetrics& metrics)
 
 json snapshotLogs()
 {
-    auto entries = TestLogCapture::getInstance().getRecentLogs(50);
+    auto const entries = TestLogCapture::getInstance().getRecentLogs(50);
     json arr = json::array();
     for (const auto& e : entries)
     {
@@ -165,15 +167,15 @@ json snapshotAudioGenerators(TestDAW& daw)
     // (`arr`, `done`) are heap-owned via shared_ptr so the MT lambda is safe
     // even if we return early on timeout. `&daw` is fine: TestDAW has
     // process lifetime (owned by the application).
-    auto arr = std::make_shared<json>(json::array());
-    auto done = std::make_shared<juce::WaitableEvent>();
-    juce::MessageManager::callAsync([&daw, arr, done]() {
+    auto const arr = std::make_shared<json>(json::array());
+    auto const done = std::make_shared<juce::WaitableEvent>();
+    juce::MessageManager::callAsync([&daw, arr, done] {
         for (int i = 0; i < daw.getNumTracks(); ++i)
         {
             auto* track = daw.getTrack(i);
             if (!track)
                 continue;
-            auto& gen = track->getAudioGenerator();
+            auto const& gen = track->getAudioGenerator();
             arr->push_back({{"track", i},
                             {"waveform", TestAudioGenerator::waveformToString(gen.getWaveform()).toStdString()},
                             {"frequency", gen.getFrequency()},
@@ -206,21 +208,76 @@ json serializeWaveformState(WaveformComponent* wf, const Oscillator* osc)
     j["showGrid"] = wf->isGridVisible();
     j["autoScale"] = wf->isAutoScaleEnabled();
     j["holdDisplay"] = wf->isHoldDisplayEnabled();
+    const auto history = wf->getHistoryView();
+    j["history"] = history ? json{{"offsetSeconds", history->offsetSeconds}, {"lengthSeconds", history->lengthSeconds}}
+                           : json(nullptr);
     j["gainLinear"] = wf->getGainLinear();
+    j["signalScale"] = wf->getSignalScale();
     j["opacity"] = wf->getOpacity();
     j["lineWidth"] = wf->getLineWidth();
+    j["visualPresetId"] = wf->getVisualPresetId().toStdString();
+    j["shaderId"] = wf->getShaderId().toStdString();
     j["displaySamples"] = wf->getDisplaySamples();
     j["processingMode"] = static_cast<int>(wf->getProcessingMode());
-    auto c = wf->getColour();
+    j["mode"] = processingModeToString(wf->getProcessingMode()).toStdString();
+    const auto displayed = wf->getDisplayedPeaks();
+    j["displayedPeaks"] = {{"primary", displayed.primary},
+                           {"secondary", displayed.secondary ? json(*displayed.secondary) : json(nullptr)}};
+    const auto trigger = wf->getTrigger();
+    j["triggerEnabled"] = trigger.enabled;
+    j["triggerEdge"] = triggerEdgeToString(trigger.edge).toStdString();
+    j["triggerLevel"] = trigger.level;
+    j["frameTriggered"] = wf->isFrameTriggered();
+    const auto correlation = wf->getCorrelation();
+    j["correlation"] = correlation ? json(*correlation) : json(nullptr);
+    auto const c = wf->getColour();
     j["colour"] = {{"r", c.getRed()}, {"g", c.getGreen()}, {"b", c.getBlue()}, {"a", c.getAlpha()}};
-    auto bounds = wf->getBounds();
+    auto const bounds = wf->getBounds();
     j["bounds"] = {{"x", bounds.getX()}, {"y", bounds.getY()}, {"w", bounds.getWidth()}, {"h", bounds.getHeight()}};
     return j;
 }
 
+json rectJson(juce::Rectangle<int> r)
+{
+    return {{"x", r.getX()}, {"y", r.getY()}, {"w", r.getWidth()}, {"h", r.getHeight()}};
+}
+
+json serializeGpuStatus(const GpuStatus& gpu)
+{
+    return {{"contextReady", gpu.contextReady},
+            {"engineReady", gpu.engineReady},
+            {"glMajor", gpu.glMajor},
+            {"glMinor", gpu.glMinor},
+            {"coreProfile", gpu.coreProfile}};
+}
+
+json serializePane(MultiScoperPluginEditor const& editor, PaneComponent const& pane, size_t index)
+{
+    json paneJson;
+    paneJson["index"] = index;
+    paneJson["paneId"] = pane.getPaneId().id.toStdString();
+    paneJson["oscillatorCount"] = pane.getOscillatorCount();
+    paneJson["bounds"] = rectJson(pane.getBounds());
+
+    json waveformsArr = json::array();
+    for (size_t wi = 0; wi < pane.getOscillatorCount(); ++wi)
+    {
+        auto* wf = pane.getWaveformAt(wi);
+        const auto* osc = pane.getOscillatorAt(wi);
+        if (wf == nullptr || osc == nullptr)
+            continue;
+        auto wfJson = serializeWaveformState(wf, osc);
+        // Plot area in editor coordinates, for pixel checks on window screenshots
+        wfJson["editorBounds"] = rectJson(editor.getLocalArea(wf, wf->getLocalBounds()));
+        waveformsArr.push_back(std::move(wfJson));
+    }
+    paneJson["waveforms"] = std::move(waveformsArr);
+    return paneJson;
+}
+
 } // anonymous namespace
 
-json snapshotGUI(TestDAW& daw)
+static json snapshotGUI(TestDAW& daw)
 {
     // Must read WaveformComponent state on the message thread. Outputs
     // (`result`, `done`) are heap-owned via shared_ptr so the MT lambda is
@@ -229,13 +286,13 @@ json snapshotGUI(TestDAW& daw)
     // Fetch the editor pointer inside the MT lambda. Reading it here on the
     // HTTP worker thread and capturing across the dispatch could land us on
     // a stale pointer if the editor is closed between post and execution.
-    auto result = std::make_shared<json>();
+    auto const result = std::make_shared<json>();
     (*result)["editorOpen"] = false;
 
-    auto done = std::make_shared<juce::WaitableEvent>();
-    juce::MessageManager::callAsync([&daw, result, done]() {
-        auto* editor = daw.getPrimaryEditor();
-        auto* multiscoperEditor = dynamic_cast<MultiScoperPluginEditor*>(editor);
+    auto const done = std::make_shared<juce::WaitableEvent>();
+    juce::MessageManager::callAsync([&daw, result, done] {
+        auto const* editor = daw.getPrimaryEditor();
+        auto const* multiscoperEditor = dynamic_cast<const MultiScoperPluginEditor*>(editor);
         if (!multiscoperEditor)
         {
             done->signal();
@@ -243,34 +300,16 @@ json snapshotGUI(TestDAW& daw)
         }
 
         (*result)["editorOpen"] = true;
+        (*result)["editorSize"] = {{"w", multiscoperEditor->getWidth()}, {"h", multiscoperEditor->getHeight()}};
+        (*result)["gpu"] = serializeGpuStatus(multiscoperEditor->getGpuStatus());
+        (*result)["tooltipsShown"] = multiscoperEditor->areTooltipsShown();
+        (*result)["statusBarShown"] = multiscoperEditor->isStatusBarShown();
         const auto& paneComponents = multiscoperEditor->getPaneComponents();
         json panesArr = json::array();
-
         for (size_t pi = 0; pi < paneComponents.size(); ++pi)
         {
-            auto* pane = paneComponents[pi].get();
-            if (!pane)
-                continue;
-            json paneJson;
-            paneJson["index"] = pi;
-            paneJson["paneId"] = pane->getPaneId().id.toStdString();
-            paneJson["oscillatorCount"] = pane->getOscillatorCount();
-            auto paneBounds = pane->getBounds();
-            paneJson["bounds"] = {{"x", paneBounds.getX()},
-                                  {"y", paneBounds.getY()},
-                                  {"w", paneBounds.getWidth()},
-                                  {"h", paneBounds.getHeight()}};
-
-            json waveformsArr = json::array();
-            for (size_t wi = 0; wi < pane->getOscillatorCount(); ++wi)
-            {
-                auto* wf = pane->getWaveformAt(wi);
-                auto* osc = pane->getOscillatorAt(wi);
-                if (wf && osc)
-                    waveformsArr.push_back(serializeWaveformState(wf, osc));
-            }
-            paneJson["waveforms"] = waveformsArr;
-            panesArr.push_back(paneJson);
+            if (auto const* pane = paneComponents[pi].get())
+                panesArr.push_back(serializePane(*multiscoperEditor, *pane, pi));
         }
         (*result)["panes"] = panesArr;
         done->signal();
@@ -287,6 +326,39 @@ json snapshotGUI(TestDAW& daw)
     return *result;
 }
 
+void TestHttpServer::setupDiagnosticRoutes()
+{
+    // Complete state dump for AI agent consumption
+    server_->Get("/diagnostic/snapshot",
+                 [this](const httplib::Request& req, httplib::Response& res) { handleDiagnosticSnapshot(req, res); });
+
+    // Failed JUCE assertions; conftest fails the test during which one fired
+    server_->Get("/diagnostic/assertions",
+                 [this](const httplib::Request& req, httplib::Response& res) { handleAssertions(req, res); });
+
+    // Fails a jassert on purpose, so the suite can prove assertions reach it
+    server_->Post("/diagnostic/assertions/trigger", [this](const httplib::Request&, httplib::Response& res) {
+        jassertfalse;
+        res.set_content(successResponse({{"count", TestLogCapture::getInstance().getAssertionCount()}}).dump(),
+                        "application/json");
+    });
+}
+
+void TestHttpServer::handleAssertions(const httplib::Request& req, httplib::Response& res)
+{
+    // ?after=N lists the assertions numbered above N; without it only the count is returned
+    const auto& log = TestLogCapture::getInstance();
+    json assertions = json::array();
+    if (req.has_param("after"))
+    {
+        const auto after = juce::String(req.get_param_value("after")).getLargeIntValue();
+        for (const auto& record : log.getAssertionsAfter(after))
+            assertions.push_back({{"sequence", record.sequence}, {"message", record.message}});
+    }
+    res.set_content(successResponse({{"count", log.getAssertionCount()}, {"assertions", assertions}}).dump(),
+                    "application/json");
+}
+
 void TestHttpServer::handleDiagnosticSnapshot(const httplib::Request& req, httplib::Response& res)
 {
     try
@@ -295,7 +367,7 @@ void TestHttpServer::handleDiagnosticSnapshot(const httplib::Request& req, httpl
         if (!trackIdOpt)
             return;
         const int trackId = *trackIdOpt;
-        auto data = std::make_shared<json>();
+        auto const data = std::make_shared<json>();
 
         // Snapshots that read plugin state (oscillators / panes / timing /
         // sources) must run on the message thread: add/remove track and
@@ -319,6 +391,12 @@ void TestHttpServer::handleDiagnosticSnapshot(const httplib::Request& req, httpl
             return;
 
         (*data)["transport"] = snapshotTransport(daw_);
+        // Atomics only: safe from the HTTP thread. processedTicks advancing
+        // separates "audio stopped" from "audio runs but capture stays empty".
+        (*data)["daw"] = {{"sampleRate", daw_.getSampleRate()},
+                          {"bufferSize", daw_.getBufferSize()},
+                          {"processedTicks", daw_.getProcessedTickCount()},
+                          {"audioThreadPrepare", daw_.isAudioThreadPrepareMode()}};
         (*data)["audioGenerators"] = snapshotAudioGenerators(daw_);
         (*data)["ui"] = snapshotUI();
         (*data)["gui"] = snapshotGUI(daw_);

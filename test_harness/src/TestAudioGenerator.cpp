@@ -9,6 +9,26 @@
 namespace multiscoper::test
 {
 
+namespace
+{
+
+/// Gain of the right channel relative to the left, which always carries the tone.
+float rightChannelGain(StereoImage image)
+{
+    switch (image)
+    {
+        case StereoImage::AntiPhase:
+            return -1.0f;
+        case StereoImage::LeftOnly:
+            return 0.0f;
+        case StereoImage::Mono:
+            break;
+    }
+    return 1.0f;
+}
+
+} // namespace
+
 TestAudioGenerator::TestAudioGenerator() : rng_(std::random_device{}()) {}
 
 void TestAudioGenerator::prepare(double sampleRate)
@@ -27,9 +47,18 @@ void TestAudioGenerator::generateBlock(juce::AudioBuffer<float>& buffer)
     const float amp = amplitude_.load();
     const Waveform wf = waveform_.load();
     const int burst = burstSamples_.load();
+    const StereoImage image = stereoImage_.load();
+    const float rightGain = rightChannelGain(image);
+    const bool tonal = wf != Waveform::Noise && wf != Waveform::Silence;
 
     // Update phase increment in case frequency changed (sampleRate_ validated in prepare()).
     // Snapshot the atomic into a local so the per-sample loop below doesn't reload.
+    if (restartPending_.exchange(false, std::memory_order_acq_rel))
+    {
+        phase_ = 0.0;
+        burstCounter_ = 0;
+    }
+
     const double sr = sampleRate_.load(std::memory_order_relaxed);
     double phaseInc = phaseIncrement_.load(std::memory_order_relaxed);
     if (sr > 0.0)
@@ -40,44 +69,36 @@ void TestAudioGenerator::generateBlock(juce::AudioBuffer<float>& buffer)
 
     for (int sample = 0; sample < numSamples; ++sample)
     {
-        float value = 0.0f;
+        const float value = nextGatedSample(amp, burst);
 
-        // Check burst mode
-        if (burst > 0)
-        {
-            if (burstCounter_ >= burst)
-            {
-                generating_.store(false);
-                value = 0.0f;
-            }
-            else
-            {
-                generating_.store(true);
-                value = generateSample() * amp;
-                burstCounter_++;
-            }
-        }
-        else
-        {
-            generating_.store(true);
-            value = generateSample() * amp;
-        }
-
-        // Write to all channels
+        // Left carries the tone; the right channel follows the stereo image
         for (int ch = 0; ch < numChannels; ++ch)
-        {
-            buffer.setSample(ch, sample, value);
-        }
+            buffer.setSample(ch, sample, ch == 1 ? value * rightGain : value);
 
         // Advance phase (for tonal waveforms) using the snapshotted
         // phaseInc — avoids per-sample atomic loads.
-        if (wf != Waveform::Noise && wf != Waveform::Silence)
-        {
-            phase_ += phaseInc;
-            if (phase_ >= 1.0)
-                phase_ -= 1.0;
-        }
+        if (tonal)
+            advancePhase(phaseInc);
     }
+}
+
+float TestAudioGenerator::nextGatedSample(float amplitude, int burstLength)
+{
+    // A burst sounds for burstLength samples after each restart, then stays silent
+    bool const sounding = burstLength <= 0 || burstCounter_ < burstLength;
+    generating_.store(sounding);
+    if (!sounding)
+        return 0.0f;
+    if (burstLength > 0)
+        ++burstCounter_;
+    return generateSample() * amplitude;
+}
+
+void TestAudioGenerator::advancePhase(double increment)
+{
+    phase_ += increment;
+    if (phase_ >= 1.0)
+        phase_ -= 1.0;
 }
 
 float TestAudioGenerator::generateSample()
@@ -99,14 +120,16 @@ float TestAudioGenerator::generateSample()
         {
             if (phase_ < 0.25)
                 return static_cast<float>(4.0 * phase_);
-            else if (phase_ < 0.75)
+            if (phase_ < 0.75)
                 return static_cast<float>(2.0 - 4.0 * phase_);
-            else
-                return static_cast<float>(4.0 * phase_ - 4.0);
+            return static_cast<float>(4.0 * phase_ - 4.0);
         }
 
         case Waveform::Noise:
             return noiseDist_(rng_);
+
+        case Waveform::Dc:
+            return 1.0f;
 
         case Waveform::Silence:
         default:
@@ -131,17 +154,14 @@ void TestAudioGenerator::setAmplitude(float gain) { amplitude_.store(juce::jlimi
 void TestAudioGenerator::setBurstSamples(int samples)
 {
     burstSamples_.store(std::max(0, samples));
-    if (samples > 0)
-    {
-        burstCounter_ = 0;
-        generating_.store(true);
-    }
+    // A new burst (or leaving burst mode) starts sounding at the next block.
+    restartPending_.store(true, std::memory_order_release);
+    generating_.store(true);
 }
 
 void TestAudioGenerator::reset()
 {
-    phase_ = 0.0;
-    burstCounter_ = 0;
+    restartPending_.store(true, std::memory_order_release);
     generating_.store(true);
 }
 
@@ -161,27 +181,32 @@ juce::String TestAudioGenerator::waveformToString(Waveform wf)
             return "noise";
         case Waveform::Silence:
             return "silence";
+        case Waveform::Dc:
+            return "dc";
         default:
             return "unknown";
     }
 }
 
-Waveform TestAudioGenerator::stringToWaveform(const juce::String& str)
+std::optional<Waveform> TestAudioGenerator::stringToWaveform(const juce::String& str)
 {
-    auto lower = str.toLowerCase();
-    if (lower == "sine")
-        return Waveform::Sine;
-    if (lower == "square")
-        return Waveform::Square;
-    if (lower == "saw")
-        return Waveform::Saw;
-    if (lower == "triangle")
-        return Waveform::Triangle;
-    if (lower == "noise")
-        return Waveform::Noise;
-    if (lower == "silence")
-        return Waveform::Silence;
-    return Waveform::Silence;
+    for (auto const wf : {Waveform::Sine, Waveform::Square, Waveform::Saw, Waveform::Triangle, Waveform::Noise,
+                          Waveform::Silence, Waveform::Dc})
+        if (str.equalsIgnoreCase(waveformToString(wf)))
+            return wf;
+    return std::nullopt;
+}
+
+std::optional<StereoImage> TestAudioGenerator::stringToStereoImage(const juce::String& str)
+{
+    auto const lower = str.toLowerCase();
+    if (lower == "mono")
+        return StereoImage::Mono;
+    if (lower == "antiphase")
+        return StereoImage::AntiPhase;
+    if (lower == "leftonly")
+        return StereoImage::LeftOnly;
+    return std::nullopt;
 }
 
 } // namespace multiscoper::test

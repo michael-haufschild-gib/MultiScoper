@@ -16,23 +16,21 @@ What bugs these tests catch:
 
 import pytest
 from multiscoper_test_utils import MultiScoperTestClient
-from page_objects import StateManager, TransportControl
+from page_objects import StateManager
 
 
 class TestOrderIndexIntegrity:
     """Verify oscillator order indices remain valid after complex operations."""
 
-    def test_indices_contiguous_after_alternating_add_delete(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_indices_contiguous_after_alternating_add_delete(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: adding oscillator A, B, C, deleting B, adding D produces
         order indices [0, 2, 3] instead of [0, 1, 2] because the delete
         did not compact the indices.
         """
-        id_a = editor.add_oscillator(source_id, name="Idx A")
+        assert editor.add_oscillator(source_id, name="Idx A")
         id_b = editor.add_oscillator(source_id, name="Idx B")
-        id_c = editor.add_oscillator(source_id, name="Idx C")
+        assert editor.add_oscillator(source_id, name="Idx C")
         editor.wait_for_oscillator_count(3, timeout_s=5.0)
 
         # Delete middle
@@ -47,16 +45,10 @@ class TestOrderIndexIntegrity:
         oscs = editor.get_oscillators()
         indices = sorted(o.get("orderIndex", -1) for o in oscs)
 
-        assert all(i >= 0 for i in indices), (
-            f"All indices must be non-negative: {indices}"
-        )
-        assert len(set(indices)) == 3, (
-            f"Indices must be unique: {indices}"
-        )
+        assert all(i >= 0 for i in indices), f"All indices must be non-negative: {indices}"
+        assert len(set(indices)) == 3, f"Indices must be unique: {indices}"
 
-    def test_indices_survive_reorder_then_delete(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_indices_survive_reorder_then_delete(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: reordering oscillators then deleting one produces
         duplicate or negative order indices because the reorder updates
@@ -80,20 +72,14 @@ class TestOrderIndexIntegrity:
 
         oscs_after = editor.get_oscillators()
         indices = [o.get("orderIndex", -1) for o in oscs_after]
-        assert all(i >= 0 for i in indices), (
-            f"All indices must be non-negative after reorder+delete: {indices}"
-        )
-        assert len(set(indices)) == len(indices), (
-            f"Indices must be unique after reorder+delete: {indices}"
-        )
+        assert all(i >= 0 for i in indices), f"All indices must be non-negative after reorder+delete: {indices}"
+        assert len(set(indices)) == len(indices), f"Indices must be unique after reorder+delete: {indices}"
 
 
 class TestSnapshotStateConsistency:
     """Verify diagnostic snapshot stays consistent with state API."""
 
-    def test_snapshot_matches_after_rapid_operations(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_snapshot_matches_after_rapid_operations(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: diagnostic snapshot caches state and does not invalidate
         when rapid add/update/delete operations run, causing the snapshot
@@ -108,7 +94,7 @@ class TestSnapshotStateConsistency:
         editor.delete_oscillator(id2)
         editor.wait_for_oscillator_count(1, timeout_s=3.0)
 
-        id3 = editor.add_oscillator(source_id, name="Snap Rapid 3", mode="Mid")
+        assert editor.add_oscillator(source_id, name="Snap Rapid 3", mode="Mid")
         editor.wait_for_oscillator_count(2, timeout_s=3.0)
 
         # Compare snapshot with state API
@@ -120,21 +106,15 @@ class TestSnapshotStateConsistency:
         snap_oscs = snap.get("oscillators", [])
 
         assert len(snap_oscs) == len(state_oscs), (
-            f"Snapshot osc count ({len(snap_oscs)}) must match "
-            f"state API ({len(state_oscs)})"
+            f"Snapshot osc count ({len(snap_oscs)}) must match state API ({len(state_oscs)})"
         )
 
         # Verify properties match
         state_names = sorted(o["name"] for o in state_oscs)
         snap_names = sorted(o.get("name", "") for o in snap_oscs)
-        assert state_names == snap_names, (
-            f"Snapshot names must match state API: "
-            f"state={state_names}, snap={snap_names}"
-        )
+        assert state_names == snap_names, f"Snapshot names must match state API: state={state_names}, snap={snap_names}"
 
-    def test_snapshot_timing_matches_after_mode_switch(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_snapshot_timing_matches_after_mode_switch(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: switching timing mode does not update the snapshot's
         timing section, causing scenario tests to see stale mode.
@@ -162,17 +142,13 @@ class TestSnapshotStateConsistency:
 
         snap_mode = snap.get("timing", {}).get("mode", "")
         # The mode should be MELODIC (or equivalent)
-        assert snap_mode != "", (
-            "Snapshot timing mode must not be empty after mode switch"
-        )
+        assert snap_mode != "", "Snapshot timing mode must not be empty after mode switch"
 
 
 class TestPaneIntegrity:
     """Verify pane-oscillator relationships remain valid under stress."""
 
-    def test_all_oscillators_have_valid_pane_after_operations(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_all_oscillators_have_valid_pane_after_operations(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: sequence of add pane, move oscillator, remove pane,
         add oscillator leaves some oscillators with orphaned paneIds.
@@ -194,7 +170,8 @@ class TestPaneIntegrity:
         editor.move_oscillator(ids[1], pane2_id)
         editor.wait_until(
             lambda: editor.get_oscillator_by_id(ids[1]).get("paneId") == pane2_id,
-            timeout_s=3.0, desc="oscillator move to pane 2",
+            timeout_s=3.0,
+            desc="oscillator move to pane 2",
         )
 
         # Remove pane 2
@@ -209,13 +186,10 @@ class TestPaneIntegrity:
         pane_ids = {p["id"] for p in editor.get_panes()}
         for osc in editor.get_oscillators():
             assert osc.get("paneId") in pane_ids, (
-                f"Oscillator '{osc['name']}' has orphaned paneId "
-                f"'{osc.get('paneId')}'. Valid panes: {pane_ids}"
+                f"Oscillator '{osc['name']}' has orphaned paneId '{osc.get('paneId')}'. Valid panes: {pane_ids}"
             )
 
-    def test_pane_oscillator_count_consistent(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_pane_oscillator_count_consistent(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: waveform state pane oscillator count does not match
         the actual number of oscillators assigned to that pane,
@@ -245,17 +219,14 @@ class TestPaneIntegrity:
                 pane_id = panes[i]["id"] if i < len(panes) else "unknown"
                 expected = osc_per_pane.get(pane_id, 0)
                 assert reported_count == expected, (
-                    f"Pane {i} reports {reported_count} oscillators in "
-                    f"waveform state but state API shows {expected}"
+                    f"Pane {i} reports {reported_count} oscillators in waveform state but state API shows {expected}"
                 )
 
 
 class TestSaveLoadCornerCases:
     """State save/load edge cases that expose serialization bugs."""
 
-    def test_save_with_hidden_oscillator_roundtrips(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_save_with_hidden_oscillator_roundtrips(self, editor: MultiScoperTestClient, source_id: str, tmp_path):
         """
         Bug caught: visible=false not serialized to XML, so hidden
         oscillators become visible after load.
@@ -267,20 +238,17 @@ class TestSaveLoadCornerCases:
         editor.update_oscillator(osc_id, visible=False)
         editor.wait_until(
             lambda: not editor.get_oscillator_by_id(osc_id).get("visible", True),
-            timeout_s=2.0, desc="oscillator hidden",
+            timeout_s=2.0,
+            desc="oscillator hidden",
         )
 
         state_mgr = StateManager(editor)
-        oscs = state_mgr.save_load_roundtrip(
-            "/tmp/multiscoper_e2e_hidden_save.xml", 1
-        )
+        oscs = state_mgr.save_load_roundtrip(str(tmp_path / "multiscoper_e2e_hidden_save.xml"), 1)
 
-        assert oscs[0].get("visible") is False, (
-            f"visible=false must survive save/load, got {oscs[0].get('visible')}"
-        )
+        assert oscs[0].get("visible") is False, f"visible=false must survive save/load, got {oscs[0].get('visible')}"
 
     def test_save_with_custom_opacity_linewidth_roundtrips(
-        self, editor: MultiScoperTestClient, source_id: str
+        self, editor: MultiScoperTestClient, source_id: str, tmp_path
     ):
         """
         Bug caught: float properties (opacity, lineWidth) serialized with
@@ -297,30 +265,26 @@ class TestSaveLoadCornerCases:
         lw_before = osc_before.get("lineWidth")
 
         state_mgr = StateManager(editor)
-        oscs = state_mgr.save_load_roundtrip(
-            "/tmp/multiscoper_e2e_float_props.xml", 1
-        )
+        oscs = state_mgr.save_load_roundtrip(str(tmp_path / "multiscoper_e2e_float_props.xml"), 1)
 
         if opacity_before is not None:
             assert abs(oscs[0].get("opacity", 0) - opacity_before) < 0.05, (
-                f"Opacity must survive roundtrip: before={opacity_before}, "
-                f"after={oscs[0].get('opacity')}"
+                f"Opacity must survive roundtrip: before={opacity_before}, after={oscs[0].get('opacity')}"
             )
         if lw_before is not None:
             assert abs(oscs[0].get("lineWidth", 0) - lw_before) < 0.1, (
-                f"lineWidth must survive roundtrip: before={lw_before}, "
-                f"after={oscs[0].get('lineWidth')}"
+                f"lineWidth must survive roundtrip: before={lw_before}, after={oscs[0].get('lineWidth')}"
             )
 
     def test_save_load_with_multiple_panes_and_moved_oscillators(
-        self, editor: MultiScoperTestClient, source_id: str
+        self, editor: MultiScoperTestClient, source_id: str, tmp_path
     ):
         """
         Bug caught: oscillators moved between panes have their new paneId
         serialized but the moved-from pane's oscillator list is not updated,
         causing the load to place them in both panes (or neither).
         """
-        id1 = editor.add_oscillator(source_id, name="MultiPane A")
+        assert editor.add_oscillator(source_id, name="MultiPane A")
         id2 = editor.add_oscillator(source_id, name="MultiPane B")
         editor.wait_for_oscillator_count(2, timeout_s=3.0)
 
@@ -332,46 +296,37 @@ class TestSaveLoadCornerCases:
         editor.move_oscillator(id2, pane2_id)
         editor.wait_until(
             lambda: editor.get_oscillator_by_id(id2).get("paneId") == pane2_id,
-            timeout_s=3.0, desc="oscillator B to move to pane 2",
+            timeout_s=3.0,
+            desc="oscillator B to move to pane 2",
         )
 
-        # Record pre-save state
-        panes_before = editor.get_panes()
-        oscs_before = editor.get_oscillators()
-        assignment_before = {o["name"]: o["paneId"] for o in oscs_before}
+        def placement(panes, oscs):
+            pane_names = {p["id"]: p["name"] for p in panes}
+            return {o["name"]: pane_names.get(o["paneId"]) for o in oscs}
+
+        # Record pre-save state (pane ids may change on load; names identify panes)
+        placement_before = placement(editor.get_panes(), editor.get_oscillators())
 
         state_mgr = StateManager(editor)
-        oscs = state_mgr.save_load_roundtrip(
-            "/tmp/multiscoper_e2e_multi_pane_move.xml", 2
-        )
+        oscs = state_mgr.save_load_roundtrip(str(tmp_path / "multiscoper_e2e_multi_pane_move.xml"), 2)
 
         panes_after = editor.get_panes()
-        assert len(panes_after) >= 2, (
-            f"Must have 2+ panes after load, got {len(panes_after)}"
-        )
+        assert len(panes_after) >= 2, f"Must have 2+ panes after load, got {len(panes_after)}"
 
-        # Verify pane assignments preserved
-        for osc in oscs:
-            name = osc["name"]
-            if name in assignment_before:
-                # Pane ID may change, but oscillators should be in different panes
-                pass
+        assert placement(panes_after, oscs) == placement_before, "each oscillator must stay in its pane"
 
         # Verify no oscillator is orphaned
         valid_pane_ids = {p["id"] for p in panes_after}
         for osc in oscs:
             assert osc.get("paneId") in valid_pane_ids, (
-                f"Oscillator '{osc['name']}' has orphaned paneId "
-                f"'{osc.get('paneId')}' after save/load"
+                f"Oscillator '{osc['name']}' has orphaned paneId '{osc.get('paneId')}' after save/load"
             )
 
 
 class TestTransportStatePersistence:
     """Verify transport-related state during save/load."""
 
-    def test_bpm_survives_save_load(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_bpm_survives_save_load(self, editor: MultiScoperTestClient, source_id: str, tmp_path):
         """
         Bug caught: BPM value not serialized in state XML, reverting
         to default 120.0 after load.
@@ -386,7 +341,7 @@ class TestTransportStatePersistence:
         assert abs(bpm_before - 95.0) < 1.0
 
         state_mgr = StateManager(editor)
-        state_mgr.save_load_roundtrip("/tmp/multiscoper_e2e_bpm.xml", 1)
+        state_mgr.save_load_roundtrip(str(tmp_path / "multiscoper_e2e_bpm.xml"), 1)
 
         bpm_after = editor.get_bpm()
         # BPM may or may not persist (depends on design), but should not crash

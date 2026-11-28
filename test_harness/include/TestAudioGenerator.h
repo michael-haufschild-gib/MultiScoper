@@ -8,6 +8,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 
 #include <atomic>
+#include <optional>
 #include <random>
 
 namespace multiscoper::test
@@ -20,7 +21,16 @@ enum class Waveform
     Saw,
     Triangle,
     Noise,
-    Silence
+    Silence,
+    Dc // A constant level at the amplitude: reads the same at every sample the scope draws
+};
+
+/// How the right channel relates to the left (the generator's tone is always on the left).
+enum class StereoImage
+{
+    Mono,      // R = L
+    AntiPhase, // R = -L (polarity flip: cancels in mono)
+    LeftOnly   // R = silence
 };
 
 /**
@@ -61,6 +71,11 @@ public:
     void setAmplitude(float gain);
     float getAmplitude() const { return amplitude_.load(); }
 
+    void setStereoImage(StereoImage image) { stereoImage_.store(image); }
+    StereoImage getStereoImage() const { return stereoImage_.load(); }
+    /// "mono" | "antiphase" | "leftonly"; nothing for any other name.
+    static std::optional<StereoImage> stringToStereoImage(const juce::String& str);
+
     /**
      * Enable burst mode - generate for N samples then silence
      * Set to 0 to disable burst mode (continuous generation)
@@ -83,16 +98,22 @@ public:
     static juce::String waveformToString(Waveform wf);
 
     /**
-     * Convert string to waveform enum
+     * Convert a waveform name (as waveformToString gives it, any case) to the enum;
+     * nothing for an unknown name, so a typo is an error rather than silence.
      */
-    static Waveform stringToWaveform(const juce::String& str);
+    static std::optional<Waveform> stringToWaveform(const juce::String& str);
 
 private:
     float generateSample();
+    /// The next sample at @p amplitude, or silence once a burst of @p burstLength samples has played (0 = no burst).
+    float nextGatedSample(float amplitude, int burstLength);
+    /// Moves the phase on by @p increment cycles, wrapping into [0, 1).
+    void advancePhase(double increment);
 
     std::atomic<Waveform> waveform_{Waveform::Sine};
     std::atomic<float> frequency_{440.0f};
     std::atomic<float> amplitude_{0.8f};
+    std::atomic<StereoImage> stereoImage_{StereoImage::Mono};
     std::atomic<int> burstSamples_{0};
     std::atomic<bool> generating_{true};
 
@@ -105,10 +126,10 @@ private:
     std::atomic<double> sampleRate_{44100.0};
     std::atomic<double> phaseIncrement_{0.0};
 
-    // phase_ and burstCounter_ are audio-thread-only for the main path;
-    // reset() from the message thread briefly writes them but a torn
-    // read just produces a transient visual blip, acceptable for test
-    // audio. Left as plain members.
+    // phase_ and burstCounter_ belong to the audio thread. reset() and
+    // setBurstSamples() (message thread) only raise restartPending_; the
+    // next generateBlock() applies it, so the two never race.
+    std::atomic<bool> restartPending_{false};
     double phase_ = 0.0;
     int burstCounter_ = 0;
 

@@ -19,8 +19,6 @@ What bugs these tests catch:
 
 from __future__ import annotations
 
-import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
 
 
@@ -70,9 +68,7 @@ class TestSidebarResize:
         # Restore toward centre.
         editor.drag_offset("sidebar_resizeHandle", dx=-200, dy=0)
 
-    def test_rapid_resize_oscillations_converge(
-        self, editor: MultiScoperTestClient
-    ):
+    def test_rapid_resize_oscillations_converge(self, editor: MultiScoperTestClient):
         """Ten back-and-forth drags must leave the sidebar in a
         plausible state (not a runaway width calculation bug)."""
         for _ in range(10):

@@ -7,6 +7,8 @@ What bugs these tests catch:
 - Selecting a theme that crashes or produces rendering errors
 - Theme not persisting after editor close/reopen
 - Theme dropdown showing wrong selected theme after roundtrip
+- Theme editor unreachable from the plugin, or a theme applied in it not
+  reaching the sidebar dropdown
 """
 
 import pytest
@@ -43,10 +45,9 @@ class TestThemeDropdown:
         if not c.element_exists(dropdown_id):
             pytest.fail("Theme dropdown not registered")
 
-        selected, num, items = _get_theme_info(c)
-        assert num is not None and num > 0, (
-            f"Theme dropdown should have at least 1 theme, got {num}"
-        )
+        _selected, num, _items = _get_theme_info(c)
+        assert num is not None, f"Theme dropdown should have at least 1 theme, got {num}"
+        assert num > 0, f"Theme dropdown should have at least 1 theme, got {num}"
 
     def test_selecting_different_theme_updates_state(self, options_section: MultiScoperTestClient):
         """
@@ -78,12 +79,11 @@ class TestThemeDropdown:
         def selection_changed():
             sel, _, _ = _get_theme_info(c)
             return sel == new_theme
+
         c.wait_until(selection_changed, timeout_s=3.0, desc="theme selection to update")
 
         sel_after, _, _ = _get_theme_info(c)
-        assert sel_after == new_theme, (
-            f"Expected theme '{new_theme}', got '{sel_after}'"
-        )
+        assert sel_after == new_theme, f"Expected theme '{new_theme}', got '{sel_after}'"
 
     def test_all_themes_selectable_without_error(self, options_section: MultiScoperTestClient):
         """
@@ -122,7 +122,8 @@ class TestThemePersistence:
         client.reset_state()
         client.wait_until(
             lambda: len(client.get_oscillators()) == 0,
-            timeout_s=3.0, desc="state reset",
+            timeout_s=3.0,
+            desc="state reset",
         )
         client.open_editor()
 
@@ -157,7 +158,8 @@ class TestThemePersistence:
         client.select_dropdown_item(dropdown_id, target)
         client.wait_until(
             lambda: _get_theme_info(client)[0] == target,
-            timeout_s=2.0, desc="theme applied",
+            timeout_s=2.0,
+            desc="theme applied",
         )
 
         # Close and reopen
@@ -171,17 +173,13 @@ class TestThemePersistence:
         restored, _, _ = _get_theme_info(client)
         client.close_editor()
 
-        assert restored == target, (
-            f"Theme should persist: expected '{target}', got '{restored}'"
-        )
+        assert restored == target, f"Theme should persist: expected '{target}', got '{restored}'"
 
 
 class TestThemeDuringPlayback:
     """Theme interactions while audio is active."""
 
-    def test_theme_change_during_active_rendering(
-        self, options_section: MultiScoperTestClient, source_id: str
-    ):
+    def test_theme_change_during_active_rendering(self, options_section: MultiScoperTestClient, source_id: str):
         """
         Bug caught: theme change while waveforms are actively rendering
         causes render pipeline to use stale color references.
@@ -192,7 +190,7 @@ class TestThemeDuringPlayback:
         c.wait_for_oscillator_count(1, timeout_s=3.0)
 
         c.transport_play()
-        c.wait_until(lambda: c.is_playing(), timeout_s=2.0, desc="transport playing")
+        c.wait_until(c.is_playing, timeout_s=2.0, desc="transport playing")
         c.set_track_audio(0, waveform="sine", frequency=440.0, amplitude=0.8)
         c.wait_for_waveform_data(pane_index=0, timeout_s=5.0)
 
@@ -217,9 +215,7 @@ class TestThemeDuringPlayback:
 
         c.transport_stop()
 
-    def test_rapid_theme_switching_stability(
-        self, options_section: MultiScoperTestClient
-    ):
+    def test_rapid_theme_switching_stability(self, options_section: MultiScoperTestClient):
         """
         Bug caught: rapidly cycling themes causes resource leak or crash
         due to theme resources not being released before new theme loads.
@@ -244,9 +240,7 @@ class TestThemeDuringPlayback:
         state = c.get_transport_state()
         assert state is not None, "Harness should survive rapid theme cycling"
 
-    def test_theme_survives_state_save_load(
-        self, options_section: MultiScoperTestClient, source_id: str
-    ):
+    def test_theme_survives_state_save_load(self, options_section: MultiScoperTestClient, source_id: str, tmp_path):
         """
         Bug caught: theme selection not included in state XML, reverting
         to default after save/load roundtrip.
@@ -273,14 +267,15 @@ class TestThemeDuringPlayback:
         c.select_dropdown_item(dropdown_id, target)
         c.wait_until(
             lambda: _get_theme_info(c)[0] == target,
-            timeout_s=2.0, desc="theme applied",
+            timeout_s=2.0,
+            desc="theme applied",
         )
 
         # Need an oscillator for state save
-        osc_id = c.add_oscillator(source_id, name="ThemeSaveLoad")
+        assert c.add_oscillator(source_id, name="ThemeSaveLoad")
         c.wait_for_oscillator_count(1, timeout_s=3.0)
 
-        path = "/tmp/multiscoper_e2e_theme_save.xml"
+        path = str(tmp_path / "multiscoper_e2e_theme_save.xml")
         saved = c.save_state(path)
         if not saved:
             pytest.fail("State save not available")
@@ -310,9 +305,7 @@ class TestThemeDuringPlayback:
             f"wrong theme)"
         )
 
-    def test_theme_dropdown_item_count_nonzero(
-        self, options_section: MultiScoperTestClient
-    ):
+    def test_theme_dropdown_item_count_nonzero(self, options_section: MultiScoperTestClient):
         """
         Bug caught: theme dropdown reports numItems=0 even though
         ThemeManager has themes registered.
@@ -327,7 +320,41 @@ class TestThemeDuringPlayback:
         num_items = el.extra.get("numItems", 0)
         items = el.extra.get("items", [])
         assert num_items > 0, f"numItems should be > 0, got {num_items}"
-        assert len(items) > 0, f"items list should be non-empty"
-        assert len(items) == num_items, (
-            f"items count ({len(items)}) should match numItems ({num_items})"
+        assert len(items) > 0, "items list should be non-empty"
+        assert len(items) == num_items, f"items count ({len(items)}) should match numItems ({num_items})"
+
+
+class TestThemeEditorEntry:
+    """The theme editor is opened from the Options theme row."""
+
+    LIST_ROW_HEIGHT = 24  # ThemeEditorComponent theme list row height
+
+    def test_theme_applied_in_the_editor_shows_in_the_dropdown(self, options_section: MultiScoperTestClient):
+        """
+        Bug caught: the theme editor had no entry point in the product, and a
+        theme applied outside the dropdown left the dropdown showing the old one.
+        """
+        c = options_section
+        current, num, items = _get_theme_info(c)
+        assert num is not None, "Need at least 2 themes"
+        assert num >= 2, "Need at least 2 themes"
+        ids = [_item_id(item) for item in items]
+        target_index = next(i for i, tid in enumerate(ids) if tid and tid != current)
+        target = ids[target_index]
+
+        assert c.click("sidebar_options_editThemesButton")
+        c.wait_for_visible("themeEditor", timeout_s=3.0)
+
+        # The editor lists themes in the same order as the dropdown
+        row_centre = target_index * self.LIST_ROW_HEIGHT + self.LIST_ROW_HEIGHT // 2
+        assert c.click_at_offset("themeEditor_themeList", 40, row_centre)
+        assert c.click("themeEditor_applyBtn")
+        c.wait_until(
+            lambda: _get_theme_info(c)[0] == target,
+            timeout_s=3.0,
+            desc=f"dropdown to show applied theme '{target}'",
         )
+
+        assert c.click("themeEditor_closeBtn")
+        assert c.wait_for_not_visible("themeEditor", timeout_s=3.0), "Close must return to the plugin"
+        assert _get_theme_info(c)[0] == target

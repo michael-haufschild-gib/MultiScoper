@@ -7,6 +7,8 @@
 #include "plugin/PluginEditor.h"
 #include "plugin/PluginFactory.h"
 
+#include <utility>
+
 namespace multiscoper::test
 {
 
@@ -38,10 +40,9 @@ private:
 
 } // namespace
 
-TestTrack::TestTrack(int trackIndex, const juce::String& name, TestTransport& transport,
-                     IInstanceRegistry* overrideRegistry)
+TestTrack::TestTrack(int trackIndex, juce::String name, TestTransport& transport, IInstanceRegistry* overrideRegistry)
     : trackIndex_(trackIndex)
-    , name_(name)
+    , name_(std::move(name))
     , transport_(transport)
     , overrideRegistry_(overrideRegistry)
 {
@@ -59,7 +60,9 @@ TestTrack::TestTrack(int trackIndex, const juce::String& name, TestTransport& tr
                                            .themeService = factory.getThemeManager(),
                                            .shaderRegistry = factory.getShaderRegistry(),
                                            .presetManager = factory.getPresetManager(),
-                                           .memoryBudgetManager = factory.getMemoryBudgetManager()};
+                                           .memoryBudgetManager = factory.getMemoryBudgetManager(),
+                                           .globalPreferences = factory.getGlobalPreferences(),
+                                           .framePacer = factory.getFramePacer()};
         processor_ = std::make_unique<MultiScoperPluginProcessor>(config);
     }
     else
@@ -67,7 +70,7 @@ TestTrack::TestTrack(int trackIndex, const juce::String& name, TestTransport& tr
         // Default path: use the factory's shared registry (normal harness
         // behaviour + production default).
         processor_ = std::unique_ptr<MultiScoperPluginProcessor>(
-            static_cast<MultiScoperPluginProcessor*>(factory.createPluginProcessor().release()));
+            dynamic_cast<MultiScoperPluginProcessor*>(factory.createPluginProcessor().release()));
     }
     processor_->setPlayHead(this);
 
@@ -87,7 +90,7 @@ TestTrack::~TestTrack()
     hideEditor();
 
     // The processor automatically unregisters itself in its destructor
-    processor_.reset();
+    processor_ = nullptr;
 }
 
 void TestTrack::prepare(double sampleRate, int samplesPerBlock)
@@ -115,7 +118,7 @@ void TestTrack::prepare(double sampleRate, int samplesPerBlock)
 
     // Retrieve sourceId after prepareToPlay() registers the source with InstanceRegistry
     {
-        std::lock_guard<std::mutex> lock(sourceIdMutex_);
+        std::scoped_lock const lock(sourceIdMutex_);
         sourceId_ = processor_->getSourceId();
     }
 }
@@ -140,16 +143,16 @@ void TestTrack::showEditor()
     if (editorWindow_ != nullptr)
         return;
 
-    auto* rawEditor = processor_->createEditor();
+    auto* rawEditor = processor_->createEditorAndMakeActive();
     if (rawEditor == nullptr)
         return;
 
-    // Window takes ownership of the editor component (setContentOwned with deleteWhenRemoved=true).
-    // We store a non-owning pointer in editor_ for external access; the window manages its lifetime.
-    editor_.release();
+    // editor_ owns the editor; the window only shows it (setContentNonOwned) and
+    // hideEditor() deletes it after notifying the processor.
+    jassert(editor_ == nullptr);
     editor_.reset(rawEditor);
 
-    editorWindow_ = std::make_unique<EditorWindow>(name_ + " - MultiScoper", [this]() { hideEditor(); });
+    editorWindow_ = std::make_unique<EditorWindow>(name_ + " - MultiScoper", [this] { hideEditor(); });
 
     editorWindow_->setUsingNativeTitleBar(true);
     editorWindow_->setContentNonOwned(editor_.get(), true);
@@ -165,6 +168,9 @@ void TestTrack::hideEditor()
         editorWindow_->clearContentComponent(); // Detach without deleting (we own it)
         editorWindow_.reset();
     }
+    // Hosts tell the processor before deleting its active editor (JUCE asserts otherwise).
+    if (editor_ != nullptr && processor_ != nullptr)
+        processor_->editorBeingDeleted(editor_.get());
     editor_.reset();
 }
 
@@ -196,7 +202,7 @@ bool TestTrack::reattachEditor()
     // rehydrating the frame around an existing editor.
     if (editorWindow_ == nullptr)
     {
-        editorWindow_ = std::make_unique<EditorWindow>(name_ + " - MultiScoper", [this]() { hideEditor(); });
+        editorWindow_ = std::make_unique<EditorWindow>(name_ + " - MultiScoper", [this] { hideEditor(); });
         editorWindow_->setUsingNativeTitleBar(true);
         editorWindow_->setResizable(true, false);
     }

@@ -22,7 +22,6 @@ What bugs these tests catch:
 import pytest
 from multiscoper_test_utils import MultiScoperTestClient
 
-
 # Tolerance for width comparisons — accounts for the 2px margin per side
 # in getPaneBounds plus integer rounding.
 WIDTH_TOLERANCE = 10
@@ -47,9 +46,7 @@ def _assert_pane_width_fraction(layout_data: dict, expected_fraction: float, pan
 class TestPaneLayoutEndpoint:
     """Verify the /panes endpoint returns valid data."""
 
-    def test_panes_endpoint_returns_data(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_panes_endpoint_returns_data(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: /panes endpoint not implemented or returning error,
         making all layout tests fail for the wrong reason.
@@ -86,9 +83,7 @@ class TestPaneLayoutEndpoint:
 class TestSingleColumnLayout:
     """Verify panes use full available width in 1-column mode."""
 
-    def test_single_pane_uses_full_width(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_single_pane_uses_full_width(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: THE specific bug — 1-column layout with 1 pane renders
         the pane at half width as if 2 columns were active.
@@ -107,9 +102,7 @@ class TestSingleColumnLayout:
 
         _assert_pane_width_fraction(layout, 1.0, pane_index=0)
 
-    def test_two_panes_stacked_vertically_full_width(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_two_panes_stacked_vertically_full_width(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: in 1-column mode with 2 panes, panes split horizontally
         instead of stacking vertically.
@@ -130,14 +123,13 @@ class TestSingleColumnLayout:
         assert layout["columns"] == 1
 
         # Both panes should use full available width
-        for i, pane in enumerate(layout["panes"]):
+        for i in range(len(layout["panes"])):
             _assert_pane_width_fraction(layout, 1.0, pane_index=i)
 
         # Both panes should be in column 0
         for pane in layout["panes"]:
             assert pane["columnIndex"] == 0, (
-                f"Pane '{pane['name']}' should be in column 0 in single-column mode, "
-                f"got column {pane['columnIndex']}"
+                f"Pane '{pane['name']}' should be in column 0 in single-column mode, got column {pane['columnIndex']}"
             )
 
 
@@ -147,9 +139,7 @@ class TestSingleColumnLayout:
 class TestMultiColumnWidth:
     """Verify pane widths are correct fractions of available area."""
 
-    def test_two_column_two_panes_half_width(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_two_column_two_panes_half_width(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: 2-column mode not dividing width equally between panes.
         """
@@ -166,12 +156,10 @@ class TestMultiColumnWidth:
         assert layout is not None
         assert layout["columns"] == 2
 
-        for i, pane in enumerate(layout["panes"]):
+        for i, _pane in enumerate(layout["panes"]):
             _assert_pane_width_fraction(layout, 0.5, pane_index=i)
 
-    def test_three_column_three_panes_third_width(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_three_column_three_panes_third_width(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: 3-column mode not distributing panes across 3 columns.
         """
@@ -187,7 +175,7 @@ class TestMultiColumnWidth:
         assert layout is not None
         assert layout["columns"] == 3
 
-        for i, pane in enumerate(layout["panes"]):
+        for i, _pane in enumerate(layout["panes"]):
             _assert_pane_width_fraction(layout, 1.0 / 3.0, pane_index=i)
 
 
@@ -197,9 +185,7 @@ class TestMultiColumnWidth:
 class TestColumnSwitching:
     """Verify pane widths update correctly when switching column counts."""
 
-    def test_switch_2col_to_1col_widens_panes(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_switch_2col_to_1col_widens_panes(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: switching from 2 columns to 1 doesn't recalculate
         pane widths — panes stay at half width.
@@ -221,14 +207,11 @@ class TestColumnSwitching:
 
         # Pane should be wider in 1-column mode
         assert width_1col > width_2col * 1.5, (
-            f"1-column width ({width_1col}) should be ~2x "
-            f"2-column width ({width_2col})"
+            f"1-column width ({width_1col}) should be ~2x 2-column width ({width_2col})"
         )
         _assert_pane_width_fraction(layout_1col, 1.0, pane_index=0)
 
-    def test_switch_1col_to_2col_narrows_panes(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_switch_1col_to_2col_narrows_panes(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: switching from 1 to 2 columns doesn't trigger resized(),
         leaving pane at full width.
@@ -248,14 +231,9 @@ class TestColumnSwitching:
         layout_2 = editor.get_pane_layout()
         width_2 = layout_2["panes"][0]["bounds"]["width"]
 
-        assert width_2 < width_1 * 0.7, (
-            f"2-column width ({width_2}) should be ~half of "
-            f"1-column width ({width_1})"
-        )
+        assert width_2 < width_1 * 0.7, f"2-column width ({width_2}) should be ~half of 1-column width ({width_1})"
 
-    def test_cycle_1_2_3_1_columns_width_correct(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_cycle_1_2_3_1_columns_width_correct(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: cycling through all column modes leaves stale column
         count — widths don't match expected fractions after returning to 1.
@@ -269,12 +247,10 @@ class TestColumnSwitching:
             editor.set_column_layout(columns)
             layout = editor.get_pane_layout()
             assert layout is not None
-            assert layout["columns"] == columns, (
-                f"Expected {columns} columns, got {layout['columns']}"
-            )
+            assert layout["columns"] == columns, f"Expected {columns} columns, got {layout['columns']}"
 
             expected_fraction = 1.0 / columns
-            for i, pane in enumerate(layout["panes"]):
+            for i, _pane in enumerate(layout["panes"]):
                 _assert_pane_width_fraction(layout, expected_fraction, pane_index=i)
 
 
@@ -284,9 +260,7 @@ class TestColumnSwitching:
 class TestColumnIndexAssignment:
     """Verify panes are assigned to correct columns after redistribution."""
 
-    def test_single_column_all_panes_column_0(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_single_column_all_panes_column_0(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: panes retaining stale column indices from a previous
         multi-column layout when switching to single column.
@@ -303,14 +277,9 @@ class TestColumnIndexAssignment:
 
         layout = editor.get_pane_layout()
         for pane in layout["panes"]:
-            assert pane["columnIndex"] == 0, (
-                f"Pane '{pane['name']}' should be in column 0, "
-                f"got {pane['columnIndex']}"
-            )
+            assert pane["columnIndex"] == 0, f"Pane '{pane['name']}' should be in column 0, got {pane['columnIndex']}"
 
-    def test_two_column_round_robin(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_two_column_round_robin(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: panes not distributed round-robin across columns
         after setColumnLayout(2) — all ending up in column 0.
@@ -335,9 +304,7 @@ class TestColumnIndexAssignment:
 class TestLayoutDropdown:
     """Verify layout changes via the sidebar options dropdown."""
 
-    def test_dropdown_selection_changes_column_count(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_dropdown_selection_changes_column_count(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: layout dropdown onSelectionChanged not wired to
         notifyLayoutChanged, so UI selection is cosmetic only.
@@ -360,8 +327,7 @@ class TestLayoutDropdown:
 
         # Verify column count changed
         editor.wait_until(
-            lambda: (info := editor.get_layout_info())
-            and info.get("columns") == 2,
+            lambda: (info := editor.get_layout_info()) and info.get("columns") == 2,
             timeout_s=3.0,
             desc="column count to become 2 via dropdown",
         )
@@ -374,8 +340,7 @@ class TestLayoutDropdown:
         editor.select_dropdown_item(dropdown_id, "1")
 
         editor.wait_until(
-            lambda: (info := editor.get_layout_info())
-            and info.get("columns") == 1,
+            lambda: (info := editor.get_layout_info()) and info.get("columns") == 1,
             timeout_s=3.0,
             desc="column count to become 1 via dropdown",
         )
@@ -391,9 +356,7 @@ class TestLayoutDropdown:
 class TestPaneMoveOrder:
     """Verify pane reorder operations work with different layouts."""
 
-    def test_move_pane_changes_order(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_move_pane_changes_order(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: /pane/move endpoint not updating pane order in layout manager.
         """
@@ -413,17 +376,12 @@ class TestPaneMoveOrder:
         names_after = [p["name"] for p in layout_after["panes"]]
 
         assert names_after != names_before, (
-            f"Pane order should change after move: "
-            f"before={names_before}, after={names_after}"
+            f"Pane order should change after move: before={names_before}, after={names_after}"
         )
         # No panes should be lost
-        assert set(names_after) == set(names_before), (
-            "Move should not add or remove panes"
-        )
+        assert set(names_after) == set(names_before), "Move should not add or remove panes"
 
-    def test_move_in_multi_column_preserves_column_assignment(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_move_in_multi_column_preserves_column_assignment(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: moving a pane triggers redistributePanes which
         reassigns all column indices, losing user's custom arrangement.
@@ -435,18 +393,21 @@ class TestPaneMoveOrder:
 
         editor.set_column_layout(2)
 
-        layout_before = editor.get_pane_layout()
-        # Panes should still be distributed across columns after move
-        editor.move_pane_position(0, 1)
+        def order(layout):
+            return [p["id"] for p in sorted(layout["panes"], key=lambda p: p["index"])]
+
+        before = order(editor.get_pane_layout())
+        assert len(before) == 3
+        assert editor.move_pane_position(0, 1)
 
         layout_after = editor.get_pane_layout()
+        assert order(layout_after) == [before[1], before[0], before[2]], "the first pane moves to second place"
         assert layout_after["columns"] == 2, "Column count should survive move"
 
         # All panes should have valid column indices
         for pane in layout_after["panes"]:
             assert 0 <= pane["columnIndex"] < 2, (
-                f"Pane '{pane['name']}' has invalid column index "
-                f"{pane['columnIndex']} for 2-column layout"
+                f"Pane '{pane['name']}' has invalid column index {pane['columnIndex']} for 2-column layout"
             )
 
 
@@ -456,9 +417,7 @@ class TestPaneMoveOrder:
 class TestPaneRemovalRedistribution:
     """Verify pane removal triggers correct redistribution in multi-column."""
 
-    def test_remove_pane_in_2col_redistributes(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_remove_pane_in_2col_redistributes(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: removing a pane in 2-column mode leaves the remaining
         pane in column 1 with nothing in column 0, producing a gap.
@@ -478,8 +437,7 @@ class TestPaneRemovalRedistribution:
         editor.remove_pane(pane2_id)
 
         editor.wait_until(
-            lambda: (l := editor.get_pane_layout())
-            and len(l.get("panes", [])) == 1,
+            lambda: (layout := editor.get_pane_layout()) and len(layout.get("panes", [])) == 1,
             timeout_s=3.0,
             desc="pane removal to complete",
         )
@@ -496,9 +454,7 @@ class TestPaneRemovalRedistribution:
 class TestLayoutPersistence:
     """Verify column layout survives state save/load and editor lifecycle."""
 
-    def test_column_layout_survives_save_load(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_column_layout_survives_save_load(self, editor: MultiScoperTestClient, source_id: str, tmp_path):
         """
         Bug caught: ColumnLayout enum not serialized in state XML,
         reverting to 1 column after load.
@@ -511,7 +467,7 @@ class TestLayoutPersistence:
         layout_before = editor.get_pane_layout()
         assert layout_before["columns"] == 2
 
-        path = "/tmp/multiscoper_e2e_layout_persist.xml"
+        path = str(tmp_path / "multiscoper_e2e_layout_persist.xml")
         saved = editor.save_state(path)
         if not saved:
             pytest.fail("State save not available")
@@ -525,13 +481,9 @@ class TestLayoutPersistence:
 
         layout_after = editor.get_pane_layout()
         assert layout_after is not None
-        assert layout_after["columns"] == 2, (
-            f"Column layout should persist: expected 2, got {layout_after['columns']}"
-        )
+        assert layout_after["columns"] == 2, f"Column layout should persist: expected 2, got {layout_after['columns']}"
 
-    def test_column_layout_survives_editor_lifecycle(
-        self, client: MultiScoperTestClient
-    ):
+    def test_column_layout_survives_editor_lifecycle(self, client: MultiScoperTestClient):
         """
         Bug caught: column layout stored only in UI state, lost when
         editor is closed and reopened.
@@ -561,8 +513,7 @@ class TestLayoutPersistence:
 
         assert info_after is not None
         assert info_after["columns"] == 2, (
-            f"Column layout should survive editor lifecycle: "
-            f"expected 2, got {info_after.get('columns')}"
+            f"Column layout should survive editor lifecycle: expected 2, got {info_after.get('columns')}"
         )
 
 
@@ -572,9 +523,7 @@ class TestLayoutPersistence:
 class TestLayoutDynamicOperations:
     """Verify layout correctness after dynamic pane/oscillator operations."""
 
-    def test_add_pane_after_layout_change(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_add_pane_after_layout_change(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: adding a pane after switching to 2-column mode assigns
         it to column 0 instead of the least-populated column.
@@ -592,14 +541,10 @@ class TestLayoutDynamicOperations:
         layout = editor.get_pane_layout()
         if len(layout["panes"]) >= 2:
             indices = [p["columnIndex"] for p in layout["panes"]]
-            assert 0 in indices and 1 in indices, (
-                f"2 panes in 2-column should use both columns, "
-                f"got indices {indices}"
-            )
+            assert 0 in indices, f"2 panes in 2-column should use both columns, got indices {indices}"
+            assert 1 in indices, f"2 panes in 2-column should use both columns, got indices {indices}"
 
-    def test_layout_change_during_playback(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_layout_change_during_playback(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: changing column layout while transport is playing
         and waveforms are rendering causes render pipeline crash.
@@ -608,17 +553,13 @@ class TestLayoutDynamicOperations:
         editor.wait_for_oscillator_count(1, timeout_s=3.0)
 
         editor.transport_play()
-        editor.wait_until(
-            lambda: editor.is_playing(), timeout_s=2.0, desc="transport playing"
-        )
+        editor.wait_until(editor.is_playing, timeout_s=2.0, desc="transport playing")
         editor.set_track_audio(0, waveform="sine", frequency=440.0, amplitude=0.8)
 
         # Cycle layouts during playback
         for cols in [2, 3, 1]:
             editor.set_column_layout(cols)
-            assert editor.is_playing(), (
-                f"Transport should survive layout change to {cols} columns"
-            )
+            assert editor.is_playing(), f"Transport should survive layout change to {cols} columns"
 
         # Verify final state
         layout = editor.get_pane_layout()
@@ -627,9 +568,7 @@ class TestLayoutDynamicOperations:
 
         editor.transport_stop()
 
-    def test_layout_dropdown_all_options_produce_correct_widths(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_layout_dropdown_all_options_produce_correct_widths(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: dropdown selection fires index-based callback that
         produces wrong column count (off-by-one: index 0 → 0 columns).
@@ -651,19 +590,16 @@ class TestLayoutDynamicOperations:
         for item_id, expected_cols in [("1", 1), ("2", 2), ("3", 3)]:
             editor.select_dropdown_item(dropdown_id, item_id)
             editor.wait_until(
-                lambda ec=expected_cols: (info := editor.get_layout_info())
-                and info.get("columns") == ec,
+                lambda ec=expected_cols: (info := editor.get_layout_info()) and info.get("columns") == ec,
                 timeout_s=3.0,
                 desc=f"columns to become {expected_cols}",
             )
 
             layout = editor.get_pane_layout()
-            assert layout["columns"] == expected_cols, (
-                f"Dropdown '{item_id}' should set {expected_cols} columns"
-            )
+            assert layout["columns"] == expected_cols, f"Dropdown '{item_id}' should set {expected_cols} columns"
 
             expected_fraction = 1.0 / expected_cols
-            for i, pane in enumerate(layout["panes"]):
+            for i, _pane in enumerate(layout["panes"]):
                 _assert_pane_width_fraction(layout, expected_fraction, pane_index=i)
 
         # Restore 1 column

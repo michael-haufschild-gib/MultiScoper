@@ -16,6 +16,7 @@ What bugs these tests catch:
 """
 
 import pytest
+from conftest import CORE_ELEMENTS
 from multiscoper_test_utils import MultiScoperTestClient
 
 
@@ -38,9 +39,7 @@ class TestSnapshotStructure:
         if snap is None:
             pytest.fail("Snapshot API not available")
 
-        assert "transport" in snap, (
-            f"Snapshot should have transport section, got keys: {list(snap.keys())}"
-        )
+        assert "transport" in snap, f"Snapshot should have transport section, got keys: {list(snap.keys())}"
         transport = snap["transport"]
         assert "playing" in transport, "Transport should have 'playing' field"
         assert "bpm" in transport, "Transport should have 'bpm' field"
@@ -53,9 +52,7 @@ class TestSnapshotStructure:
         if snap is None:
             pytest.fail("Snapshot API not available")
 
-        assert "timing" in snap, (
-            f"Snapshot should have timing section, got keys: {list(snap.keys())}"
-        )
+        assert "timing" in snap, f"Snapshot should have timing section, got keys: {list(snap.keys())}"
         timing = snap["timing"]
         assert "mode" in timing, "Timing should have 'mode' field"
         assert "displaySamples" in timing, "Timing should have 'displaySamples' field"
@@ -68,9 +65,7 @@ class TestSnapshotStructure:
         if snap is None:
             pytest.fail("Snapshot API not available")
 
-        assert "oscillators" in snap, (
-            f"Snapshot should have oscillators section, got keys: {list(snap.keys())}"
-        )
+        assert "oscillators" in snap, f"Snapshot should have oscillators section, got keys: {list(snap.keys())}"
         assert isinstance(snap["oscillators"], list)
 
     def test_snapshot_has_sources_section(self, editor: MultiScoperTestClient):
@@ -81,17 +76,13 @@ class TestSnapshotStructure:
         if snap is None:
             pytest.fail("Snapshot API not available")
 
-        assert "sources" in snap, (
-            f"Snapshot should have sources section, got keys: {list(snap.keys())}"
-        )
+        assert "sources" in snap, f"Snapshot should have sources section, got keys: {list(snap.keys())}"
 
 
 class TestSnapshotConsistency:
     """Verify snapshot data matches individual API responses."""
 
-    def test_oscillator_count_matches_state_api(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_oscillator_count_matches_state_api(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: snapshot oscillator list out of sync with /state/oscillators.
         """
@@ -107,8 +98,7 @@ class TestSnapshotConsistency:
         snap_oscs = snap.get("oscillators", [])
 
         assert len(snap_oscs) == len(state_oscs), (
-            f"Snapshot oscillator count ({len(snap_oscs)}) should match "
-            f"state API ({len(state_oscs)})"
+            f"Snapshot oscillator count ({len(snap_oscs)}) should match state API ({len(state_oscs)})"
         )
 
     def test_transport_state_matches_api(self, editor: MultiScoperTestClient):
@@ -117,32 +107,22 @@ class TestSnapshotConsistency:
         current transport state.
         """
         editor.transport_play()
-        editor.wait_until(
-            lambda: editor.is_playing(), timeout_s=2.0, desc="transport playing"
-        )
+        editor.wait_until(editor.is_playing, timeout_s=2.0, desc="transport playing")
 
         snap = editor.get_diagnostic_snapshot()
         if snap is None:
             editor.transport_stop()
             pytest.fail("Snapshot API not available")
 
-        assert snap["transport"]["playing"] is True, (
-            "Snapshot should show transport as playing"
-        )
+        assert snap["transport"]["playing"] is True, "Snapshot should show transport as playing"
 
         editor.transport_stop()
-        editor.wait_until(
-            lambda: not editor.is_playing(), timeout_s=2.0, desc="transport stopped"
-        )
+        editor.wait_until(lambda: not editor.is_playing(), timeout_s=2.0, desc="transport stopped")
 
         snap2 = editor.get_diagnostic_snapshot()
-        assert snap2["transport"]["playing"] is False, (
-            "Snapshot should show transport as stopped after stop command"
-        )
+        assert snap2["transport"]["playing"] is False, "Snapshot should show transport as stopped after stop command"
 
-    def test_snapshot_updates_after_oscillator_add(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_snapshot_updates_after_oscillator_add(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: snapshot returning cached data that doesn't reflect
         oscillators added after the initial snapshot.
@@ -160,8 +140,7 @@ class TestSnapshotConsistency:
         count_after = len(snap2.get("oscillators", []))
 
         assert count_after == count_before + 1, (
-            f"Snapshot should reflect new oscillator: "
-            f"before={count_before}, after={count_after}"
+            f"Snapshot should reflect new oscillator: before={count_before}, after={count_after}"
         )
 
     def test_snapshot_reflects_bpm_change(self, editor: MultiScoperTestClient):
@@ -179,9 +158,7 @@ class TestSnapshotConsistency:
             pytest.fail("Snapshot API not available")
 
         snap_bpm = snap.get("transport", {}).get("bpm", 0)
-        assert abs(snap_bpm - target_bpm) < 1.0, (
-            f"Snapshot BPM should be {target_bpm}, got {snap_bpm}"
-        )
+        assert abs(snap_bpm - target_bpm) < 1.0, f"Snapshot BPM should be {target_bpm}, got {snap_bpm}"
 
         editor.set_bpm(initial_bpm)
 
@@ -195,22 +172,16 @@ class TestElementRegistry:
         making all UI interaction tests silently skip instead of fail.
         """
         element_ids = editor.get_registered_element_ids()
-        assert len(element_ids) > 0, (
-            "Element registry should have elements when editor is open"
-        )
+        assert len(element_ids) > 0, "Element registry should have elements when editor is open"
 
         # These core IDs must always exist when the editor is open.
         # Imported from conftest to maintain a single source of truth.
-        from conftest import CORE_ELEMENTS
         for expected_id in CORE_ELEMENTS:
             assert expected_id in element_ids, (
-                f"Core element '{expected_id}' should be registered. "
-                f"Got {len(element_ids)} elements total."
+                f"Core element '{expected_id}' should be registered. Got {len(element_ids)} elements total."
             )
 
-    def test_oscillator_elements_registered_after_add(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_oscillator_elements_registered_after_add(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: oscillator list items not registering their child
         elements (settings, delete, visibility buttons) in the registry,
@@ -229,13 +200,9 @@ class TestElementRegistry:
             "sidebar_oscillators_item_0_delete",
         ]
         for item_id in expected_items:
-            assert item_id in element_ids, (
-                f"'{item_id}' should be registered after adding oscillator"
-            )
+            assert item_id in element_ids, f"'{item_id}' should be registered after adding oscillator"
 
-    def test_elements_deregistered_after_delete(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_elements_deregistered_after_delete(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: deleting an oscillator does not remove its elements
         from the registry, causing stale references and potential crashes
@@ -254,44 +221,36 @@ class TestElementRegistry:
 
         # Verify deregistered
         element_ids = editor.get_registered_element_ids()
-        assert "sidebar_oscillators_item_0" not in element_ids, (
-            "Deleted oscillator's list item should be deregistered"
-        )
+        assert "sidebar_oscillators_item_0" not in element_ids, "Deleted oscillator's list item should be deregistered"
 
 
 class TestElementBoundsCompleteness:
     """Verify every visible registered element has non-zero bounds."""
 
-    def test_all_visible_elements_have_bounds(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_all_visible_elements_have_bounds(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: elements registered in the test harness but with
         zero width/height — they exist in the registry but are invisible
         to the user, making tests pass on existence but fail on interaction.
         """
         # Add an oscillator so more elements are registered
-        osc_id = editor.add_oscillator(source_id, name="BoundsCheck")
+        assert editor.add_oscillator(source_id, name="BoundsCheck")
         editor.wait_for_element("sidebar_oscillators_item_0", timeout_s=5.0)
 
         element_ids = editor.get_registered_element_ids()
         zero_bounds = []
         for eid in element_ids:
             el = editor.get_element(eid)
-            if el and el.visible and el.showing:
-                if el.width == 0 or el.height == 0:
-                    zero_bounds.append(eid)
+            if el and el.visible and el.showing and (el.width == 0 or el.height == 0):
+                zero_bounds.append(eid)
 
-        assert len(zero_bounds) == 0, (
-            f"Visible elements with zero bounds (invisible to user): {zero_bounds}"
-        )
+        assert len(zero_bounds) == 0, f"Visible elements with zero bounds (invisible to user): {zero_bounds}"
 
     def test_core_elements_are_interactive(self, editor: MultiScoperTestClient):
         """
         Bug caught: core elements registered but not visible+showing+enabled,
         making them non-interactive even though they appear in the registry.
         """
-        from conftest import CORE_ELEMENTS
 
         for eid in CORE_ELEMENTS:
             el = editor.get_element(eid)
@@ -304,73 +263,60 @@ class TestElementBoundsCompleteness:
 class TestPaneBodyElement:
     """Verify the pane body element is registered and interactive."""
 
-    def test_pane_body_exists_with_oscillator(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_pane_body_exists_with_oscillator(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: pane_body not registered in element registry even
         though the pane is created and visible.
         """
-        osc_id = editor.add_oscillator(source_id, name="PaneBody Test")
+        assert editor.add_oscillator(source_id, name="PaneBody Test")
         editor.wait_for_oscillator_count(1, timeout_s=3.0)
 
-        if editor.element_exists("pane_body"):
-            el = editor.get_element("pane_body")
-            assert el is not None
-            assert el.visible, "pane_body should be visible"
-            assert el.width > 0, "pane_body should have width"
-            assert el.height > 0, "pane_body should have height"
+        el = editor.wait_for_element("pane_body", timeout_s=3.0)
+        assert el.visible, "pane_body should be visible"
+        assert el.width > 0, "pane_body should have width"
+        assert el.height > 0, "pane_body should have height"
 
-    def test_pane_body_survives_oscillator_delete(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_pane_body_survives_oscillator_delete(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: deleting all oscillators causes pane_body to crash
         or deregister when it should remain visible (empty pane).
         """
         osc_id = editor.add_oscillator(source_id, name="PaneBodyDel")
         editor.wait_for_oscillator_count(1, timeout_s=3.0)
+        # The pane is built on the message thread after the state change
+        editor.wait_until(lambda: editor.element_exists("pane_body"), timeout_s=3.0, desc="pane body registered")
 
-        had_pane_body = editor.element_exists("pane_body")
-
-        editor.delete_oscillator(osc_id)
+        assert editor.delete_oscillator(osc_id)
         editor.wait_for_oscillator_count(0, timeout_s=3.0)
 
-        # Pane body may or may not exist without oscillators — but
-        # the harness must not crash
-        state = editor.get_transport_state()
-        assert state is not None, "Harness should be stable after deleting last oscillator"
+        # The emptied pane stays on screen (its empty state invites adding a trace)
+        assert editor.element_exists("pane_body"), "pane body must stay registered after its last oscillator goes"
 
 
 class TestStatsOverlayElement:
     """Verify the stats overlay element."""
 
-    def test_stats_overlay_registered(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_stats_overlay_registered(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: statsOverlay element never registered, making performance
         monitoring impossible via test automation.
         """
-        osc_id = editor.add_oscillator(source_id, name="Stats Overlay")
+        assert editor.add_oscillator(source_id, name="Stats Overlay")
         editor.wait_for_oscillator_count(1, timeout_s=3.0)
 
-        if editor.element_exists("statsOverlay"):
-            el = editor.get_element("statsOverlay")
-            assert el is not None
+        el = editor.wait_for_element("statsOverlay", timeout_s=3.0)
+        assert not el.visible, "stats stay hidden until the pane's stats toggle is on"
 
 
 class TestOscillatorNameLabel:
     """Verify oscillator name labels in the sidebar list."""
 
-    def test_name_label_has_text(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_name_label_has_text(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: name label registered but has empty text, showing
         a blank entry in the oscillator list.
         """
-        osc_id = editor.add_oscillator(source_id, name="Label Check")
+        assert editor.add_oscillator(source_id, name="Label Check")
         editor.wait_for_element("sidebar_oscillators_item_0", timeout_s=5.0)
 
         name_label = "sidebar_oscillators_item_0_name"
@@ -386,13 +332,9 @@ class TestOscillatorNameLabel:
         # a tautology for any non-empty text. A rendering regression
         # showing the wrong name (e.g. a default "Oscillator") would pass.
         # Require the specific oscillator name.
-        assert "Label Check" in text, (
-            f"Name label should contain oscillator name 'Label Check', got '{text}'"
-        )
+        assert "Label Check" in text, f"Name label should contain oscillator name 'Label Check', got '{text}'"
 
-    def test_name_label_updates_after_rename(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_name_label_updates_after_rename(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: renaming oscillator via state API updates the state
         but not the sidebar name label display.
@@ -406,15 +348,15 @@ class TestOscillatorNameLabel:
         if editor.element_exists(name_label):
             try:
                 editor.wait_until(
-                    lambda: (el := editor.get_element(name_label))
-                    and el.extra.get("text")
-                    and "After Rename" in el.extra["text"],
+                    lambda: (
+                        (el := editor.get_element(name_label))
+                        and el.extra.get("text")
+                        and "After Rename" in el.extra["text"]
+                    ),
                     timeout_s=3.0,
                     desc="name label to update",
                 )
             except TimeoutError:
                 el = editor.get_element(name_label)
                 text = el.extra.get("text", "") if el else ""
-                pytest.fail(
-                    f"Name label should update after rename, got '{text}'"
-                )
+                pytest.fail(f"Name label should update after rename, got '{text}'")

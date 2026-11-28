@@ -13,11 +13,10 @@ What bugs these tests catch:
 from __future__ import annotations
 
 import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
 
 
-@pytest.fixture()
+@pytest.fixture
 def timing_page(editor: MultiScoperTestClient):
     """Expand the timing section; it starts collapsed."""
     el = editor.get_element("sidebar_timing")
@@ -27,7 +26,8 @@ def timing_page(editor: MultiScoperTestClient):
         editor.click("sidebar_timing")
         editor.wait_until(
             lambda: editor.get_element("sidebar_timing").extra.get("expanded", False),
-            timeout_s=3.0, desc="timing to expand",
+            timeout_s=3.0,
+            desc="timing to expand",
         )
     return editor
 
@@ -44,9 +44,7 @@ class TestBpmField:
             pytest.fail(f"bpm field not a number: {text!r}")
         assert n > 0, f"bpm field must be positive, got {n}"
 
-    def test_bpm_field_independent_from_transport_bpm(
-        self, timing_page: MultiScoperTestClient
-    ):
+    def test_bpm_field_independent_from_transport_bpm(self, timing_page: MultiScoperTestClient):
         """OBSERVATION: the sidebar's BPM field is the plugin's own
         timing BPM, which is INDEPENDENT of /transport/setBpm (the
         host's project BPM).  This test documents that decoupling:
@@ -58,13 +56,13 @@ class TestBpmField:
         timing_page.set_bpm(130.0)
         timing_page.wait_until(
             lambda: timing_page.get_bpm() == 130.0,
-            timeout_s=3.0, desc="transport bpm to update",
+            timeout_s=3.0,
+            desc="transport bpm to update",
         )
         # Sidebar BPM field must be unaffected (sync not engaged).
         field_text = timing_page.get_element("sidebar_timing_bpmField").extra.get("text", "")
         assert "130" not in field_text, (
-            f"sidebar BPM must not mirror transport when sync is off, "
-            f"got field={field_text!r}"
+            f"sidebar BPM must not mirror transport when sync is off, got field={field_text!r}"
         )
         timing_page.set_bpm(120.0)
 
@@ -95,7 +93,8 @@ class TestSyncToggle:
         timing_page.click("sidebar_timing_syncToggle")
         timing_page.wait_until(
             lambda: bool(timing_page.get_element("sidebar_timing_syncToggle").extra.get("value", False)) != before,
-            timeout_s=3.0, desc="sync toggle to flip",
+            timeout_s=3.0,
+            desc="sync toggle to flip",
         )
         timing_page.click("sidebar_timing_syncToggle")  # restore
 
@@ -106,29 +105,20 @@ class TestModeToggleTimeMelodic:
         timing_page.click("sidebar_timing_modeToggle_time")
         assert timing_page.health_check()["data"]["status"] == "ok"
 
-    def test_melodic_mode_button_selectable(
-        self, timing_page: MultiScoperTestClient
-    ):
+    def test_melodic_mode_button_selectable(self, timing_page: MultiScoperTestClient):
         assert timing_page.element_exists("sidebar_timing_modeToggle_melodic")
         timing_page.click("sidebar_timing_modeToggle_melodic")
         assert timing_page.health_check()["data"]["status"] == "ok"
         # Restore to Time mode.
         timing_page.click("sidebar_timing_modeToggle_time")
 
-    def test_mode_switch_preserves_interval_value(
-        self, timing_page: MultiScoperTestClient
-    ):
+    def test_mode_switch_preserves_interval_value(self, timing_page: MultiScoperTestClient):
         """Switching away to Melodic and back to Time must not reset
         the interval field's value."""
-        interval_before = timing_page.get_element(
-            "sidebar_timing_intervalField"
-        ).extra.get("text", "")
+        interval_before = timing_page.get_element("sidebar_timing_intervalField").extra.get("text", "")
         timing_page.click("sidebar_timing_modeToggle_melodic")
         timing_page.click("sidebar_timing_modeToggle_time")
-        interval_after = timing_page.get_element(
-            "sidebar_timing_intervalField"
-        ).extra.get("text", "")
+        interval_after = timing_page.get_element("sidebar_timing_intervalField").extra.get("text", "")
         assert interval_before == interval_after, (
-            f"interval value must survive mode toggle: "
-            f"before={interval_before!r}, after={interval_after!r}"
+            f"interval value must survive mode toggle: before={interval_before!r}, after={interval_after!r}"
         )

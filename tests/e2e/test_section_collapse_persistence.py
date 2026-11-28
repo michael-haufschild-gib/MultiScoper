@@ -17,9 +17,7 @@ What bugs these tests catch:
 from __future__ import annotations
 
 import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
-
 
 SECTIONS = ["sidebar_timing"]
 
@@ -33,24 +31,18 @@ def _expanded(client: MultiScoperTestClient, section: str) -> bool:
 
 class TestSectionExpandedFieldReported:
     @pytest.mark.parametrize("section", SECTIONS)
-    def test_section_reports_expanded_bool(
-        self, editor: MultiScoperTestClient, section: str
-    ):
+    def test_section_reports_expanded_bool(self, editor: MultiScoperTestClient, section: str):
         """Bug caught: `expanded` not in element info → harness can't
         verify accordion state without a pixel check."""
         el = editor.get_element(section)
         assert el is not None
-        assert "expanded" in el.extra, (
-            f"{section} must expose an `expanded` bool in element info"
-        )
+        assert "expanded" in el.extra, f"{section} must expose an `expanded` bool in element info"
         assert isinstance(el.extra["expanded"], bool)
 
 
 class TestSectionToggleViaClick:
     @pytest.mark.parametrize("section", SECTIONS)
-    def test_click_toggles_expanded(
-        self, editor: MultiScoperTestClient, section: str
-    ):
+    def test_click_toggles_expanded(self, editor: MultiScoperTestClient, section: str):
         """Bug caught: click handler not wired → section stays stuck
         in one state."""
         before = _expanded(editor, section)
@@ -69,9 +61,7 @@ class TestSectionToggleViaClick:
 
 
 class TestSectionContentShownWhenExpanded:
-    def test_timing_content_visible_when_section_expanded(
-        self, editor: MultiScoperTestClient
-    ):
+    def test_timing_content_visible_when_section_expanded(self, editor: MultiScoperTestClient):
         """Bug caught: section reports expanded=True but inner
         controls (bpm field, interval field, mode toggle) are still
         hidden.
@@ -91,17 +81,10 @@ class TestSectionContentShownWhenExpanded:
             "sidebar_timing_intervalField",
             "sidebar_timing_modeToggle",
         ]
-        showing = [
-            i for i in inner_ids
-            if (el := editor.get_element(i)) is not None and el.showing
-        ]
-        assert showing, (
-            f"Expanded timing section must show at least one of {inner_ids}"
-        )
+        showing = [i for i in inner_ids if (el := editor.get_element(i)) is not None and el.showing]
+        assert showing, f"Expanded timing section must show at least one of {inner_ids}"
 
-    def test_options_controls_always_showing(
-        self, editor: MultiScoperTestClient
-    ):
+    def test_options_controls_always_showing(self, editor: MultiScoperTestClient):
         """Observation: sidebar_options is a non-collapsible container
         (contrast with sidebar_timing which is an accordion).  Its
         inner controls must be showing by default — no user gesture
@@ -112,18 +95,13 @@ class TestSectionContentShownWhenExpanded:
         """
         section = "sidebar_options"
         el = editor.get_element(section)
-        assert el is not None and el.visible and el.showing, (
-            f"sidebar_options must always be showing, got {el}"
-        )
+        assert el is not None, f"sidebar_options must always be showing, got {el}"
+        assert el.visible, f"sidebar_options must always be showing, got {el}"
+        assert el.showing, f"sidebar_options must always be showing, got {el}"
         inner_ids = [
             "sidebar_options_themeDropdown",
             "sidebar_options_gpuRenderingToggle",
             "sidebar_options_gainSlider",
         ]
-        showing = [
-            i for i in inner_ids
-            if (iel := editor.get_element(i)) is not None and iel.showing
-        ]
-        assert showing, (
-            f"at least one options control must be showing, got showing={showing}"
-        )
+        showing = [i for i in inner_ids if (iel := editor.get_element(i)) is not None and iel.showing]
+        assert showing, f"at least one options control must be showing, got showing={showing}"

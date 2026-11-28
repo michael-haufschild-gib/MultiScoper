@@ -24,7 +24,7 @@ set(TEST_HARNESS_SOURCES
     src/TestHttpServerTransport.cpp
     src/TestHttpServerUI.cpp
     src/TestHttpServerUIKeyboard.cpp
-    src/TestHttpServerVerification.cpp
+    src/TestHttpServerScreenshot.cpp
     src/TestHttpServerState.cpp
     src/TestHttpServerStatePersistence.cpp
     src/TestHttpServerProject.cpp
@@ -39,7 +39,6 @@ set(TEST_HARNESS_SOURCES
     src/TestUIControllerQueries.cpp
     src/TestUIControllerSimulation.cpp
     src/TestScreenshot.cpp
-    src/TestScreenshotAnalysis.cpp
     src/TestLogCapture.cpp
     src/TestMetrics.cpp
 )
@@ -88,8 +87,8 @@ target_include_directories(MultiScoperTestHarness PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include
     ${CMAKE_SOURCE_DIR}/include
     ${CMAKE_SOURCE_DIR}/src
-    ${httplib_SOURCE_DIR}
 )
+target_include_directories(MultiScoperTestHarness SYSTEM PRIVATE ${httplib_SOURCE_DIR})
 
 # Link against JUCE and libraries
 target_link_libraries(MultiScoperTestHarness PRIVATE
@@ -109,7 +108,8 @@ target_link_libraries(MultiScoperTestHarness PRIVATE
     PUBLIC
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags
-    MultiScoperWarningSuppressions
+    MultiScoperStrictWarnings      # -Werror, as for the plugin
+    MultiScoperWarningSuppressions # Must be after JUCE warnings to override
 )
 
 # Compile definitions
@@ -121,5 +121,8 @@ target_compile_definitions(MultiScoperTestHarness PRIVATE
     JUCE_STRICT_REFCOUNTEDPOINTER=1
     TEST_HARNESS=1
     MULTISCOPER_ENABLE_TEST_SERVER=1
+    # Route failed jasserts through juce::Logger (TestLogCapture) so the e2e suite
+    # can fail the test that caused them (GET /diagnostic/assertions, conftest).
+    JUCE_LOG_ASSERTIONS=1
     $<$<BOOL:${MULTISCOPER_ENABLE_OPENGL}>:MULTISCOPER_ENABLE_OPENGL=1>
 )

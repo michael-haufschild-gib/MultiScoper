@@ -11,6 +11,7 @@
 #include <chrono>
 #include <deque>
 #include <mutex>
+#include <optional>
 
 namespace multiscoper::test
 {
@@ -113,6 +114,14 @@ public:
      * Get current CPU usage percentage
      */
     double getCurrentCpuPercent();
+
+    /**
+     * Bytes the process's heap has allocated and not freed, measured now; nullopt
+     * where the platform has no allocator statistics. Unlike resident memory it
+     * excludes pages the allocator keeps after a free, so growth in it is memory
+     * still held.
+     */
+    static std::optional<int64_t> measureHeapInUse();
 
     /**
      * Set counts from the plugin state

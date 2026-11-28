@@ -34,20 +34,20 @@ Assertions
 
 from __future__ import annotations
 
-import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
 
 
 def _detach(client: MultiScoperTestClient, track_id: int = 0) -> dict:
     resp = client._post_json(f"/track/{track_id}/detachEditor")
-    assert resp is not None and resp.get("success"), f"detach failed: {resp}"
+    assert resp is not None, f"detach failed: {resp}"
+    assert resp.get("success"), f"detach failed: {resp}"
     return resp.get("data", {})
 
 
 def _reattach(client: MultiScoperTestClient, track_id: int = 0) -> dict:
     resp = client._post_json(f"/track/{track_id}/reattachEditor")
-    assert resp is not None and resp.get("success"), f"reattach failed: {resp}"
+    assert resp is not None, f"reattach failed: {resp}"
+    assert resp.get("success"), f"reattach failed: {resp}"
     return resp.get("data", {})
 
 
@@ -58,14 +58,10 @@ class TestDetachReattachCycle:
         content but leaves the editor alive; reattach restores it.
         """
         d = _detach(editor)
-        assert d.get("detached") is True, (
-            f"First detach should succeed, got {d}"
-        )
+        assert d.get("detached") is True, f"First detach should succeed, got {d}"
 
         r = _reattach(editor)
-        assert r.get("reattached") is True, (
-            f"Reattach should succeed after detach, got {r}"
-        )
+        assert r.get("reattached") is True, f"Reattach should succeed after detach, got {r}"
 
     def test_idempotent_detach_reports_false(self, editor: MultiScoperTestClient):
         """Calling detach twice in a row returns {detached: false} the
@@ -74,9 +70,7 @@ class TestDetachReattachCycle:
         second = _detach(editor)
         assert second.get("detached") is False, second
 
-    def test_fifty_cycles_under_playback_no_crash(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_fifty_cycles_under_playback_no_crash(self, editor: MultiScoperTestClient, source_id: str):
         """
         The real stress test.  50 detach/reattach passes while audio is
         playing, with an element-id check after every reattach to prove
@@ -84,9 +78,7 @@ class TestDetachReattachCycle:
         """
         editor.add_oscillator(source_id, name="Editor Lifecycle")
         editor.transport_play()
-        editor.wait_until(
-            lambda: editor.is_playing(), timeout_s=5.0, desc="transport playing"
-        )
+        editor.wait_until(editor.is_playing, timeout_s=5.0, desc="transport playing")
 
         baseline_ids = set(editor.get_registered_element_ids())
         assert baseline_ids, "Editor must register elements before the cycle"
@@ -112,8 +104,7 @@ class TestDetachReattachCycle:
         core = {"sidebar", "sidebar_addOscillator", "sidebar_timing", "sidebar_options"}
         missing = core - post_ids
         assert not missing, (
-            f"Core elements lost after 50 cycles: {missing}. "
-            f"Baseline={len(baseline_ids)} Post={len(post_ids)}"
+            f"Core elements lost after 50 cycles: {missing}. Baseline={len(baseline_ids)} Post={len(post_ids)}"
         )
 
 
@@ -127,5 +118,6 @@ class TestDetachReattachInvariants:
         client.close_editor(0)
         # No editor = nothing to detach, but the handler still returns 200.
         resp = client._post_json("/track/0/detachEditor")
-        assert resp is not None and resp.get("success"), resp
+        assert resp is not None, resp
+        assert resp.get("success"), resp
         assert resp.get("data", {}).get("detached") is False

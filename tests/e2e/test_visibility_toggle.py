@@ -17,17 +17,13 @@ What bugs these tests catch:
 
 from __future__ import annotations
 
-import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
 
 
 class TestVisibilityToggleState:
     """Toggling visibility flips the oscillator's `visible` field."""
 
-    def test_state_api_toggles_visibility(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_state_api_toggles_visibility(self, editor: MultiScoperTestClient, oscillator: str):
         """Bug caught: update_oscillator(visible=False) does nothing."""
         osc = editor.get_oscillator_by_id(oscillator)
         assert osc["visible"] is True, "oscillator must start visible"
@@ -36,19 +32,19 @@ class TestVisibilityToggleState:
         assert ok, "state update must succeed"
         editor.wait_until(
             lambda: editor.get_oscillator_by_id(oscillator)["visible"] is False,
-            timeout_s=3.0, desc="oscillator to go invisible",
+            timeout_s=3.0,
+            desc="oscillator to go invisible",
         )
 
         ok = editor.update_oscillator(oscillator, visible=True)
         assert ok
         editor.wait_until(
             lambda: editor.get_oscillator_by_id(oscillator)["visible"] is True,
-            timeout_s=3.0, desc="oscillator to go visible",
+            timeout_s=3.0,
+            desc="oscillator to go visible",
         )
 
-    def test_ui_button_toggles_visibility(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_ui_button_toggles_visibility(self, editor: MultiScoperTestClient, oscillator: str):
         """The visibility button click must flip the state field.
 
         Bug caught: button handler updates UI icon but forgets to fire
@@ -61,16 +57,15 @@ class TestVisibilityToggleState:
         editor.click(btn)
         editor.wait_until(
             lambda: editor.get_oscillator_by_id(oscillator)["visible"] != before,
-            timeout_s=3.0, desc="visibility to flip after vis-button click",
+            timeout_s=3.0,
+            desc="visibility to flip after vis-button click",
         )
 
 
 class TestVisibilityAffectsRendering:
     """Hidden oscillator does not appear in the waveform render state."""
 
-    def test_invisible_osc_excluded_from_waveform_state(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_invisible_osc_excluded_from_waveform_state(self, editor: MultiScoperTestClient, source_id: str):
         """Create two oscs, hide one, verify only the visible one
         appears in the rendered waveform state.
 
@@ -78,14 +73,16 @@ class TestVisibilityAffectsRendering:
         the rendering pipeline → hidden oscillator still draws.
         """
         id_vis = editor.add_oscillator(source_id, name="Visible", colour="#00FF00")
-        id_hid = editor.add_oscillator(source_id, name="Hidden",  colour="#FF0000")
-        assert id_vis and id_hid
+        id_hid = editor.add_oscillator(source_id, name="Hidden", colour="#FF0000")
+        assert id_vis
+        assert id_hid
         editor.wait_for_oscillator_count(2, timeout_s=3.0)
 
         editor.update_oscillator(id_hid, visible=False)
         editor.wait_until(
             lambda: editor.get_oscillator_by_id(id_hid)["visible"] is False,
-            timeout_s=3.0, desc="hidden osc to go invisible",
+            timeout_s=3.0,
+            desc="hidden osc to go invisible",
         )
 
         editor.transport_play()
@@ -108,20 +105,20 @@ class TestVisibilityAffectsRendering:
 class TestVisibilityStatePersistence:
     """Visibility survives state save/load."""
 
-    def test_visibility_round_trip_save_load(
-        self, editor: MultiScoperTestClient, source_id: str, tmp_path
-    ):
+    def test_visibility_round_trip_save_load(self, editor: MultiScoperTestClient, source_id: str, tmp_path):
         """Bug caught: save_state serializes visible flag but load_state
         does not restore it (oscillator comes back visible regardless)."""
         id_a = editor.add_oscillator(source_id, name="VisA", colour="#00FF00")
         id_b = editor.add_oscillator(source_id, name="InvisB", colour="#FF0000")
-        assert id_a and id_b
+        assert id_a
+        assert id_b
         editor.wait_for_oscillator_count(2, timeout_s=3.0)
 
         editor.update_oscillator(id_b, visible=False)
         editor.wait_until(
             lambda: editor.get_oscillator_by_id(id_b)["visible"] is False,
-            timeout_s=3.0, desc="invisible flag to persist",
+            timeout_s=3.0,
+            desc="invisible flag to persist",
         )
 
         path = str(tmp_path / "state_vis.xml")
@@ -135,7 +132,8 @@ class TestVisibilityStatePersistence:
 
         loaded = editor.get_oscillators()
         by_name = {o["name"]: o for o in loaded}
-        assert "VisA" in by_name and "InvisB" in by_name
+        assert "VisA" in by_name
+        assert "InvisB" in by_name
         assert by_name["VisA"]["visible"] is True, (
             f"VisA should be visible after load, got {by_name['VisA']['visible']}"
         )
@@ -148,9 +146,7 @@ class TestVisibilityButtonSpecialCase:
     """Clicking vis on an invisible, pane-less oscillator opens
     selectPaneDialog (per OscillatorListItem::onClick branch)."""
 
-    def test_click_on_visible_osc_hides_it(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_click_on_visible_osc_hides_it(self, editor: MultiScoperTestClient, oscillator: str):
         """Normal case: a visible oscillator in a valid pane flips
         invisible on click.  Covers the main branch of the vis-button
         handler.
@@ -171,9 +167,7 @@ class TestVisibilityButtonSpecialCase:
 class TestVisibilityToggleRapid:
     """Rapid toggles must converge cleanly."""
 
-    def test_burst_toggle_converges(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_burst_toggle_converges(self, editor: MultiScoperTestClient, oscillator: str):
         """20 rapid UI toggles must leave state in a definite visible
         or invisible state — never in a half-toggled state where UI
         says one thing and state says another.
@@ -185,7 +179,8 @@ class TestVisibilityToggleRapid:
         # Wait for things to settle.
         editor.wait_until(
             lambda: editor.get_oscillator_by_id(oscillator) is not None,
-            timeout_s=3.0, desc="state read after burst",
+            timeout_s=3.0,
+            desc="state read after burst",
         )
         osc = editor.get_oscillator_by_id(oscillator)
         assert osc["visible"] in (True, False), "visible must be a bool"

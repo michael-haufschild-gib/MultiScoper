@@ -17,7 +17,10 @@ void TestTransport::stop() { playing_.store(false); }
 
 void TestTransport::setBpm(double bpm) { bpm_.store(juce::jlimit(20.0, 300.0, bpm)); }
 
-void TestTransport::setPositionSamples(int64_t samples) { positionSamples_.store(std::max(int64_t(0), samples)); }
+void TestTransport::setPositionSamples(int64_t samples)
+{
+    positionSamples_.store(std::max(static_cast<int64_t>(0), samples));
+}
 
 double TestTransport::getPositionSeconds() const
 {
@@ -27,8 +30,8 @@ double TestTransport::getPositionSeconds() const
 
 double TestTransport::getPositionBeats() const
 {
-    double seconds = getPositionSeconds();
-    double beatsPerSecond = bpm_.load() / 60.0;
+    double const seconds = getPositionSeconds();
+    double const beatsPerSecond = bpm_.load() / 60.0;
     return seconds * beatsPerSecond;
 }
 
@@ -43,7 +46,7 @@ void TestTransport::advancePosition(int numSamples)
 double TestTransport::getSamplesPerBeat() const
 {
     // Guard against division by zero when bpm is 0
-    double bpm = bpm_.load();
+    double const bpm = bpm_.load();
     return bpm > 0.0 ? (60.0 / bpm) * sampleRate_ : 0.0;
 }
 
@@ -60,11 +63,11 @@ juce::AudioPlayHead::PositionInfo TestTransport::getPositionInfo() const
     info.setIsLooping(false);
 
     // Time signature 4/4
-    info.setTimeSignature(juce::AudioPlayHead::TimeSignature{4, 4});
+    info.setTimeSignature(juce::AudioPlayHead::TimeSignature{.numerator = 4, .denominator = 4});
 
     // Calculate bar position
-    double beats = getPositionBeats();
-    int bar = static_cast<int>(beats / 4.0) + 1;
+    double const beats = getPositionBeats();
+    int const bar = static_cast<int>(beats / 4.0) + 1;
     info.setPpqPositionOfLastBarStart((bar - 1) * 4.0);
 
     return info;

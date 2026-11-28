@@ -6,15 +6,18 @@
 
 #include <algorithm>
 #include <numeric>
+#include <ranges>
 
 #if JUCE_MAC
     #include <mach/mach.h>
     #include <mach/task.h>
+    #include <malloc/malloc.h>
 #elif JUCE_WINDOWS
     #include <psapi.h>
     #include <windows.h>
 #elif JUCE_LINUX
     #include <fstream>
+    #include <malloc.h>
     #include <unistd.h>
 #endif
 
@@ -54,7 +57,7 @@ void TestMetrics::collectSample()
     snapshot.sourceCount = sourceCount_.load();
     snapshot.timestamp = juce::Time::currentTimeMillis();
 
-    std::scoped_lock lock(snapshotMutex_);
+    std::scoped_lock const lock(snapshotMutex_);
     snapshots_.push_back(snapshot);
     while (snapshots_.size() > MAX_SNAPSHOTS)
         snapshots_.pop_front();
@@ -62,7 +65,7 @@ void TestMetrics::collectSample()
 
 PerformanceSnapshot TestMetrics::getCurrentSnapshot()
 {
-    std::scoped_lock lock(snapshotMutex_);
+    std::scoped_lock const lock(snapshotMutex_);
     if (snapshots_.empty())
     {
         // Return a live snapshot if no collected data
@@ -81,7 +84,7 @@ PerformanceSnapshot TestMetrics::getCurrentSnapshot()
 
 PerformanceStats TestMetrics::getStats()
 {
-    std::scoped_lock lock(snapshotMutex_);
+    std::scoped_lock const lock(snapshotMutex_);
 
     PerformanceStats stats;
     if (snapshots_.empty())
@@ -89,7 +92,9 @@ PerformanceStats TestMetrics::getStats()
 
     stats.sampleCount = static_cast<int>(snapshots_.size());
 
-    double fpsSum = 0, cpuSum = 0, memSum = 0;
+    double fpsSum = 0;
+    double cpuSum = 0;
+    double memSum = 0;
     stats.minFps = snapshots_.front().fps;
     stats.maxFps = snapshots_.front().fps;
     stats.maxCpu = 0;
@@ -107,9 +112,10 @@ PerformanceStats TestMetrics::getStats()
         stats.maxMemoryMB = std::max(stats.maxMemoryMB, s.memoryMB);
     }
 
-    stats.avgFps = fpsSum / snapshots_.size();
-    stats.avgCpu = cpuSum / snapshots_.size();
-    stats.avgMemoryMB = memSum / snapshots_.size();
+    auto const count = static_cast<double>(snapshots_.size());
+    stats.avgFps = fpsSum / count;
+    stats.avgCpu = cpuSum / count;
+    stats.avgMemoryMB = memSum / count;
 
     if (snapshots_.size() >= 2)
     {
@@ -121,13 +127,13 @@ PerformanceStats TestMetrics::getStats()
 
 PerformanceStats TestMetrics::getStatsForPeriod(int periodMs)
 {
-    std::scoped_lock lock(snapshotMutex_);
+    std::scoped_lock const lock(snapshotMutex_);
 
     PerformanceStats stats;
     if (snapshots_.empty())
         return stats;
 
-    int64_t cutoff = juce::Time::currentTimeMillis() - periodMs;
+    int64_t const cutoff = juce::Time::currentTimeMillis() - periodMs;
 
     // Find snapshots within the period
     std::vector<PerformanceSnapshot> periodSnapshots;
@@ -142,7 +148,9 @@ PerformanceStats TestMetrics::getStatsForPeriod(int periodMs)
 
     stats.sampleCount = static_cast<int>(periodSnapshots.size());
 
-    double fpsSum = 0, cpuSum = 0, memSum = 0;
+    double fpsSum = 0;
+    double cpuSum = 0;
+    double memSum = 0;
     stats.minFps = periodSnapshots.front().fps;
     stats.maxFps = periodSnapshots.front().fps;
     stats.maxCpu = 0;
@@ -160,9 +168,10 @@ PerformanceStats TestMetrics::getStatsForPeriod(int periodMs)
         stats.maxMemoryMB = std::max(stats.maxMemoryMB, s.memoryMB);
     }
 
-    stats.avgFps = fpsSum / periodSnapshots.size();
-    stats.avgCpu = cpuSum / periodSnapshots.size();
-    stats.avgMemoryMB = memSum / periodSnapshots.size();
+    auto const count = static_cast<double>(periodSnapshots.size());
+    stats.avgFps = fpsSum / count;
+    stats.avgCpu = cpuSum / count;
+    stats.avgMemoryMB = memSum / count;
     stats.durationMs = periodMs;
 
     return stats;
@@ -171,11 +180,11 @@ PerformanceStats TestMetrics::getStatsForPeriod(int periodMs)
 void TestMetrics::reset()
 {
     {
-        std::scoped_lock lock(snapshotMutex_);
+        std::scoped_lock const lock(snapshotMutex_);
         snapshots_.clear();
     }
     {
-        std::scoped_lock lock(frameTimeMutex_);
+        std::scoped_lock const lock(frameTimeMutex_);
         frameTimes_.clear();
     }
     lastCpuTime_ = 0;
@@ -184,10 +193,10 @@ void TestMetrics::reset()
 
 void TestMetrics::recordFrame()
 {
-    auto now = std::chrono::steady_clock::now().time_since_epoch();
-    auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
+    auto const now = std::chrono::steady_clock::now().time_since_epoch();
+    auto const nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
 
-    std::scoped_lock lock(frameTimeMutex_);
+    std::scoped_lock const lock(frameTimeMutex_);
     frameTimes_.push_back(nowMs);
     while (frameTimes_.size() > MAX_FRAME_TIMES)
         frameTimes_.pop_front();
@@ -197,21 +206,21 @@ double TestMetrics::getCurrentFps() { return calculateFps(); }
 
 double TestMetrics::calculateFps()
 {
-    std::scoped_lock lock(frameTimeMutex_);
+    std::scoped_lock const lock(frameTimeMutex_);
 
     if (frameTimes_.size() < 2)
         return 0.0;
 
     // Calculate FPS based on frames in the last second
-    auto now = std::chrono::steady_clock::now().time_since_epoch();
-    auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
+    auto const now = std::chrono::steady_clock::now().time_since_epoch();
+    auto const nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
 
-    int64_t oneSecondAgo = nowMs - 1000;
+    int64_t const oneSecondAgo = nowMs - 1000;
     int frameCount = 0;
 
-    for (auto it = frameTimes_.rbegin(); it != frameTimes_.rend(); ++it)
+    for (auto const frameTime : std::views::reverse(frameTimes_))
     {
-        if (*it >= oneSecondAgo)
+        if (frameTime >= oneSecondAgo)
             ++frameCount;
         else
             break;
@@ -222,10 +231,10 @@ double TestMetrics::calculateFps()
         return static_cast<double>(frameCount);
 
     // Otherwise, calculate from the time span of all frames
-    int64_t elapsed = frameTimes_.back() - frameTimes_.front();
+    int64_t const elapsed = frameTimes_.back() - frameTimes_.front();
     if (elapsed > 0)
     {
-        return static_cast<double>(frameTimes_.size() - 1) * 1000.0 / elapsed;
+        return static_cast<double>(frameTimes_.size() - 1) * 1000.0 / static_cast<double>(elapsed);
     }
 
     return 0.0;
@@ -241,13 +250,27 @@ void TestMetrics::setOscillatorCount(int count) { oscillatorCount_.store(count);
 
 void TestMetrics::setSourceCount(int count) { sourceCount_.store(count); }
 
+std::optional<int64_t> TestMetrics::measureHeapInUse()
+{
+#if JUCE_MAC
+    malloc_statistics_t stats{};
+    malloc_zone_statistics(nullptr, &stats); // nullptr: all zones
+    return static_cast<int64_t>(stats.size_in_use);
+#elif JUCE_LINUX
+    auto const info = mallinfo2();
+    return static_cast<int64_t>(info.uordblks + info.hblkhd);
+#else
+    return std::nullopt;
+#endif
+}
+
 int64_t TestMetrics::measureMemoryUsage()
 {
 #if JUCE_MAC
     task_basic_info_data_t info;
     mach_msg_type_number_t count = TASK_BASIC_INFO_COUNT;
 
-    if (task_info(mach_task_self(), TASK_BASIC_INFO, (task_info_t) &info, &count) == KERN_SUCCESS)
+    if (task_info(mach_task_self(), TASK_BASIC_INFO, reinterpret_cast<task_info_t>(&info), &count) == KERN_SUCCESS)
     {
         return static_cast<int64_t>(info.resident_size);
     }
@@ -278,18 +301,18 @@ int64_t TestMetrics::measureMemoryUsage()
 
 double TestMetrics::computeCpuDeltaPercent(int64_t cpuTime)
 {
-    int64_t now =
+    int64_t const now =
         std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch())
             .count();
 
     if (lastCpuTime_ > 0 && lastSystemTime_ > 0)
     {
-        int64_t cpuDelta = cpuTime - lastCpuTime_;
-        int64_t timeDelta = now - lastSystemTime_;
+        int64_t const cpuDelta = cpuTime - lastCpuTime_;
+        int64_t const timeDelta = now - lastSystemTime_;
 
         if (timeDelta > 0)
         {
-            double percent = (static_cast<double>(cpuDelta) / timeDelta) * 100.0;
+            double const percent = (static_cast<double>(cpuDelta) / static_cast<double>(timeDelta)) * 100.0;
             lastCpuTime_ = cpuTime;
             lastSystemTime_ = now;
             return std::clamp(percent, 0.0, 100.0);
@@ -307,10 +330,11 @@ double TestMetrics::measureCpuUsage()
     task_thread_times_info_data_t info;
     mach_msg_type_number_t count = TASK_THREAD_TIMES_INFO_COUNT;
 
-    if (task_info(mach_task_self(), TASK_THREAD_TIMES_INFO, (task_info_t) &info, &count) == KERN_SUCCESS)
+    if (task_info(mach_task_self(), TASK_THREAD_TIMES_INFO, reinterpret_cast<task_info_t>(&info), &count) ==
+        KERN_SUCCESS)
     {
-        int64_t cpuTime = (info.user_time.seconds + info.system_time.seconds) * 1000000LL +
-                          info.user_time.microseconds + info.system_time.microseconds;
+        int64_t const cpuTime = (info.user_time.seconds + info.system_time.seconds) * 1000000LL +
+                                info.user_time.microseconds + info.system_time.microseconds;
         return computeCpuDeltaPercent(cpuTime);
     }
     return 0.0;

@@ -13,17 +13,13 @@ What bugs these tests catch:
 
 from __future__ import annotations
 
-import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
 
 
 class TestReorderViaStateAPI:
     """State API reorder fires correctly — the baseline."""
 
-    def test_reorder_via_state_api(
-        self, editor: MultiScoperTestClient, three_oscillators: list
-    ):
+    def test_reorder_via_state_api(self, editor: MultiScoperTestClient, three_oscillators: list):
         """Bug caught: reorder API updates orderIndex but state fetch
         still returns old ordering."""
         before = [o["name"] for o in editor.get_oscillators()]
@@ -45,9 +41,7 @@ class TestReorderViaStateAPI:
 class TestDragReorderViaUI:
     """UI drag from one list item to another performs the reorder."""
 
-    def test_drag_item_0_to_item_2(
-        self, editor: MultiScoperTestClient, three_oscillators: list
-    ):
+    def test_drag_item_0_to_item_2(self, editor: MultiScoperTestClient, three_oscillators: list):
         """Drag the first oscillator's list row onto the third row.
 
         Bug caught: drag-reorder wiring dropped during list refactor
@@ -71,15 +65,11 @@ class TestDragReorderViaUI:
         )
 
         after = [o["name"] for o in editor.get_oscillators()]
-        assert after != before, (
-            f"drag had no effect on state order: {before} -> {after}"
-        )
+        assert after != before, f"drag had no effect on state order: {before} -> {after}"
 
 
 class TestReorderStatePersistence:
-    def test_reorder_survives_save_load(
-        self, editor: MultiScoperTestClient, source_id: str, tmp_path
-    ):
+    def test_reorder_survives_save_load(self, editor: MultiScoperTestClient, source_id: str, tmp_path):
         """Reorder, save, reset, load — order must be preserved."""
         colours = ["#FF0000", "#00FF00", "#0000FF"]
         for i, c in enumerate(colours):
@@ -89,7 +79,8 @@ class TestReorderStatePersistence:
         editor.reorder_oscillators(0, 2)
         editor.wait_until(
             lambda: editor.get_oscillators()[0]["name"] != "Order0",
-            timeout_s=3.0, desc="reorder to commit",
+            timeout_s=3.0,
+            desc="reorder to commit",
         )
         expected_order = [o["name"] for o in editor.get_oscillators()]
 
@@ -102,6 +93,5 @@ class TestReorderStatePersistence:
 
         restored_order = [o["name"] for o in editor.get_oscillators()]
         assert restored_order == expected_order, (
-            f"reordered sequence must survive save/load: "
-            f"expected={expected_order}, got={restored_order}"
+            f"reordered sequence must survive save/load: expected={expected_order}, got={restored_order}"
         )

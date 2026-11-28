@@ -21,6 +21,7 @@ are not product bugs when the OS itself refuses the grab.
 
 import pytest
 from multiscoper_test_utils import MultiScoperTestClient
+from page_objects import AddOscillatorDialog
 
 
 def _require_focus(editor: MultiScoperTestClient, element_id: str) -> None:
@@ -31,7 +32,7 @@ def _require_focus(editor: MultiScoperTestClient, element_id: str) -> None:
     if not editor.element_exists(element_id):
         pytest.fail(f"Element not registered: {element_id}")
     if not editor.focus(element_id):
-        pytest.skip(  # noqa: e2e-lint — macOS denies keyboard focus to non-active apps; running harness backgrounded (CI) can't exercise focus path
+        pytest.skip(  # e2e-lint: allow - macOS gives keyboard focus only to the active app (CI runs it backgrounded)
             f"Harness cannot take keyboard focus for '{element_id}' — "
             "likely backgrounded window (macOS denies focus to non-active apps). "
             "Run the harness as the foreground app to exercise this path."
@@ -51,9 +52,7 @@ class TestFocusManagement:
             f"get_focused should return None or dict, got {type(focused)}"
         )
 
-    def test_focus_element_updates_focused_state(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_focus_element_updates_focused_state(self, editor: MultiScoperTestClient, oscillator: str):
         """
         Bug caught: focus API accepts the call but doesn't actually move
         keyboard focus, so subsequent keyboard events go nowhere.
@@ -62,20 +61,15 @@ class TestFocusManagement:
         _require_focus(editor, add_btn)
 
         focused = editor.get_focused()
-        assert focused is not None, (
-            "After focusing an element, get_focused should return data"
-        )
+        assert focused is not None, "After focusing an element, get_focused should return data"
         # After focus() returned success, get_focused MUST report the
         # same element. Any mismatch here is the "focus lies" bug.
         focused_id = focused.get("elementId", focused.get("id", ""))
         assert focused_id == add_btn, (
-            f"Focused element should be '{add_btn}', got '{focused_id}' "
-            f"(full payload: {focused})"
+            f"Focused element should be '{add_btn}', got '{focused_id}' (full payload: {focused})"
         )
 
-    def test_focus_next_changes_focused_element(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_focus_next_changes_focused_element(self, editor: MultiScoperTestClient, oscillator: str):
         """
         Bug caught: tab navigation stuck on same element (focus_next is a no-op).
         """
@@ -86,8 +80,7 @@ class TestFocusManagement:
         assert initial, "Precondition: focus() must seat focus for us to assert on focus_next"
         initial_id = initial.get("elementId", initial.get("id", ""))
         assert initial_id == add_btn, (
-            f"Precondition: after focus({add_btn}) the reported focus should be that "
-            f"element, got '{initial_id}'"
+            f"Precondition: after focus({add_btn}) the reported focus should be that element, got '{initial_id}'"
         )
 
         editor.focus_next()
@@ -99,13 +92,10 @@ class TestFocusManagement:
         # as ""). What matters for this test is that focus *moved off*
         # the initial element — not which tagged element it ended up on.
         assert after_id != initial_id, (
-            f"focus_next should move focus away from '{initial_id}', "
-            f"still there (payload: {after})"
+            f"focus_next should move focus away from '{initial_id}', still there (payload: {after})"
         )
 
-    def test_focus_previous_reverses_direction(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_focus_previous_reverses_direction(self, editor: MultiScoperTestClient, oscillator: str):
         """
         Bug caught: shift+tab not wired, or backwards navigation cycles
         forward instead of backward.
@@ -128,13 +118,10 @@ class TestFocusManagement:
         assert after_prev, "focus_previous should keep a focused element tracked"
         prev_id = after_prev.get("elementId", after_prev.get("id", ""))
         assert prev_id == next_id, (
-            f"focus_previous should return to '{next_id}', got '{prev_id}' "
-            f"(payload: {after_prev})"
+            f"focus_previous should return to '{next_id}', got '{prev_id}' (payload: {after_prev})"
         )
 
-    def test_focus_cycle_does_not_crash(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_focus_cycle_does_not_crash(self, editor: MultiScoperTestClient, oscillator: str):
         """
         Bug caught: focus cycling past the last/first focusable element
         causes index out-of-range or null pointer.
@@ -155,21 +142,15 @@ class TestFocusManagement:
         assert state is not None, "Harness should survive focus cycling"
         # And focus tracking still works — a post-cycle focus() + get_focused()
         # round-trip should still report the expected element.
-        assert editor.focus(add_btn), (
-            "Focus API rejected after cycling — cycling broke focus subsystem"
-        )
+        assert editor.focus(add_btn), "Focus API rejected after cycling — cycling broke focus subsystem"
         focused = editor.get_focused() or {}
-        assert focused.get("elementId") == add_btn, (
-            f"Focus API should still work after cycling, got {focused}"
-        )
+        assert focused.get("elementId") == add_btn, f"Focus API should still work after cycling, got {focused}"
 
 
 class TestKeyboardInput:
     """Verify keyboard events reach the correct elements."""
 
-    def test_key_press_with_no_focus_does_not_crash(
-        self, editor: MultiScoperTestClient
-    ):
+    def test_key_press_with_no_focus_does_not_crash(self, editor: MultiScoperTestClient):
         """
         Bug caught: key press handler not guarding null focus, causing crash
         when no element has keyboard focus.
@@ -179,9 +160,7 @@ class TestKeyboardInput:
             editor.key_press(key)
 
         state = editor.get_transport_state()
-        assert state is not None, (
-            "Harness should survive key presses with no focused element"
-        )
+        assert state is not None, "Harness should survive key presses with no focused element"
 
     def test_escape_closes_dialog(self, editor: MultiScoperTestClient):
         """
@@ -199,7 +178,7 @@ class TestKeyboardInput:
         try:
             editor.wait_for_not_visible("addOscillatorDialog", timeout_s=2.0)
         except TimeoutError:
-            # Escape may not close dialog — clean up and skip
+            # Close the dialog so later tests start clean, then fail
             for btn in ["addOscillatorDialog_cancelBtn", "addOscillatorDialog_closeBtn"]:
                 if editor.element_exists(btn):
                     editor.click(btn)
@@ -207,13 +186,9 @@ class TestKeyboardInput:
             pytest.fail("Escape key does not close dialog")
 
         # Verify dialog is actually gone — not just hidden
-        assert not editor.element_visible("addOscillatorDialog"), (
-            "Dialog should not be visible after escape"
-        )
+        assert not editor.element_visible("addOscillatorDialog"), "Dialog should not be visible after escape"
 
-    def test_escape_with_no_dialog_does_not_crash(
-        self, editor: MultiScoperTestClient
-    ):
+    def test_escape_with_no_dialog_does_not_crash(self, editor: MultiScoperTestClient):
         """
         Bug caught: escape handler assumes a dialog is open and dereferences
         null when none exists.
@@ -225,30 +200,15 @@ class TestKeyboardInput:
         count = editor.verify_editor_ready()
         assert count > 0, "Editor should remain functional after escape with no dialog"
 
-    def test_focus_retained_after_dialog_close(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_focus_retained_after_dialog_close(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: focus lost to nowhere after dialog closes, making
         keyboard navigation impossible until user clicks something.
         """
-        editor.click("sidebar_addOscillator")
-        try:
-            editor.wait_for_visible("addOscillatorDialog", timeout_s=3.0)
-        except TimeoutError:
-            pytest.fail("Add dialog did not appear")
-
-        for btn in ["addOscillatorDialog_cancelBtn", "addOscillatorDialog_closeBtn"]:
-            if editor.element_exists(btn):
-                editor.click(btn)
-                break
-        else:
-            editor.key_press("escape")
-
-        try:
-            editor.wait_for_not_visible("addOscillatorDialog", timeout_s=2.0)
-        except TimeoutError:
-            pass
+        assert editor.click("sidebar_addOscillator")
+        dialog = AddOscillatorDialog(editor)
+        dialog.wait_for_open()
+        dialog.cancel()
 
         # After dialog close, keyboard input path must still work: the
         # harness accepts a key press, and a fresh focus() + get_focused()
@@ -261,17 +221,14 @@ class TestKeyboardInput:
         assert state is not None, "Harness should accept input after dialog close"
 
         add_btn = "sidebar_addOscillator"
-        if not editor.element_exists(add_btn):
-            return  # no sidebar button — environment or setup drift, out of scope
+        assert editor.element_exists(add_btn), f"{add_btn} must stay registered after the dialog closes"
         if not editor.focus(add_btn):
-            pytest.skip(  # noqa: e2e-lint — same macOS focus-denial constraint; see _require_focus
+            pytest.skip(  # e2e-lint: allow — same macOS focus-denial constraint; see _require_focus
                 "Harness cannot take focus after dialog close — "
                 "likely backgrounded window. Run harness foreground to exercise."
             )
         focused = editor.get_focused() or {}
-        assert focused.get("elementId") == add_btn, (
-            f"Focus API should work after dialog close, got {focused}"
-        )
+        assert focused.get("elementId") == add_btn, f"Focus API should work after dialog close, got {focused}"
 
     def test_rapid_key_presses_stability(self, editor: MultiScoperTestClient):
         """

@@ -1,5 +1,5 @@
 /*
-    MultiScoper Test Harness - Screenshot Capture & Image Comparison
+    MultiScoper Test Harness - Screenshot Capture
 */
 
 #include "TestScreenshot.h"
@@ -7,84 +7,19 @@
 #include <juce_graphics/juce_graphics.h>
 
 #include <algorithm>
-#include <cmath>
+#include <cstddef>
+#include <vector>
 
-namespace multiscoper::test
+namespace multiscoper::test::screenshot
 {
 
-// Forward declaration for macOS native window capture (defined in TestScreenshotMac.mm)
-#if JUCE_MAC
-juce::Image captureNativeWindowMac(juce::Component* component, const juce::String& outputPath = juce::String());
+#if !JUCE_MAC
+std::uint32_t nativeWindowId(juce::Component*) { return 0; }
+
+bool captureNativeWindow(std::uint32_t, const juce::File&) { return false; }
 #endif
 
-// ================== Screenshot Capture ==================
-
-bool TestScreenshot::captureElement(const juce::String& elementId, const juce::File& outputFile)
-{
-    auto* component = TestElementRegistry::getInstance().findValidElement(elementId);
-    if (component == nullptr)
-        return false;
-
-    return captureComponent(component, outputFile);
-}
-
-bool TestScreenshot::captureComponent(juce::Component* component, const juce::File& outputFile)
-{
-    if (component == nullptr)
-        return false;
-
-    auto image = getComponentImage(component);
-    if (image.isNull())
-        return false;
-
-    return saveImage(image, outputFile);
-}
-
-bool TestScreenshot::captureWindow(juce::Component* component, const juce::File& outputFile)
-{
-    if (component == nullptr)
-        return false;
-
-    auto* topLevel = component->getTopLevelComponent();
-    if (topLevel == nullptr)
-        return false;
-
-#if JUCE_MAC
-    // Use native window capture on macOS to include OpenGL content
-    // Pass the output path directly so screencapture writes the file
-    outputFile.getParentDirectory().createDirectory();
-    auto image = captureNativeWindowMac(topLevel, outputFile.getFullPathName());
-    if (!image.isNull())
-        return outputFile.existsAsFile();
-    // Fall back to component snapshot if native capture fails
-#endif
-
-    return captureComponent(topLevel, outputFile);
-}
-
-bool TestScreenshot::captureAllWindows(const juce::File& outputDir, const juce::String& prefix)
-{
-    if (!outputDir.isDirectory())
-    {
-        if (!outputDir.createDirectory())
-            return false;
-    }
-
-    int windowIndex = 0;
-    for (int i = 0; i < juce::Desktop::getInstance().getNumComponents(); ++i)
-    {
-        auto* component = juce::Desktop::getInstance().getComponent(i);
-        if (component != nullptr && component->isVisible())
-        {
-            auto file = outputDir.getChildFile(prefix + "_" + juce::String(windowIndex++) + ".png");
-            captureComponent(component, file);
-        }
-    }
-
-    return windowIndex > 0;
-}
-
-juce::Image TestScreenshot::getComponentImage(juce::Component* component)
+juce::Image getComponentImage(juce::Component* component)
 {
     if (component == nullptr)
         return {};
@@ -92,108 +27,84 @@ juce::Image TestScreenshot::getComponentImage(juce::Component* component)
     return component->createComponentSnapshot(component->getLocalBounds(), true, 1.0f);
 }
 
-juce::Image TestScreenshot::getElementImage(const juce::String& elementId)
+juce::Colour medianColour(const juce::Image& image, juce::Rectangle<int> region)
 {
-    auto* component = TestElementRegistry::getInstance().findValidElement(elementId);
-    if (component == nullptr)
+    const auto area = region.getIntersection(image.getBounds());
+    if (area.isEmpty())
         return {};
 
-    return getComponentImage(component);
-}
-
-// ================== Image Comparison ==================
-
-ImageComparisonResult TestScreenshot::compareImages(const juce::Image& image1, const juce::Image& image2, int tolerance)
-{
-    ImageComparisonResult result;
-
-    if (image1.isNull() || image2.isNull())
-        return result;
-
-    // Images must be same size
-    if (image1.getWidth() != image2.getWidth() || image1.getHeight() != image2.getHeight())
-        return result;
-
-    int width = image1.getWidth();
-    int height = image1.getHeight();
-    result.totalPixels = width * height;
-
-    int minDiffX = width, minDiffY = height;
-    int maxDiffX = 0, maxDiffY = 0;
-
-    for (int y = 0; y < height; ++y)
+    std::vector<std::uint8_t> red;
+    std::vector<std::uint8_t> green;
+    std::vector<std::uint8_t> blue;
+    const auto count = static_cast<size_t>(area.getWidth()) * static_cast<size_t>(area.getHeight());
+    red.reserve(count);
+    green.reserve(count);
+    blue.reserve(count);
+    const juce::Image::BitmapData pixels(image, area.getX(), area.getY(), area.getWidth(), area.getHeight());
+    for (int y = 0; y < area.getHeight(); ++y)
     {
-        for (int x = 0; x < width; ++x)
+        for (int x = 0; x < area.getWidth(); ++x)
         {
-            auto p1 = image1.getPixelAt(x, y);
-            auto p2 = image2.getPixelAt(x, y);
-
-            if (!colorsMatch(p1, p2, tolerance))
-            {
-                result.differentPixels++;
-                minDiffX = std::min(minDiffX, x);
-                minDiffY = std::min(minDiffY, y);
-                maxDiffX = std::max(maxDiffX, x);
-                maxDiffY = std::max(maxDiffY, y);
-            }
+            const auto c = pixels.getPixelColour(x, y);
+            red.push_back(c.getRed());
+            green.push_back(c.getGreen());
+            blue.push_back(c.getBlue());
         }
     }
-
-    if (result.differentPixels > 0)
-    {
-        result.diffBounds = juce::Rectangle<int>(minDiffX, minDiffY, maxDiffX - minDiffX + 1, maxDiffY - minDiffY + 1);
-    }
-
-    result.similarity = 1.0f - (static_cast<float>(result.differentPixels) / result.totalPixels);
-    result.match = (result.differentPixels == 0);
-
-    return result;
+    const auto median = [](std::vector<std::uint8_t>& v) {
+        auto const mid = v.begin() + static_cast<std::ptrdiff_t>(v.size() / 2);
+        std::nth_element(v.begin(), mid, v.end());
+        return *mid;
+    };
+    return {median(red), median(green), median(blue)};
 }
 
-ImageComparisonResult TestScreenshot::compareElementToBaseline(const juce::String& elementId,
-                                                               const juce::File& baselineFile, int tolerance)
+juce::Colour brightestColour(const juce::Image& image, juce::Rectangle<int> region)
 {
-    auto currentImage = getElementImage(elementId);
-    auto baselineImage = loadImage(baselineFile);
-
-    return compareImages(currentImage, baselineImage, tolerance);
-}
-
-juce::Image TestScreenshot::generateDiffImage(const juce::Image& image1, const juce::Image& image2,
-                                              juce::Colour diffColor)
-{
-    if (image1.isNull() || image2.isNull())
+    const auto area = region.getIntersection(image.getBounds());
+    if (area.isEmpty())
         return {};
 
-    if (image1.getWidth() != image2.getWidth() || image1.getHeight() != image2.getHeight())
-        return {};
-
-    int width = image1.getWidth();
-    int height = image1.getHeight();
-
-    juce::Image diffImage(juce::Image::ARGB, width, height, true);
-
-    for (int y = 0; y < height; ++y)
+    const juce::Image::BitmapData pixels(image, area.getX(), area.getY(), area.getWidth(), area.getHeight());
+    juce::Colour brightest = pixels.getPixelColour(0, 0);
+    for (int y = 0; y < area.getHeight(); ++y)
     {
-        for (int x = 0; x < width; ++x)
+        for (int x = 0; x < area.getWidth(); ++x)
         {
-            auto p1 = image1.getPixelAt(x, y);
-            auto p2 = image2.getPixelAt(x, y);
-
-            if (colorsMatch(p1, p2, 5))
-            {
-                // Same - show dimmed version of original
-                diffImage.setPixelAt(x, y, p1.withAlpha(0.3f));
-            }
-            else
-            {
-                // Different - highlight with diff color
-                diffImage.setPixelAt(x, y, diffColor);
-            }
+            const auto c = pixels.getPixelColour(x, y);
+            if (c.getPerceivedBrightness() > brightest.getPerceivedBrightness())
+                brightest = c;
         }
     }
-
-    return diffImage;
+    return brightest;
 }
 
-} // namespace multiscoper::test
+bool saveImage(const juce::Image& image, const juce::File& file)
+{
+    if (image.isNull())
+        return false;
+
+    file.getParentDirectory().createDirectory();
+
+    juce::FileOutputStream stream(file);
+    if (!stream.openedOk())
+        return false;
+
+    juce::PNGImageFormat pngFormat;
+    return pngFormat.writeImageToStream(image, stream);
+}
+
+juce::Image loadImage(const juce::File& file)
+{
+    if (!file.existsAsFile())
+        return {};
+
+    juce::FileInputStream stream(file);
+    if (!stream.openedOk())
+        return {};
+
+    juce::PNGImageFormat pngFormat;
+    return pngFormat.decodeImage(stream);
+}
+
+} // namespace multiscoper::test::screenshot

@@ -13,23 +13,17 @@ What bugs these tests catch:
 
 from __future__ import annotations
 
-import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
 
 
 class TestHoverBasicResponse:
-    def test_hover_on_button_without_crash(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_hover_on_button_without_crash(self, editor: MultiScoperTestClient, oscillator: str):
         """Bug caught: hover handler on MultiScoperButton crashes due
         to missing setInterceptsMouseClicks configuration."""
-        ok = editor.hover("sidebar_oscillators_item_0_settings", duration_ms=100)
+        assert editor.hover("sidebar_oscillators_item_0_settings", duration_ms=100)
         assert editor.health_check()["data"]["status"] == "ok"
 
-    def test_hover_on_slider_without_crash(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_hover_on_slider_without_crash(self, editor: MultiScoperTestClient, oscillator: str):
         editor.click("sidebar_oscillators_item_0_settings")
         editor.wait_for_visible("configPopup", timeout_s=3.0)
         try:
@@ -39,9 +33,7 @@ class TestHoverBasicResponse:
             editor.click("configPopup_closeBtn")
             editor.wait_for_not_visible("configPopup", timeout_s=3.0)
 
-    def test_hover_on_multiple_elements_in_sequence(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_hover_on_multiple_elements_in_sequence(self, editor: MultiScoperTestClient, oscillator: str):
         """Hover on many elements in quick succession must not freeze
         the harness."""
         hover_targets = [
@@ -59,9 +51,7 @@ class TestHoverBasicResponse:
 class TestHoverOnWaveform:
     """Hovering the waveform should update crosshair state."""
 
-    def test_hover_over_pane_does_not_crash(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_hover_over_pane_does_not_crash(self, editor: MultiScoperTestClient, oscillator: str):
         """Bug caught: hover dispatcher doesn't handle the waveform
         pane's custom hit-test, causing a null-pointer dereference."""
         assert editor.element_exists("pane_0"), "pane_0 must be registered"
@@ -73,9 +63,7 @@ class TestHoverWithActiveAudio:
     """Hover should work while audio is playing — covers the case
     where render state is changing under the hover handler."""
 
-    def test_hover_while_audio_plays(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_hover_while_audio_plays(self, editor: MultiScoperTestClient, source_id: str):
         osc_id = editor.add_oscillator(source_id, name="HoverOsc")
         assert osc_id is not None
         editor.wait_for_oscillator_count(1, timeout_s=3.0)

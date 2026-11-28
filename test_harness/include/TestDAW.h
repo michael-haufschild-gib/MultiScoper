@@ -12,12 +12,21 @@
 #include <juce_core/juce_core.h>
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <vector>
 
 namespace multiscoper::test
 {
+
+/// Outcome of reconfiguring the session (sample rate / block size).
+enum class DawSettingResult
+{
+    Applied,         ///< Every track was re-prepared at the new setting
+    OutOfRange,      ///< Rejected before anything changed
+    PrepareTimedOut, ///< Stored, but the audio-thread prepare did not finish in time
+};
 
 /**
  * Main DAW emulator that coordinates multiple tracks.
@@ -84,7 +93,7 @@ public:
     /// coherent size vs. concurrent addTrack/removeTrack on the message thread.
     int getNumTracks() const
     {
-        std::lock_guard<std::mutex> lock(dispatchMutex_);
+        std::scoped_lock const lock(dispatchMutex_);
         return static_cast<int>(tracks_.size());
     }
 
@@ -94,7 +103,7 @@ public:
     /// message thread itself, or from inside a `runOnTrackSync` lambda.
     std::vector<TestTrack*> getTrackSnapshot() const
     {
-        std::lock_guard<std::mutex> lock(dispatchMutex_);
+        std::scoped_lock const lock(dispatchMutex_);
         std::vector<TestTrack*> out;
         out.reserve(tracks_.size());
         for (const auto& t : tracks_)
@@ -110,7 +119,7 @@ public:
     /// thread are not visible to HTTP-worker readers.
     int getActiveTrackCount() const
     {
-        std::lock_guard<std::mutex> lock(dispatchMutex_);
+        std::scoped_lock const lock(dispatchMutex_);
         int n = 0;
         for (const auto& t : tracks_)
             if (t != nullptr)
@@ -201,9 +210,9 @@ public:
      * reproducing Pro Tools / Reaper behaviour where the host calls
      * `prepareToPlay` from the audio thread.
      *
-     * Returns false if `newRate` is non-positive or non-finite.
+     * OutOfRange for non-finite rates or rates outside [8 kHz, 384 kHz].
      */
-    bool setSampleRate(double newRate);
+    DawSettingResult setSampleRate(double newRate);
 
     /**
      * Reconfigure the session block size.
@@ -212,9 +221,12 @@ public:
      * the DAW's own cached size.  Honours `audioThreadPrepareMode_` the same
      * way `setSampleRate` does.
      *
-     * Returns false if `newSize` is outside the accepted [16, 8192] range.
+     * OutOfRange if `newSize` is outside the accepted [16, 8192] range.
      */
-    bool setBufferSize(int newSize);
+    DawSettingResult setBufferSize(int newSize);
+
+    /// Put the session back to DEFAULT_SAMPLE_RATE / DEFAULT_BUFFER_SIZE (test isolation).
+    void restoreDefaultAudioSettings();
 
     /**
      * Force the next `setSampleRate` / `setBufferSize` call to dispatch its
@@ -274,6 +286,10 @@ public:
     bool isIsolatedRegistriesEnabled() const { return isolatedRegistries_.load(std::memory_order_acquire); }
 
 private:
+    /// Run `prepare` inline, or on the audio thread pool in audio-thread-prepare mode.
+    /// Caller holds dispatchMutex_.
+    DawSettingResult runPrepare(std::function<void()> prepare);
+
     void hiResTimerCallback() override;
     void processAudioTick();
 

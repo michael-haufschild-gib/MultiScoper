@@ -15,8 +15,7 @@ What bugs these tests catch:
 
 import pytest
 from multiscoper_test_utils import MultiScoperTestClient
-from page_objects import AddOscillatorDialog
-
+from page_objects import AddOscillatorDialog, ConfigPopup
 
 # ── Add Oscillator ──────────────────────────────────────────────────────────
 
@@ -51,6 +50,24 @@ class TestAddOscillator:
         # Verify the new oscillator appears in the sidebar list
         editor.wait_for_element("sidebar_oscillators_item_0", timeout_s=3.0)
 
+    def test_dialog_opens_on_this_tracks_source(self, editor: MultiScoperTestClient, source_id: str):
+        """
+        Bug caught: the dialog opened on "Select source...", so adding the track the plugin
+        sits on (the usual case) always took an extra pick; OK alone added nothing.
+        """
+        initial_count = len(editor.get_oscillators())
+        dialog = AddOscillatorDialog(editor)
+        editor.click("sidebar_addOscillator")
+        dialog.wait_for_open()
+
+        sources = editor.get_element(AddOscillatorDialog.SOURCE_DROPDOWN)
+        assert sources is not None
+        assert sources.extra.get("selectedId") == source_id, f"expected {source_id} preselected, got {sources.extra}"
+
+        dialog.confirm()
+        oscs = editor.wait_for_oscillator_count(initial_count + 1, timeout_s=3.0)
+        assert oscs[-1].get("sourceId") == source_id, f"added oscillator reads {oscs[-1]}"
+
     def test_cancel_does_not_create(self, editor: MultiScoperTestClient):
         """
         Bug caught: cancel handler accidentally submitting, or dialog state
@@ -74,7 +91,8 @@ class TestAddOscillator:
         Bug caught: sidebar layout regression hiding the add button.
         """
         el = editor.wait_for_visible("sidebar_addOscillator", timeout_s=3.0)
-        assert el.width > 0 and el.height > 0, "Add button has zero size"
+        assert el.width > 0, "Add button has zero size"
+        assert el.height > 0, "Add button has zero size"
 
     def test_dialog_name_field_accepts_text(self, editor: MultiScoperTestClient):
         """
@@ -110,9 +128,7 @@ class TestAddOscillator:
         if not exists:
             pytest.fail("Color picker not available in add dialog")
 
-    def test_dialog_pane_selector_exists(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_dialog_pane_selector_exists(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: pane selector not rendered in add dialog, preventing
         user from choosing which pane to add the oscillator to.
@@ -153,13 +169,9 @@ class TestAddOscillator:
 
         dialog.cancel()
 
-        assert num_items > 0, (
-            f"Source dropdown must have at least 1 source, got {num_items}"
-        )
+        assert num_items > 0, f"Source dropdown must have at least 1 source, got {num_items}"
 
-    def test_add_multiple_oscillators_increments_count(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_add_multiple_oscillators_increments_count(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: state manager replacing instead of appending oscillators.
         """
@@ -177,9 +189,7 @@ class TestAddOscillator:
 class TestDeleteOscillator:
     """User flows for deleting oscillators."""
 
-    def test_delete_from_list_item(
-        self, editor: MultiScoperTestClient, oscillator: str, sidebar_page
-    ):
+    def test_delete_from_list_item(self, editor: MultiScoperTestClient, oscillator: str, sidebar_page):
         """
         Bug caught: delete button click handler not wired, or state not updated.
         """
@@ -189,9 +199,7 @@ class TestDeleteOscillator:
 
         editor.wait_for_oscillator_count(0, timeout_s=3.0)
 
-    def test_delete_all_one_by_one(
-        self, editor: MultiScoperTestClient, three_oscillators, sidebar_page
-    ):
+    def test_delete_all_one_by_one(self, editor: MultiScoperTestClient, three_oscillators, sidebar_page):
         """
         Bug caught: index-based deletion corrupting when list shrinks
         (off-by-one after removing item 0 shifts remaining items).
@@ -203,9 +211,7 @@ class TestDeleteOscillator:
 
         assert len(editor.get_oscillators()) == 0
 
-    def test_deleted_oscillator_id_gone_from_state(
-        self, editor: MultiScoperTestClient, two_oscillators, sidebar_page
-    ):
+    def test_deleted_oscillator_id_gone_from_state(self, editor: MultiScoperTestClient, two_oscillators, sidebar_page):
         """
         Bug caught: UI removes list item but state still holds the oscillator.
         """
@@ -217,9 +223,7 @@ class TestDeleteOscillator:
         editor.wait_for_oscillator_count(1, timeout_s=3.0)
 
         remaining_ids = [o["id"] for o in editor.get_oscillators()]
-        assert target_id not in remaining_ids, (
-            f"Deleted oscillator {target_id} still in state"
-        )
+        assert target_id not in remaining_ids, f"Deleted oscillator {target_id} still in state"
 
 
 # ── Edit Oscillator (Config Popup) ──────────────────────────────────────────
@@ -228,37 +232,27 @@ class TestDeleteOscillator:
 class TestEditOscillator:
     """User flows for editing oscillator properties via the config popup."""
 
-    def test_settings_button_opens_popup(
-        self, editor: MultiScoperTestClient, oscillator: str, sidebar_page
-    ):
+    def test_settings_button_opens_popup(self, editor: MultiScoperTestClient, oscillator: str, sidebar_page):
         """
         Bug caught: settings button click not opening the config popup.
         """
         sidebar_page.open_settings(0)
         assert editor.element_visible("configPopup")
 
-    def test_popup_closes_on_close_button(
-        self, editor: MultiScoperTestClient, oscillator: str, sidebar_page
-    ):
+    def test_popup_closes_on_close_button(self, editor: MultiScoperTestClient, oscillator: str, sidebar_page):
         """
         Bug caught: close button not dismissing the popup.
         """
-        from page_objects import ConfigPopup
         sidebar_page.open_settings(0)
 
         popup = ConfigPopup(editor)
         popup.close()
-        assert not editor.element_visible("configPopup"), (
-            "Config popup should be dismissed after close"
-        )
+        assert not editor.element_visible("configPopup"), "Config popup should be dismissed after close"
 
-    def test_name_change_persists(
-        self, editor: MultiScoperTestClient, oscillator: str, sidebar_page
-    ):
+    def test_name_change_persists(self, editor: MultiScoperTestClient, oscillator: str, sidebar_page):
         """
         Bug caught: name field edit not saved to oscillator state.
         """
-        from page_objects import ConfigPopup
         sidebar_page.open_settings(0)
 
         popup = ConfigPopup(editor)
@@ -273,17 +267,12 @@ class TestEditOscillator:
         # Verify via state API
         osc = editor.get_oscillator_by_id(oscillator)
         assert osc is not None
-        assert osc["name"] == new_name, (
-            f"Expected name '{new_name}', got '{osc['name']}'"
-        )
+        assert osc["name"] == new_name, f"Expected name '{new_name}', got '{osc['name']}'"
 
-    def test_slider_adjustment(
-        self, editor: MultiScoperTestClient, oscillator: str, sidebar_page
-    ):
+    def test_slider_adjustment(self, editor: MultiScoperTestClient, oscillator: str, sidebar_page):
         """
         Bug caught: slider value not propagating to oscillator properties.
         """
-        from page_objects import ConfigPopup
         sidebar_page.open_settings(0)
 
         popup = ConfigPopup(editor)
@@ -295,18 +284,18 @@ class TestEditOscillator:
 
         # Verify the state actually changed
         editor.wait_until(
-            lambda: (osc := editor.get_oscillator_by_id(oscillator))
-            and osc.get("lineWidth") is not None
-            and abs(osc["lineWidth"] - 4.0) < 0.5,
+            lambda: (
+                (osc := editor.get_oscillator_by_id(oscillator))
+                and osc.get("lineWidth") is not None
+                and abs(osc["lineWidth"] - 4.0) < 0.5
+            ),
             timeout_s=2.0,
             desc="lineWidth to update to ~4.0",
         )
         osc = editor.get_oscillator_by_id(oscillator)
         assert osc is not None
         assert "lineWidth" in osc, "Oscillator must have lineWidth after slider set"
-        assert abs(osc["lineWidth"] - 4.0) < 0.5, (
-            f"lineWidth must be ~4.0, got {osc['lineWidth']}"
-        )
+        assert abs(osc["lineWidth"] - 4.0) < 0.5, f"lineWidth must be ~4.0, got {osc['lineWidth']}"
 
         popup.close()
 
@@ -317,9 +306,7 @@ class TestEditOscillator:
 class TestVisibilityToggle:
     """Toggle oscillator visibility from the sidebar list item."""
 
-    def test_toggle_changes_state(
-        self, editor: MultiScoperTestClient, oscillator: str, sidebar_page
-    ):
+    def test_toggle_changes_state(self, editor: MultiScoperTestClient, oscillator: str, sidebar_page):
         """
         Bug caught: visibility button click not updating oscillator.visible.
         """
@@ -341,9 +328,7 @@ class TestVisibilityToggle:
         osc_after = editor.get_oscillator_by_id(oscillator)
         assert osc_after["visible"] != initial_visible
 
-    def test_toggle_roundtrip(
-        self, editor: MultiScoperTestClient, oscillator: str, sidebar_page
-    ):
+    def test_toggle_roundtrip(self, editor: MultiScoperTestClient, oscillator: str, sidebar_page):
         """
         Bug caught: toggle not idempotent -- second click doesn't restore.
         """
@@ -356,14 +341,16 @@ class TestVisibilityToggle:
         sidebar_page.toggle_visibility(0)
         editor.wait_until(
             lambda: editor.get_oscillator_by_id(oscillator).get("visible") != original,
-            timeout_s=2.0, desc="first toggle",
+            timeout_s=2.0,
+            desc="first toggle",
         )
 
         # Toggle back
         sidebar_page.toggle_visibility(0)
         editor.wait_until(
             lambda: editor.get_oscillator_by_id(oscillator).get("visible") == original,
-            timeout_s=2.0, desc="second toggle",
+            timeout_s=2.0,
+            desc="second toggle",
         )
 
         assert editor.get_oscillator_by_id(oscillator)["visible"] == original
@@ -373,16 +360,7 @@ class TestVisibilityToggle:
 
 
 class TestProcessingMode:
-    """Verify all 6 processing modes can be set and persist in state."""
-
-    MODES = {
-        "FullStereo": 0,
-        "Mono": 1,
-        "Mid": 2,
-        "Side": 3,
-        "Left": 4,
-        "Right": 5,
-    }
+    """Verify every processing mode can be set and persists in state."""
 
     def test_default_mode_is_full_stereo(self, editor: MultiScoperTestClient, oscillator: str):
         """
@@ -393,43 +371,22 @@ class TestProcessingMode:
         mode = osc.get("mode", osc.get("processingMode"))
         assert mode in ("FullStereo", 0), f"Default mode should be FullStereo, got {mode}"
 
-    def test_all_modes_via_config_popup(
-        self, editor: MultiScoperTestClient, oscillator: str, sidebar_page
-    ):
+    def test_all_modes_via_config_popup(self, editor: MultiScoperTestClient, oscillator: str, sidebar_page):
         """
         Bug caught: mode button click handler not updating state,
         or mode enum serialization mismatch.
         """
-        from page_objects import ConfigPopup
         sidebar_page.open_settings(0)
         popup = ConfigPopup(editor)
 
-        if not popup.has_element(ConfigPopup.MODE_SELECTOR):
-            popup.close()
-            pytest.fail("Mode selector not available in config popup")
-
-        modes_tested = 0
-        for suffix, expected_mode in ConfigPopup.MODE_BUTTONS.items():
-            if not popup.set_mode(suffix):
-                continue
-
-            def mode_matches(expected=expected_mode):
-                osc = editor.get_oscillator_by_id(oscillator)
-                if not osc:
-                    return False
-                current = osc.get("mode", osc.get("processingMode", ""))
-                return current == expected
-            try:
-                editor.wait_until(
-                    mode_matches, timeout_s=2.0,
-                    desc=f"mode to become {expected_mode}",
-                )
-                modes_tested += 1
-            except TimeoutError:
-                pass
-
-        assert modes_tested >= 4, (
-            f"At least 4 processing modes must be testable, got {modes_tested}"
-        )
-
+        # Every mode button, each click changing the mode: FullStereo is the
+        # default, so it goes last.
+        buttons = sorted(ConfigPopup.MODE_BUTTONS.items(), key=lambda item: item[1] == "FullStereo")
+        for suffix, expected_mode in buttons:
+            popup.set_mode(suffix)
+            editor.wait_until(
+                lambda expected=expected_mode: editor.get_oscillator_by_id(oscillator).get("mode") == expected,
+                timeout_s=2.0,
+                desc=f"mode to become {expected_mode}",
+            )
         popup.close()

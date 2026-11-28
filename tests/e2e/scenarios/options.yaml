@@ -1,27 +1,31 @@
 # Options section control scenarios
-# Tests each sidebar control changes state without crashing
+# Each sidebar control is set to an explicit state and its effect checked in the snapshot
 
 - name: "Theme dropdown has items"
   setup:
     open_editor: true
   steps:
     - action: {click: "sidebar_options"}
-    - wait: 300ms
     - check:
         - {check: snapshot_field, path: "ui.elementIds", op: "contains", value: "sidebar_options_themeDropdown"}
 
-- name: "Layout dropdown changes column count"
+- name: "Layout dropdown puts the second pane in the second column"
   setup:
     oscillators:
       - {source: auto, name: "Layout Test"}
   steps:
+    - action: {add_pane: {name: "Second Pane"}}
     - action: {click: "sidebar_options"}
-    - wait: 300ms
+      wait_for: {check: snapshot_field, path: "ui.elementIds", op: "contains", value: "sidebar_options_layoutDropdown"}
+    - action: {select_dropdown: {element: "sidebar_options_layoutDropdown", item: "2"}}
     - check:
-        - {check: oscillator_count, expected: 1}
-        - {check: pane_count, expected: 1}
+        - {check: pane_count, expected: 2}
+        - {check: snapshot_field, path: "panes[1].column", op: "==", value: 1}
+    - action: {select_dropdown: {element: "sidebar_options_layoutDropdown", item: "1"}}
+    - check:
+        - {check: snapshot_field, path: "panes[1].column", op: "==", value: 0}
 
-- name: "GPU toggle does not crash with oscillators present"
+- name: "GPU toggle starts and stops the GL context with oscillators present"
   setup:
     oscillators:
       - {source: auto, name: "GPU Toggle Test"}
@@ -30,55 +34,59 @@
     wait_for: waveform_data
   steps:
     - action: {click: "sidebar_options"}
-    - wait: 200ms
-    - action: {click: "sidebar_options_gpuRenderingToggle"}
-    - wait: 500ms
+      wait_for: {check: snapshot_field, path: "ui.elementIds", op: "contains", value: "sidebar_options_gpuRenderingToggle"}
+    - action: {toggle: {element: "sidebar_options_gpuRenderingToggle", state: true}}
     - check:
-        - {check: oscillator_count, expected: 1}
-    - action: {click: "sidebar_options_gpuRenderingToggle"}
-    - wait: 500ms
+        - {check: snapshot_field, path: "gui.gpu.contextReady", op: "==", value: true}
+        - {check: waveform_has_data, oscillator: 0}
+    - action: {toggle: {element: "sidebar_options_gpuRenderingToggle", state: false}}
     - check:
-        - {check: oscillator_count, expected: 1}
+        - {check: snapshot_field, path: "gui.gpu.contextReady", op: "==", value: false}
+        - {check: waveform_has_data, oscillator: 0}
 
-- name: "Grid toggle does not crash"
+- name: "Grid toggle shows and hides the grid"
   setup:
     oscillators:
       - {source: auto, name: "Grid Test"}
   steps:
     - action: {click: "sidebar_options"}
-    - wait: 200ms
-    - action: {click: "sidebar_options_gridToggle"}
-    - wait: 200ms
-    - action: {click: "sidebar_options_gridToggle"}
-    - wait: 200ms
+      wait_for: {check: snapshot_field, path: "ui.elementIds", op: "contains", value: "sidebar_options_gridToggle"}
+    - action: {toggle: {element: "sidebar_options_gridToggle", state: true}}
     - check:
-        - {check: oscillator_count, expected: 1}
+        - {check: snapshot_field, path: "gui.panes[0].waveforms[0].showGrid", op: "==", value: true}
+    - action: {toggle: {element: "sidebar_options_gridToggle", state: false}}
+    - check:
+        - {check: snapshot_field, path: "gui.panes[0].waveforms[0].showGrid", op: "==", value: false}
 
-- name: "AutoScale toggle does not crash"
+- name: "AutoScale toggle switches auto-scaling"
   setup:
     oscillators:
       - {source: auto, name: "AutoScale Test"}
   steps:
     - action: {click: "sidebar_options"}
-    - wait: 200ms
-    - action: {click: "sidebar_options_autoScaleToggle"}
-    - wait: 200ms
-    - action: {click: "sidebar_options_autoScaleToggle"}
-    - wait: 200ms
+      wait_for: {check: snapshot_field, path: "ui.elementIds", op: "contains", value: "sidebar_options_autoScaleToggle"}
+    - action: {toggle: {element: "sidebar_options_autoScaleToggle", state: false}}
     - check:
-        - {check: oscillator_count, expected: 1}
+        - {check: snapshot_field, path: "gui.panes[0].waveforms[0].autoScale", op: "==", value: false}
+    - action: {toggle: {element: "sidebar_options_autoScaleToggle", state: true}}
+    - check:
+        - {check: snapshot_field, path: "gui.panes[0].waveforms[0].autoScale", op: "==", value: true}
 
-- name: "Gain slider accepts values"
+- name: "Gain slider sets the trace gain in dB"
   setup:
     oscillators:
       - {source: auto, name: "Gain Test"}
   steps:
     - action: {click: "sidebar_options"}
-    - wait: 200ms
+      wait_for: {check: snapshot_field, path: "ui.elementIds", op: "contains", value: "sidebar_options_gainSlider"}
     - action: {set_slider: {element: "sidebar_options_gainSlider", value: 6.0}}
-    - wait: 200ms
+    - check:
+        - {check: snapshot_field, path: "gui.panes[0].waveforms[0].gainLinear", op: ">=", value: 1.99}
+        - {check: snapshot_field, path: "gui.panes[0].waveforms[0].gainLinear", op: "<=", value: 2.0}
     - action: {set_slider: {element: "sidebar_options_gainSlider", value: -6.0}}
-    - wait: 200ms
+    - check:
+        - {check: snapshot_field, path: "gui.panes[0].waveforms[0].gainLinear", op: ">=", value: 0.5}
+        - {check: snapshot_field, path: "gui.panes[0].waveforms[0].gainLinear", op: "<=", value: 0.502}
     - action: {set_slider: {element: "sidebar_options_gainSlider", value: 0.0}}
     - check:
-        - {check: oscillator_count, expected: 1}
+        - {check: snapshot_field, path: "gui.panes[0].waveforms[0].gainLinear", op: "==", value: 1.0}

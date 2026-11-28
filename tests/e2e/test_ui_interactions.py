@@ -26,11 +26,8 @@ class TestHoverInteraction:
         if not editor.element_exists(item_id):
             pytest.fail("List item 0 not registered")
 
-        result = editor.hover(item_id, duration_ms=200)
-        # Hover should not crash; result may be True/False depending on impl
-        assert editor.element_exists(item_id), (
-            "Element should still exist after hover"
-        )
+        assert editor.hover(item_id, duration_ms=200)
+        assert editor.element_exists(item_id), "Element should still exist after hover"
 
     def test_hover_add_button(self, editor: MultiScoperTestClient):
         """
@@ -52,9 +49,7 @@ class TestHoverInteraction:
 class TestDoubleClick:
     """Verify double-click interactions."""
 
-    def test_double_click_list_item(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_double_click_list_item(self, editor: MultiScoperTestClient, oscillator: str):
         """
         Bug caught: double-click handler on list item not wired,
         or double-click triggering single-click twice instead.
@@ -63,8 +58,7 @@ class TestDoubleClick:
         if not editor.element_exists(item_id):
             pytest.fail("List item 0 not registered")
 
-        result = editor.double_click(item_id)
-        # Should not crash; may open config popup or other action
+        assert editor.double_click(item_id)
 
         # Verify state is stable
         oscs = editor.get_oscillators()
@@ -74,9 +68,7 @@ class TestDoubleClick:
 class TestRightClick:
     """Verify right-click context menu."""
 
-    def test_right_click_list_item(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_right_click_list_item(self, editor: MultiScoperTestClient, oscillator: str):
         """
         Bug caught: right-click handler not implemented, or context menu
         code crashes on null pointer.
@@ -85,8 +77,7 @@ class TestRightClick:
         if not editor.element_exists(item_id):
             pytest.fail("List item 0 not registered")
 
-        result = editor.right_click(item_id)
-        # Should not crash
+        assert editor.right_click(item_id)
 
         # Verify state stable
         oscs = editor.get_oscillators()
@@ -96,9 +87,7 @@ class TestRightClick:
 class TestScrollInteraction:
     """Verify scroll events are handled."""
 
-    def test_scroll_oscillator_list(
-        self, editor: MultiScoperTestClient, three_oscillators
-    ):
+    def test_scroll_oscillator_list(self, editor: MultiScoperTestClient, three_oscillators):
         """
         Bug caught: scroll handler not wired, or scroll delta not applied
         to viewport offset causing visual glitch.
@@ -108,8 +97,7 @@ class TestScrollInteraction:
         if not editor.element_exists(sidebar_id):
             pytest.fail("Sidebar not registered")
 
-        result = editor.scroll(sidebar_id, delta_y=100.0)
-        # Should not crash; result may be None if scroll not supported
+        assert editor.scroll(sidebar_id, delta_y=100.0) is not None
 
         # Verify oscillators still exist
         oscs = editor.get_oscillators()
@@ -168,28 +156,31 @@ class TestSliderControls:
         try:
             reset_resp = editor.reset_slider(slider_id)
             default_val = _value(reset_resp)
-            assert default_val is not None, (
-                f"reset_slider did not return a value (resp: {reset_resp})"
-            )
+            assert default_val is not None, f"reset_slider did not return a value (resp: {reset_resp})"
 
             inc_resp = editor.increment_slider(slider_id)
             inc_val = _value(inc_resp)
-            assert inc_val is not None and inc_val > default_val, (
-                f"increment must raise the slider value above default "
-                f"(default={default_val}, incremented={inc_val})"
+            assert inc_val is not None, (
+                f"increment must raise the slider value above default (default={default_val}, incremented={inc_val})"
+            )
+            assert inc_val > default_val, (
+                f"increment must raise the slider value above default (default={default_val}, incremented={inc_val})"
             )
 
             dec_resp = editor.decrement_slider(slider_id)
             dec_val = _value(dec_resp)
-            assert dec_val is not None and dec_val < inc_val, (
-                f"decrement must lower the slider below incremented "
-                f"(incremented={inc_val}, decremented={dec_val})"
+            assert dec_val is not None, (
+                f"decrement must lower the slider below incremented (incremented={inc_val}, decremented={dec_val})"
+            )
+            assert dec_val < inc_val, (
+                f"decrement must lower the slider below incremented (incremented={inc_val}, decremented={dec_val})"
             )
 
             # A second reset should bring us back to the default.
             reset2_resp = editor.reset_slider(slider_id)
             reset2_val = _value(reset2_resp)
-            assert reset2_val is not None and abs(reset2_val - default_val) < 0.001, (
+            assert reset2_val is not None, f"reset must return to default (default={default_val}, got={reset2_val})"
+            assert abs(reset2_val - default_val) < 0.001, (
                 f"reset must return to default (default={default_val}, got={reset2_val})"
             )
         finally:
@@ -200,9 +191,7 @@ class TestSliderControls:
 class TestDragInteraction:
     """Verify drag operations work."""
 
-    def test_drag_between_list_items(
-        self, editor: MultiScoperTestClient, two_oscillators
-    ):
+    def test_drag_between_list_items(self, editor: MultiScoperTestClient, two_oscillators):
         """
         Bug caught: drag-to-reorder handler not wired (regression from
         SidebarComponent::Listener::oscillatorsReordered being a default
@@ -224,16 +213,11 @@ class TestDragInteraction:
         ids_after = [o["id"] for o in oscs_after]
 
         # No data loss — set membership preserved
-        assert set(ids_after) == set(ids_before), (
-            "Drag should not add or remove oscillators"
-        )
+        assert set(ids_after) == set(ids_before), "Drag should not add or remove oscillators"
 
         # Order must actually change — the whole point of drag-to-reorder.
         # Compare by ID, not name, since names can be duplicated.
-        assert ids_after != ids_before, (
-            f"Drag-to-reorder must change order: "
-            f"before={ids_before}, after={ids_after}"
-        )
+        assert ids_after != ids_before, f"Drag-to-reorder must change order: before={ids_before}, after={ids_after}"
 
     def test_drag_offset_on_resize_handle(self, editor: MultiScoperTestClient):
         """

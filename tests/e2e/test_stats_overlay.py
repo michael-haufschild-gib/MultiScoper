@@ -18,10 +18,8 @@ overlay component when wired through the TestElementRegistry).
 
 from __future__ import annotations
 
-import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
-from page_objects import PaneActionBarPage, StatsOverlayPage
+from page_objects import PaneActionBarPage
 
 
 def _enable_stats(editor: MultiScoperTestClient) -> None:
@@ -38,9 +36,7 @@ def _enable_stats(editor: MultiScoperTestClient) -> None:
 class TestStatsOverlayBasics:
     """The overlay appears/disappears in response to the pane stats toggle."""
 
-    def test_overlay_registered_when_engaged(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_overlay_registered_when_engaged(self, editor: MultiScoperTestClient, oscillator: str):
         """Bug caught: StatsOverlay not registering testId, invisible to
         the test harness even though it's rendered on screen."""
         _enable_stats(editor)
@@ -61,23 +57,19 @@ class TestStatsOverlayBasics:
         """
         _enable_stats(editor)
         editor.wait_until(
-            lambda: (el := editor.get_element("statsOverlay_resetBtn")) is not None
-                    and el.showing,
+            lambda: (el := editor.get_element("statsOverlay_resetBtn")) is not None and el.showing,
             timeout_s=3.0,
             desc="reset button to become showing after fade-in",
         )
 
         pane_action_bar.toggle_stats()
         editor.wait_until(
-            lambda: (el := editor.get_element("statsOverlay_resetBtn")) is None
-                    or not el.showing,
+            lambda: (el := editor.get_element("statsOverlay_resetBtn")) is None or not el.showing,
             timeout_s=3.0,
             desc="reset button to stop showing after toggle off",
         )
 
-    def test_reset_click_does_not_hide_overlay(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_reset_click_does_not_hide_overlay(self, editor: MultiScoperTestClient, oscillator: str):
         """Clicking the reset button should clear accumulated metrics but
         keep the overlay visible.
 
@@ -91,17 +83,14 @@ class TestStatsOverlayBasics:
 
         # The overlay must still be showing after reset.
         el = editor.get_element("statsOverlay")
-        assert el is not None and el.visible, (
-            "overlay must remain visible after reset click"
-        )
+        assert el is not None, "overlay must remain visible after reset click"
+        assert el.visible, "overlay must remain visible after reset click"
 
 
 class TestStatsContentUpdates:
     """Metric values update when audio is flowing."""
 
-    def test_overlay_size_tracks_oscillator_count(
-        self, editor: MultiScoperTestClient, two_oscillators
-    ):
+    def test_overlay_size_tracks_oscillator_count(self, editor: MultiScoperTestClient, two_oscillators):
         """Overlay must grow wider when more oscillators share the pane.
 
         Bug caught: table formatter locks column count at construction
@@ -112,9 +101,7 @@ class TestStatsContentUpdates:
         # conflicting `oscillator` fixture.  pane_action_bar's `oscillator`
         # dependency would otherwise seed 3.
         oscs_start = editor.get_oscillators()
-        assert len(oscs_start) == 2, (
-            f"fixture precondition: 2 oscillators, got {len(oscs_start)}"
-        )
+        assert len(oscs_start) == 2, f"fixture precondition: 2 oscillators, got {len(oscs_start)}"
 
         _enable_stats(editor)
         el_two = editor.get_element("statsOverlay")
@@ -124,8 +111,7 @@ class TestStatsContentUpdates:
         # Disengage, remove one oscillator, re-engage, compare width.
         editor.click("pane_statsBtn")  # disengage
         editor.wait_until(
-            lambda: not editor.element_visible("statsOverlay"),
-            timeout_s=3.0, desc="stats overlay to hide"
+            lambda: not editor.element_visible("statsOverlay"), timeout_s=3.0, desc="stats overlay to hide"
         )
 
         ok = editor.delete_oscillator(oscs_start[0]["id"])
@@ -138,17 +124,14 @@ class TestStatsContentUpdates:
         width_one = el_one.width
 
         assert width_two >= width_one, (
-            f"overlay with 2 oscillators ({width_two}px) must be at least as "
-            f"wide as with 1 oscillator ({width_one}px)"
+            f"overlay with 2 oscillators ({width_two}px) must be at least as wide as with 1 oscillator ({width_one}px)"
         )
 
 
 class TestStatsOverlayResetDoesNotCrash:
     """Rapid/duplicate reset clicks do not corrupt overlay state."""
 
-    def test_rapid_reset_clicks_are_idempotent(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_rapid_reset_clicks_are_idempotent(self, editor: MultiScoperTestClient, oscillator: str):
         """Clicking reset repeatedly must not crash the harness or cause
         the overlay to drop out of the registry.
 
@@ -162,5 +145,6 @@ class TestStatsOverlayResetDoesNotCrash:
 
         # Overlay must still respond.
         el = editor.get_element("statsOverlay")
-        assert el is not None and el.visible, "overlay survived rapid resets"
+        assert el is not None, "overlay survived rapid resets"
+        assert el.visible, "overlay survived rapid resets"
         assert editor.health_check()["data"]["status"] == "ok"

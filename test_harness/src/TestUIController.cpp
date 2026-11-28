@@ -6,6 +6,7 @@
 
 #include "ui/components/MultiScoperButton.h"
 #include "ui/components/MultiScoperDropdown.h"
+#include "ui/components/MultiScoperModal.h"
 
 #include "TestDAW.h"
 
@@ -17,61 +18,74 @@ namespace multiscoper::test
 
 // ================== Track Scope ==================
 
+thread_local TestUIController::TrackScope TestUIController::trackScope_{};
+
 void TestUIController::setTrackScope(int trackIndex, TestDAW* daw)
 {
-    trackScopeIndex_ = trackIndex;
-    trackScopeDaw_ = daw;
+    trackScope_ = {.trackIndex = trackIndex, .daw = daw};
 }
 
-void TestUIController::clearTrackScope()
-{
-    trackScopeIndex_ = -1;
-    trackScopeDaw_ = nullptr;
-}
+void TestUIController::clearTrackScope() { trackScope_ = {}; }
 
 // ================== ModifierKeyState ==================
 
 juce::ModifierKeys ModifierKeyState::toJuceModifiers() const
 {
-    int flags = 0;
+    juce::ModifierKeys modifiers;
     if (shift)
-        flags |= juce::ModifierKeys::shiftModifier;
+        modifiers = modifiers.withFlags(juce::ModifierKeys::shiftModifier);
     if (alt)
-        flags |= juce::ModifierKeys::altModifier;
+        modifiers = modifiers.withFlags(juce::ModifierKeys::altModifier);
     if (ctrl)
-        flags |= juce::ModifierKeys::ctrlModifier;
+        modifiers = modifiers.withFlags(juce::ModifierKeys::ctrlModifier);
     if (cmd)
-        flags |= juce::ModifierKeys::commandModifier;
-    return juce::ModifierKeys(flags);
+        modifiers = modifiers.withFlags(juce::ModifierKeys::commandModifier);
+    return modifiers;
 }
 
 // ================== Helper Methods ==================
 
-juce::Component* TestUIController::getTargetComponent(const juce::String& elementId)
+namespace
+{
+
+/// The open modal in front of the others (last in its parent's z-order), or nullptr.
+juce::Component* findTopmostOpenModal()
+{
+    auto& registry = TestElementRegistry::getInstance();
+    juce::Component* topmost = nullptr;
+    int topmostIndex = -1;
+    for (const auto& id : registry.getAllTestIds())
+    {
+        auto* modal = dynamic_cast<MultiScoperModal*>(registry.findValidElement(id));
+        if (modal == nullptr || !modal->isShowing())
+            continue;
+        auto const* parent = modal->getParentComponent();
+        int const index = parent != nullptr ? parent->getIndexOfChildComponent(modal) : 0;
+        if (index > topmostIndex)
+        {
+            topmost = modal;
+            topmostIndex = index;
+        }
+    }
+    return topmost;
+}
+
+} // namespace
+
+juce::Component* TestUIController::getTargetComponent(const juce::String& elementId, const TrackScope& scope)
 {
     if (elementId.isEmpty())
     {
-        auto* focused = getCurrentFocusedComponent();
-        if (focused)
+        if (auto* focused = getCurrentFocusedComponent())
             return focused;
-        // No focused component — find the topmost visible modal overlay
-        // so global keys like Escape can reach it.
-        auto& registry = TestElementRegistry::getInstance();
-        for (const auto& id : registry.getAllTestIds())
-        {
-            if (id.contains("Modal") || id.contains("Dialog") || id.contains("modal") || id.contains("dialog"))
-            {
-                auto* comp = registry.findValidElement(id);
-                if (comp && comp->isVisible())
-                    return comp;
-            }
-        }
-        return nullptr;
+        // Nothing has keyboard focus: the harness window is seldom the key window, so the
+        // focus a modal grabs on show does not take. A user's key goes into the open modal.
+        return findTopmostOpenModal();
     }
 
     auto& registry = TestElementRegistry::getInstance();
-    if (trackScopeIndex_ >= 0 && trackScopeDaw_ != nullptr)
-        return registry.findValidElementForTrack(elementId, trackScopeIndex_, *trackScopeDaw_);
+    if (scope.trackIndex >= 0 && scope.daw != nullptr)
+        return registry.findValidElementForTrack(elementId, scope.trackIndex, *scope.daw);
     return registry.findValidElement(elementId);
 }
 
@@ -84,26 +98,21 @@ juce::Component* TestUIController::getCurrentFocusedComponent()
 
 bool TestUIController::click(const juce::String& elementId)
 {
-    bool result = false;
-    juce::WaitableEvent done;
-    juce::MessageManager::callAsync([this, elementId, &result, &done]() {
-        if (auto* comp = getTargetComponent(elementId))
-        {
-            simulateMouseClick(comp);
-            result = true;
-        }
-        // Post a second callback to drain any pending callAsync items
-        // (e.g., pendingRefresh_ from refreshPanels reentrancy guard)
-        juce::MessageManager::callAsync([&done]() { done.signal(); });
+    bool const clicked = runOnMessageThreadSync(elementId, [this](juce::Component* comp) -> bool {
+        if (comp == nullptr)
+            return false;
+        simulateMouseClick(comp);
+        return true;
     });
-    done.wait(3000);
-
-    return result;
+    // A second hop drains the callAsync work the click queued (e.g. the
+    // deferred refreshPanels), so callers observe the click's full effect.
+    runOnMessageThreadSync([] { return true; });
+    return clicked;
 }
 
 bool TestUIController::clickWithModifiers(const juce::String& elementId, const ModifierKeyState& modifiers)
 {
-    auto mods = modifiers.toJuceModifiers();
+    auto const mods = modifiers.toJuceModifiers();
     return runOnMessageThreadSync(elementId, [this, mods](juce::Component* comp) -> bool {
         if (!comp)
             return false;
@@ -127,9 +136,9 @@ bool TestUIController::clickAtOffset(const juce::String& elementId, int offsetX,
     return runOnMessageThreadSync(elementId, [this, offsetX, offsetY](juce::Component* comp) -> bool {
         if (!comp)
             return false;
-        auto localBounds = comp->getLocalBounds();
-        juce::Point<int> p(juce::jlimit(0, juce::jmax(0, localBounds.getWidth() - 1), offsetX),
-                           juce::jlimit(0, juce::jmax(0, localBounds.getHeight() - 1), offsetY));
+        auto const localBounds = comp->getLocalBounds();
+        juce::Point<int> const p(juce::jlimit(0, juce::jmax(0, localBounds.getWidth() - 1), offsetX),
+                                 juce::jlimit(0, juce::jmax(0, localBounds.getHeight() - 1), offsetY));
         simulateMouseClickAtPoint(comp, p, false);
         return true;
     });
@@ -140,9 +149,9 @@ bool TestUIController::doubleClickAtOffset(const juce::String& elementId, int of
     return runOnMessageThreadSync(elementId, [this, offsetX, offsetY](juce::Component* comp) -> bool {
         if (!comp)
             return false;
-        auto localBounds = comp->getLocalBounds();
-        juce::Point<int> p(juce::jlimit(0, juce::jmax(0, localBounds.getWidth() - 1), offsetX),
-                           juce::jlimit(0, juce::jmax(0, localBounds.getHeight() - 1), offsetY));
+        auto const localBounds = comp->getLocalBounds();
+        juce::Point<int> const p(juce::jlimit(0, juce::jmax(0, localBounds.getWidth() - 1), offsetX),
+                                 juce::jlimit(0, juce::jmax(0, localBounds.getHeight() - 1), offsetY));
         simulateMouseClickAtPoint(comp, p, true);
         return true;
     });
@@ -158,29 +167,29 @@ bool TestUIController::rightClick(const juce::String& elementId)
     });
 }
 
-bool TestUIController::hover(const juce::String& elementId, int durationMs)
+bool TestUIController::hover(const juce::String& elementId, int durationMs, std::optional<juce::Point<int>> offset)
 {
-    return runOnMessageThreadSync(elementId, [this, durationMs](juce::Component* component) -> bool {
+    return runOnMessageThreadSync(elementId, [this, durationMs, offset](juce::Component* component) -> bool {
         if (!component)
             return false;
-        simulateMouseHover(component);
+        const auto bounds = component->getLocalBounds();
+        const auto point = offset ? juce::Point<int>(juce::jlimit(0, juce::jmax(0, bounds.getWidth() - 1), offset->x),
+                                                     juce::jlimit(0, juce::jmax(0, bounds.getHeight() - 1), offset->y))
+                                  : bounds.getCentre();
+        auto* target = simulateMouseHover(component, point);
 
-        // Schedule hover end
-        juce::Component::SafePointer<juce::Component> hoverSafe(component);
-        juce::Timer::callAfterDelay(durationMs, [hoverSafe]() {
+        // The pointer leaves after durationMs, from where it hovered
+        const auto exitPoint = target->getLocalPoint(component, point).toFloat();
+        juce::Component::SafePointer<juce::Component> const hoverSafe(target);
+        juce::Timer::callAfterDelay(durationMs, [hoverSafe, exitPoint] {
             auto* comp = hoverSafe.getComponent();
             if (comp == nullptr)
                 return;
 
-            auto bounds = comp->getLocalBounds();
-            auto center = bounds.getCentre();
-            auto& desktop = juce::Desktop::getInstance();
-            auto mouseSource = desktop.getMainMouseSource();
-
-            juce::MouseEvent mouseEvent(mouseSource, center.toFloat(), juce::ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f,
-                                        0.0f, comp, comp, juce::Time::getCurrentTime(), center.toFloat(),
-                                        juce::Time::getCurrentTime(), 0, false);
-
+            auto const mouseSource = juce::Desktop::getInstance().getMainMouseSource();
+            juce::MouseEvent const mouseEvent(mouseSource, exitPoint, juce::ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f,
+                                              0.0f, comp, comp, juce::Time::getCurrentTime(), exitPoint,
+                                              juce::Time::getCurrentTime(), 0, false);
             comp->mouseExit(mouseEvent);
         });
         return true;
@@ -189,42 +198,21 @@ bool TestUIController::hover(const juce::String& elementId, int durationMs)
 
 bool TestUIController::drag(const juce::String& fromElementId, const juce::String& toElementId)
 {
-    bool result = false;
-    juce::WaitableEvent done;
-    juce::MessageManager::callAsync([this, fromElementId, toElementId, &result, &done]() {
-        auto* fromComp = getTargetComponent(fromElementId);
-        auto* toComp = getTargetComponent(toElementId);
-        if (fromComp != nullptr && toComp != nullptr)
-        {
-            simulateMouseDrag(fromComp, toComp);
-            result = true;
-        }
-        done.signal();
-    });
-    done.wait(3000);
-
-    return result;
+    return dragWithModifiers(fromElementId, toElementId, ModifierKeyState{});
 }
 
 bool TestUIController::dragWithModifiers(const juce::String& fromElementId, const juce::String& toElementId,
                                          const ModifierKeyState& modifiers)
 {
-    bool result = false;
-    auto mods = modifiers.toJuceModifiers();
-    juce::WaitableEvent done;
-    juce::MessageManager::callAsync([this, fromElementId, toElementId, mods, &result, &done]() {
-        auto* fromComp = getTargetComponent(fromElementId);
-        auto* toComp = getTargetComponent(toElementId);
-        if (fromComp != nullptr && toComp != nullptr)
-        {
-            simulateMouseDrag(fromComp, toComp, mods);
-            result = true;
-        }
-        done.signal();
+    auto const mods = modifiers.toJuceModifiers();
+    return runOnMessageThreadSync([this, fromElementId, toElementId, mods, scope = trackScope_]() -> bool {
+        auto* fromComp = getTargetComponent(fromElementId, scope);
+        auto* toComp = getTargetComponent(toElementId, scope);
+        if (fromComp == nullptr || toComp == nullptr)
+            return false;
+        simulateMouseDrag(fromComp, toComp, mods);
+        return true;
     });
-    done.wait(3000);
-
-    return result;
 }
 
 bool TestUIController::dragByOffset(const juce::String& elementId, int deltaX, int deltaY)
@@ -240,7 +228,7 @@ bool TestUIController::dragByOffset(const juce::String& elementId, int deltaX, i
 bool TestUIController::dragByOffsetWithModifiers(const juce::String& elementId, int deltaX, int deltaY,
                                                  const ModifierKeyState& modifiers)
 {
-    auto mods = modifiers.toJuceModifiers();
+    auto const mods = modifiers.toJuceModifiers();
     return runOnMessageThreadSync(elementId, [this, deltaX, deltaY, mods](juce::Component* comp) -> bool {
         if (!comp)
             return false;
@@ -256,20 +244,20 @@ ScrollResult TestUIController::scroll(const juce::String& elementId, float delta
             if (!comp)
                 return {};
             simulateMouseWheel(comp, deltaX, deltaY);
-            return {true, 0.0, 0.0};
+            return {.success = true, .previousValue = 0.0, .newValue = 0.0};
         });
 }
 
 ScrollResult TestUIController::scrollWithModifiers(const juce::String& elementId, float deltaY, float deltaX,
                                                    const ModifierKeyState& modifiers)
 {
-    auto mods = modifiers.toJuceModifiers();
+    auto const mods = modifiers.toJuceModifiers();
     return runOnMessageThreadSyncWithResult<ScrollResult>(
         elementId, ScrollResult{}, [this, deltaX, deltaY, mods](juce::Component* comp) -> ScrollResult {
             if (!comp)
                 return {};
             simulateMouseWheel(comp, deltaX, deltaY, mods);
-            return {true, 0.0, 0.0};
+            return {.success = true, .previousValue = 0.0, .newValue = 0.0};
         });
 }
 
@@ -277,7 +265,7 @@ ScrollResult TestUIController::scrollWithModifiers(const juce::String& elementId
 
 bool TestUIController::pressKey(int keyCode, const juce::String& elementId)
 {
-    juce::KeyPress key(keyCode);
+    juce::KeyPress const key(keyCode);
     return runOnMessageThreadSync(elementId, [this, key](juce::Component* comp) -> bool {
         if (!comp)
             return false;
@@ -289,7 +277,7 @@ bool TestUIController::pressKey(int keyCode, const juce::String& elementId)
 bool TestUIController::pressKeyWithModifiers(int keyCode, const ModifierKeyState& modifiers,
                                              const juce::String& elementId)
 {
-    juce::KeyPress key(keyCode, modifiers.toJuceModifiers(), 0);
+    juce::KeyPress const key(keyCode, modifiers.toJuceModifiers(), 0);
     return runOnMessageThreadSync(elementId, [this, key](juce::Component* comp) -> bool {
         if (!comp)
             return false;
@@ -326,7 +314,7 @@ bool TestUIController::pressTab(bool reverse, const juce::String& elementId)
 
 bool TestUIController::pressArrow(int direction, const juce::String& elementId)
 {
-    int keyCode;
+    int keyCode = 0;
     switch (direction)
     {
         case 0:
@@ -363,8 +351,8 @@ bool TestUIController::typeCharacters(const juce::String& text, const juce::Stri
             return false;
         for (int i = 0; i < text.length(); ++i)
         {
-            juce::juce_wchar ch = text[i];
-            juce::KeyPress key(ch);
+            juce::juce_wchar const ch = text[i];
+            juce::KeyPress const key(ch);
             simulateKeyPress(comp, key);
         }
         return true;

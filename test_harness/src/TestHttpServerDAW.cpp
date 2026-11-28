@@ -76,12 +76,12 @@ void TestHttpServer::handleDawSetSampleRate(const httplib::Request& req, httplib
             res.set_content(errorResponse("Missing 'rate'").dump(), "application/json");
             return;
         }
-        double rate = body["rate"].get<double>();
+        double const rate = body["rate"].get<double>();
 
-        auto ok = std::make_shared<bool>(false);
-        auto done = std::make_shared<juce::WaitableEvent>();
-        juce::MessageManager::callAsync([this, rate, ok, done]() {
-            *ok = daw_.setSampleRate(rate);
+        auto const outcome = std::make_shared<DawSettingResult>(DawSettingResult::PrepareTimedOut);
+        auto const done = std::make_shared<juce::WaitableEvent>();
+        juce::MessageManager::callAsync([this, rate, outcome, done] {
+            *outcome = daw_.setSampleRate(rate);
             done->signal();
         });
         if (!done->wait(10000))
@@ -90,18 +90,8 @@ void TestHttpServer::handleDawSetSampleRate(const httplib::Request& req, httplib
             res.set_content(errorResponse("Timeout setting sample rate").dump(), "application/json");
             return;
         }
-        if (!*ok)
-        {
-            // setSampleRate returns false for non-finite/non-positive input OR
-            // for a pool-dispatched prepare timeout under audioThreadPrepareMode.
-            // 400 is the right status for input errors; 504 for timeouts. The
-            // two branches are indistinguishable from here, so use 409 Conflict
-            // which covers "accepted but could not apply" on either path.
-            res.status = 409;
-            res.set_content(errorResponse("sample rate rejected or prepare timed out: " + std::to_string(rate)).dump(),
-                            "application/json");
+        if (respondIfNotApplied(*outcome, res, "sample rate " + std::to_string(rate)))
             return;
-        }
 
         json data;
         data["rate"] = daw_.getSampleRate();
@@ -129,12 +119,12 @@ void TestHttpServer::handleDawSetBufferSize(const httplib::Request& req, httplib
             res.set_content(errorResponse("Missing 'size'").dump(), "application/json");
             return;
         }
-        int size = body["size"].get<int>();
+        int const size = body["size"].get<int>();
 
-        auto ok = std::make_shared<bool>(false);
-        auto done = std::make_shared<juce::WaitableEvent>();
-        juce::MessageManager::callAsync([this, size, ok, done]() {
-            *ok = daw_.setBufferSize(size);
+        auto const outcome = std::make_shared<DawSettingResult>(DawSettingResult::PrepareTimedOut);
+        auto const done = std::make_shared<juce::WaitableEvent>();
+        juce::MessageManager::callAsync([this, size, outcome, done] {
+            *outcome = daw_.setBufferSize(size);
             done->signal();
         });
         if (!done->wait(10000))
@@ -143,15 +133,8 @@ void TestHttpServer::handleDawSetBufferSize(const httplib::Request& req, httplib
             res.set_content(errorResponse("Timeout setting buffer size").dump(), "application/json");
             return;
         }
-        if (!*ok)
-        {
-            // Same rationale as setSampleRate: false covers both input-range
-            // rejection and pool-prepare timeout. 409 Conflict covers both.
-            res.status = 409;
-            res.set_content(errorResponse("buffer size rejected or prepare timed out: " + std::to_string(size)).dump(),
-                            "application/json");
+        if (respondIfNotApplied(*outcome, res, "buffer size " + std::to_string(size)))
             return;
-        }
 
         json data;
         data["size"] = daw_.getBufferSize();
@@ -179,13 +162,13 @@ void TestHttpServer::handleDawSetAudioThreadPrepare(const httplib::Request& req,
             res.set_content(errorResponse("Missing 'enabled'").dump(), "application/json");
             return;
         }
-        bool enabled = body["enabled"].get<bool>();
+        bool const enabled = body["enabled"].get<bool>();
 
         // The flag is an atomic — safe to set from any thread.  Still hop
         // through the message thread for consistency with the other
         // lifecycle endpoints so tests see a single serialisation point.
-        auto done = std::make_shared<juce::WaitableEvent>();
-        juce::MessageManager::callAsync([this, enabled, done]() {
+        auto const done = std::make_shared<juce::WaitableEvent>();
+        juce::MessageManager::callAsync([this, enabled, done] {
             daw_.setAudioThreadPrepareMode(enabled);
             done->signal();
         });
@@ -209,9 +192,9 @@ void TestHttpServer::handleDawScanCycle(const httplib::Request& req, httplib::Re
 {
     try
     {
-        auto body = json::parse(req.body);
-        int cycles = body.value("cycles", 1);
-        std::string name = body.value("name", "ScanTrack");
+        auto const body = json::parse(req.body);
+        int const cycles = body.value("cycles", 1);
+        std::string const name = body.value("name", "ScanTrack");
         if (cycles <= 0 || cycles > 10000)
         {
             res.status = 400;
@@ -219,9 +202,9 @@ void TestHttpServer::handleDawScanCycle(const httplib::Request& req, httplib::Re
             return;
         }
 
-        auto completed = std::make_shared<int>(0);
-        auto done = std::make_shared<juce::WaitableEvent>();
-        juce::MessageManager::callAsync([this, cycles, name, completed, done]() {
+        auto const completed = std::make_shared<int>(0);
+        auto const done = std::make_shared<juce::WaitableEvent>();
+        juce::MessageManager::callAsync([this, cycles, name, completed, done] {
             *completed = daw_.scanCycle(juce::String(name), cycles);
             done->signal();
         });
@@ -259,9 +242,9 @@ void TestHttpServer::handleTrackChannelLayout(const httplib::Request& req, httpl
 {
     try
     {
-        int trackId = std::stoi(req.matches[1]);
-        auto body = json::parse(req.body);
-        std::string layout = body.value("layout", "");
+        int const trackId = std::stoi(req.matches[1]);
+        auto const body = json::parse(req.body);
+        std::string const layout = body.value("layout", "");
         if (layout != "mono" && layout != "stereo")
         {
             res.status = 400;
@@ -269,12 +252,12 @@ void TestHttpServer::handleTrackChannelLayout(const httplib::Request& req, httpl
             return;
         }
 
-        auto ok = std::make_shared<bool>(false);
-        auto inputChannels = std::make_shared<int>(0);
-        auto outputChannels = std::make_shared<int>(0);
-        auto done = std::make_shared<juce::WaitableEvent>();
-        juce::String layoutStr(layout);
-        juce::MessageManager::callAsync([this, trackId, layoutStr, ok, inputChannels, outputChannels, done]() {
+        auto const ok = std::make_shared<bool>(false);
+        auto const inputChannels = std::make_shared<int>(0);
+        auto const outputChannels = std::make_shared<int>(0);
+        auto const done = std::make_shared<juce::WaitableEvent>();
+        juce::String const layoutStr(layout);
+        juce::MessageManager::callAsync([this, trackId, layoutStr, ok, inputChannels, outputChannels, done] {
             *ok = daw_.setChannelLayout(trackId, layoutStr);
             // Read channel counts inside the same MT lambda so the track
             // cannot be destroyed between the layout change and our read.
@@ -321,12 +304,12 @@ void TestHttpServer::handleTrackDetachEditor(const httplib::Request& req, httpli
 {
     try
     {
-        int trackId = std::stoi(req.matches[1]);
+        int const trackId = std::stoi(req.matches[1]);
 
-        auto ok = std::make_shared<bool>(false);
-        auto editorVisible = std::make_shared<bool>(false);
-        auto done = std::make_shared<juce::WaitableEvent>();
-        juce::MessageManager::callAsync([this, trackId, ok, editorVisible, done]() {
+        auto const ok = std::make_shared<bool>(false);
+        auto const editorVisible = std::make_shared<bool>(false);
+        auto const done = std::make_shared<juce::WaitableEvent>();
+        juce::MessageManager::callAsync([this, trackId, ok, editorVisible, done] {
             if (auto* t = daw_.getTrack(trackId))
             {
                 *ok = t->detachEditor();
@@ -358,12 +341,12 @@ void TestHttpServer::handleTrackReattachEditor(const httplib::Request& req, http
 {
     try
     {
-        int trackId = std::stoi(req.matches[1]);
+        int const trackId = std::stoi(req.matches[1]);
 
-        auto ok = std::make_shared<bool>(false);
-        auto editorVisible = std::make_shared<bool>(false);
-        auto done = std::make_shared<juce::WaitableEvent>();
-        juce::MessageManager::callAsync([this, trackId, ok, editorVisible, done]() {
+        auto const ok = std::make_shared<bool>(false);
+        auto const editorVisible = std::make_shared<bool>(false);
+        auto const done = std::make_shared<juce::WaitableEvent>();
+        juce::MessageManager::callAsync([this, trackId, ok, editorVisible, done] {
             if (auto* t = daw_.getTrack(trackId))
             {
                 *ok = t->reattachEditor();
@@ -413,7 +396,7 @@ void TestHttpServer::handleDawSetIsolatedRegistries(const httplib::Request& req,
             res.set_content(errorResponse("Missing 'enabled'").dump(), "application/json");
             return;
         }
-        bool enabled = body["enabled"].get<bool>();
+        bool const enabled = body["enabled"].get<bool>();
         daw_.setIsolatedRegistriesEnabled(enabled);
 
         json data;
@@ -436,16 +419,16 @@ void TestHttpServer::handleTrackSources(const httplib::Request& req, httplib::Re
 {
     try
     {
-        int trackId = std::stoi(req.matches[1]);
+        int const trackId = std::stoi(req.matches[1]);
 
-        auto sourcesJson = std::make_shared<json>(json::array());
-        auto found = std::make_shared<bool>(false);
-        auto done = std::make_shared<juce::WaitableEvent>();
-        juce::MessageManager::callAsync([this, trackId, sourcesJson, found, done]() {
-            if (auto* t = daw_.getTrack(trackId))
+        auto const sourcesJson = std::make_shared<json>(json::array());
+        auto const found = std::make_shared<bool>(false);
+        auto const done = std::make_shared<juce::WaitableEvent>();
+        juce::MessageManager::callAsync([this, trackId, sourcesJson, found, done] {
+            if (auto const* t = daw_.getTrack(trackId))
             {
                 *found = true;
-                auto all = t->getInstanceRegistry().getAllSources();
+                auto const all = t->getInstanceRegistry().getAllSources();
                 for (auto const& s : all)
                 {
                     json entry;

@@ -19,9 +19,7 @@ from multiscoper_test_utils import MultiScoperTestClient
 class TestDialogEdgeCases:
     """Edge cases in dialog interactions."""
 
-    def test_close_editor_with_dialog_open(
-        self, editor: MultiScoperTestClient
-    ):
+    def test_close_editor_with_dialog_open(self, editor: MultiScoperTestClient):
         """
         Bug caught: closing editor while dialog is on screen leaks the
         dialog component or crashes on next editor open.
@@ -43,9 +41,7 @@ class TestDialogEdgeCases:
         # Clean up
         editor.close_editor()
 
-    def test_double_click_ok_button(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_double_click_ok_button(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: double-submit creating two oscillators instead of one.
         """
@@ -67,16 +63,13 @@ class TestDialogEdgeCases:
         editor.click(ok_btn)
         editor.click(ok_btn)  # Rapid second click
 
-        try:
-            editor.wait_for_not_visible("addOscillatorDialog", timeout_s=3.0)
-        except TimeoutError:
-            pass  # Dialog might already be gone
+        # Returns at once when the dialog is already gone.
+        editor.wait_for_not_visible("addOscillatorDialog", timeout_s=3.0)
 
         # Should have added exactly 1, not 2
         final_count = len(editor.get_oscillators())
         assert final_count <= initial_count + 1, (
-            f"Double-click should not create duplicate: "
-            f"expected <= {initial_count + 1}, got {final_count}"
+            f"Double-click should not create duplicate: expected <= {initial_count + 1}, got {final_count}"
         )
 
 
@@ -100,9 +93,7 @@ class TestEmptyState:
         assert el.visible, "Sidebar should be visible"
         assert el.width > 0, "Sidebar should have non-zero width"
 
-    def test_add_oscillator_from_empty_state(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_add_oscillator_from_empty_state(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: adding first oscillator when pane list is empty
         (requires auto-creation of default pane).
@@ -132,10 +123,11 @@ class TestEditorLifecycle:
         client.reset_state()
         client.wait_until(
             lambda: len(client.get_oscillators()) == 0,
-            timeout_s=3.0, desc="state reset",
+            timeout_s=3.0,
+            desc="state reset",
         )
 
-        for i in range(5):
+        for _i in range(5):
             client.open_editor()
             client.close_editor()
 
@@ -152,7 +144,8 @@ class TestEditorLifecycle:
         client.reset_state()
         client.wait_until(
             lambda: len(client.get_oscillators()) == 0,
-            timeout_s=3.0, desc="state reset",
+            timeout_s=3.0,
+            desc="state reset",
         )
 
         client.open_editor()
@@ -167,34 +160,28 @@ class TestEditorLifecycle:
 class TestReorderEdgeCases:
     """Edge cases in oscillator reorder."""
 
-    def test_reorder_single_oscillator(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_reorder_single_oscillator(self, editor: MultiScoperTestClient, oscillator: str):
         """
         Bug caught: reorder with from==to or only 1 item causing index error.
         """
-        result = editor.reorder_oscillators(0, 0)
-        # Should either succeed (no-op) or fail gracefully
+        assert editor.reorder_oscillators(0, 0), "moving an item onto itself is a valid no-op"
         oscs = editor.get_oscillators()
-        assert len(oscs) == 1, "Single oscillator should still exist after no-op reorder"
+        assert [o["id"] for o in oscs] == [oscillator], "no-op reorder must keep the oscillator"
 
     def test_reorder_invalid_indices(self, editor: MultiScoperTestClient, two_oscillators):
         """
         Bug caught: negative or out-of-range indices causing crash.
         """
-        # Out-of-range index
-        result = editor.reorder_oscillators(0, 99)
-        # Should not crash — just verify state is still queryable
-        oscs = editor.get_oscillators()
-        assert len(oscs) == 2, "Oscillators should survive invalid reorder"
+        order_before = [o["id"] for o in editor.get_oscillators()]
+        # Out-of-range target: ignored (the request itself is well-formed)
+        assert editor.reorder_oscillators(0, 99)
+        assert [o["id"] for o in editor.get_oscillators()] == order_before, "invalid reorder must change nothing"
 
 
 class TestStateReset:
     """State reset correctness."""
 
-    def test_reset_clears_all_oscillators(
-        self, editor: MultiScoperTestClient, three_oscillators
-    ):
+    def test_reset_clears_all_oscillators(self, editor: MultiScoperTestClient, three_oscillators):
         """
         Bug caught: reset not removing all oscillators (e.g., iterator
         invalidation during removal loop).
@@ -241,16 +228,16 @@ class TestStateReset:
 class TestStatePersistence:
     """State save/load round-trip."""
 
-    def test_save_and_load_state(self, editor: MultiScoperTestClient, source_id: str):
+    def test_save_and_load_state(self, editor: MultiScoperTestClient, source_id: str, tmp_path):
         """
         Bug caught: state serialization losing oscillator properties,
         or deserialization creating oscillators with wrong IDs.
         """
-        id1 = editor.add_oscillator(source_id, name="Save Test 1")
-        id2 = editor.add_oscillator(source_id, name="Save Test 2")
+        assert editor.add_oscillator(source_id, name="Save Test 1")
+        assert editor.add_oscillator(source_id, name="Save Test 2")
         editor.wait_for_oscillator_count(2, timeout_s=3.0)
 
-        path = "/tmp/multiscoper_e2e_state.xml"
+        path = str(tmp_path / "multiscoper_e2e_state.xml")
         saved = editor.save_state(path)
         if not saved:
             pytest.fail("State save API not available")
@@ -267,9 +254,7 @@ class TestStatePersistence:
         assert "Save Test 1" in names, "First oscillator name should be restored"
         assert "Save Test 2" in names, "Second oscillator name should be restored"
 
-    def test_save_load_preserves_source_and_pane_ids(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_save_load_preserves_source_and_pane_ids(self, editor: MultiScoperTestClient, source_id: str, tmp_path):
         """
         Bug caught: source or pane IDs not serialized, so oscillators
         become orphaned after load.
@@ -281,7 +266,7 @@ class TestStatePersistence:
         source_before = osc_before.get("sourceId")
         pane_before = osc_before.get("paneId")
 
-        path = "/tmp/multiscoper_e2e_ids.xml"
+        path = str(tmp_path / "multiscoper_e2e_ids.xml")
         saved = editor.save_state(path)
         if not saved:
             pytest.fail("State save API not available")
@@ -297,22 +282,18 @@ class TestStatePersistence:
 
         if source_before:
             assert osc_after.get("sourceId") == source_before, (
-                f"Source ID should persist: expected '{source_before}', "
-                f"got '{osc_after.get('sourceId')}'"
+                f"Source ID should persist: expected '{source_before}', got '{osc_after.get('sourceId')}'"
             )
         if pane_before:
             assert osc_after.get("paneId") == pane_before, (
-                f"Pane ID should persist: expected '{pane_before}', "
-                f"got '{osc_after.get('paneId')}'"
+                f"Pane ID should persist: expected '{pane_before}', got '{osc_after.get('paneId')}'"
             )
 
 
 class TestConcurrentOperations:
     """Edge cases involving rapid sequential operations."""
 
-    def test_rapid_add_delete_cycle(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_rapid_add_delete_cycle(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: rapid add/delete causing race condition in state
         listeners, leading to stale UI or crash.
@@ -328,9 +309,7 @@ class TestConcurrentOperations:
         oscs = editor.get_oscillators()
         assert len(oscs) == 0, "Should be clean after rapid add/delete cycles"
 
-    def test_update_nonexistent_oscillator(
-        self, editor: MultiScoperTestClient
-    ):
+    def test_update_nonexistent_oscillator(self, editor: MultiScoperTestClient):
         """
         Bug caught: updating an oscillator with a bad ID causes crash
         instead of returning an error.
@@ -342,21 +321,15 @@ class TestConcurrentOperations:
         # Verify harness still works and no phantom oscillator was created
         oscs = editor.get_oscillators()
         assert isinstance(oscs, list)
-        assert len(oscs) == 0, (
-            "Updating nonexistent ID should not create an oscillator"
-        )
+        assert len(oscs) == 0, "Updating nonexistent ID should not create an oscillator"
 
-    def test_operations_while_transport_playing(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_operations_while_transport_playing(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: adding/removing oscillators while audio callback is
         running causes data race on shared oscillator list.
         """
         editor.transport_play()
-        editor.wait_until(
-            lambda: editor.is_playing(), timeout_s=2.0, desc="transport playing"
-        )
+        editor.wait_until(editor.is_playing, timeout_s=2.0, desc="transport playing")
 
         # Add oscillators while playing
         ids = []
@@ -382,17 +355,13 @@ class TestConcurrentOperations:
         assert state is not None
         editor.transport_stop()
 
-    def test_bpm_change_during_oscillator_add(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_bpm_change_during_oscillator_add(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: BPM change listener and oscillator add listener
         both modifying shared timing state simultaneously.
         """
         editor.transport_play()
-        editor.wait_until(
-            lambda: editor.is_playing(), timeout_s=2.0, desc="transport playing"
-        )
+        editor.wait_until(editor.is_playing, timeout_s=2.0, desc="transport playing")
 
         # Interleave BPM changes and oscillator adds
         bpms = [80.0, 100.0, 140.0]
@@ -404,9 +373,7 @@ class TestConcurrentOperations:
 
         # Verify final BPM is the last one set
         actual_bpm = editor.get_bpm()
-        assert abs(actual_bpm - 140.0) < 1.0, (
-            f"BPM should be 140.0, got {actual_bpm}"
-        )
+        assert abs(actual_bpm - 140.0) < 1.0, f"BPM should be 140.0, got {actual_bpm}"
 
         editor.transport_stop()
         editor.set_bpm(120.0)
@@ -415,16 +382,14 @@ class TestConcurrentOperations:
 class TestReorderPersistence:
     """Reorder + save/load edge cases."""
 
-    def test_reorder_survives_save_load(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_reorder_survives_save_load(self, editor: MultiScoperTestClient, source_id: str, tmp_path):
         """
         Bug caught: oscillator order indices not serialized, so order
         reverts to creation order after state load.
         """
-        id1 = editor.add_oscillator(source_id, name="Reorder A")
-        id2 = editor.add_oscillator(source_id, name="Reorder B")
-        id3 = editor.add_oscillator(source_id, name="Reorder C")
+        assert editor.add_oscillator(source_id, name="Reorder A")
+        assert editor.add_oscillator(source_id, name="Reorder B")
+        assert editor.add_oscillator(source_id, name="Reorder C")
         editor.wait_for_oscillator_count(3, timeout_s=5.0)
 
         # Reorder: move index 0 to index 2
@@ -436,7 +401,7 @@ class TestReorderPersistence:
         names_reordered = [o["name"] for o in oscs_reordered]
 
         # Save and reload
-        path = "/tmp/multiscoper_e2e_reorder.xml"
+        path = str(tmp_path / "multiscoper_e2e_reorder.xml")
         saved = editor.save_state(path)
         if not saved:
             pytest.fail("State save API not available")
@@ -451,8 +416,7 @@ class TestReorderPersistence:
         names_loaded = [o["name"] for o in oscs_loaded]
 
         assert names_loaded == names_reordered, (
-            f"Order should persist after save/load: "
-            f"expected {names_reordered}, got {names_loaded}"
+            f"Order should persist after save/load: expected {names_reordered}, got {names_loaded}"
         )
 
 
@@ -471,9 +435,7 @@ class TestDeleteEdgeCases:
         state = editor.get_transport_state()
         assert state is not None
 
-    def test_double_delete_same_oscillator(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_double_delete_same_oscillator(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: deleting the same oscillator twice causes a dangling
         pointer access or double-free.
@@ -492,9 +454,7 @@ class TestDeleteEdgeCases:
         oscs = editor.get_oscillators()
         assert isinstance(oscs, list), "State should be queryable after double delete"
 
-    def test_delete_during_property_update(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_delete_during_property_update(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: race between delete and update — update finds the
         oscillator, but it's deleted before the update completes.
@@ -517,7 +477,7 @@ class TestDeleteEdgeCases:
 class TestStateLoadEdgeCases:
     """Edge cases in state loading."""
 
-    def test_load_state_while_editor_closed(self, client: MultiScoperTestClient):
+    def test_load_state_while_editor_closed(self, client: MultiScoperTestClient, tmp_path):
         """
         Bug caught: loading state when the editor is not open causes crash
         because state listeners try to update non-existent UI components.
@@ -536,7 +496,7 @@ class TestStateLoadEdgeCases:
         assert osc_id is not None
         client.wait_for_oscillator_count(1, timeout_s=3.0)
 
-        path = "/tmp/multiscoper_e2e_no_editor.xml"
+        path = str(tmp_path / "multiscoper_e2e_no_editor.xml")
         saved = client.save_state(path)
         if not saved:
             client.close_editor()
@@ -556,9 +516,7 @@ class TestStateLoadEdgeCases:
         assert len(oscs) >= 1, "Oscillator should exist after loading without editor"
         client.close_editor()
 
-    def test_load_state_during_playback(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_load_state_during_playback(self, editor: MultiScoperTestClient, source_id: str, tmp_path):
         """
         Bug caught: loading state while transport is playing causes the
         audio callback to reference deleted oscillator objects.
@@ -567,16 +525,14 @@ class TestStateLoadEdgeCases:
         assert osc_id is not None
         editor.wait_for_oscillator_count(1, timeout_s=3.0)
 
-        path = "/tmp/multiscoper_e2e_play_load.xml"
+        path = str(tmp_path / "multiscoper_e2e_play_load.xml")
         saved = editor.save_state(path)
         if not saved:
             pytest.fail("State save API not available")
 
         # Start transport
         editor.transport_play()
-        editor.wait_until(
-            lambda: editor.is_playing(), timeout_s=2.0, desc="transport playing"
-        )
+        editor.wait_until(editor.is_playing, timeout_s=2.0, desc="transport playing")
 
         # Load state while playing
         loaded = editor.load_state(path)
@@ -634,28 +590,29 @@ class TestSpecialCharacterNames:
         # Name should be stored (possibly truncated, but not lost)
         assert len(osc.get("name", "")) > 0
 
-    @pytest.mark.parametrize("name,description", [
-        pytest.param('A & <B> "C" \'D\'', "XML special characters"),
-        ("Line1\nLine2\tTabbed", "whitespace control characters"),
-        ("Osc #1 (50% gain) [L+R]", "common music notation symbols"),
-        ("  Leading Spaces  ", "leading/trailing whitespace"),
-    ])
+    @pytest.mark.parametrize(
+        ("name", "stored", "description"),
+        [
+            ("A & <B> \"C\" 'D'", "A & <B> \"C\" 'D'", "XML special characters"),
+            ("Line1\nLine2\tTabbed", "Line1 Line2 Tabbed", "control characters (names are one line)"),
+            ("Osc #1 (50% gain) [L+R]", "Osc #1 (50% gain) [L+R]", "common music notation symbols"),
+            ("  Leading Spaces  ", "  Leading Spaces  ", "leading/trailing whitespace"),
+        ],
+    )
     def test_special_characters_in_name_roundtrip(
-        self, editor: MultiScoperTestClient, source_id: str, name: str, description: str
+        self, editor: MultiScoperTestClient, source_id: str, name: str, stored: str, description: str, tmp_path
     ):
         """
         Bug caught: special characters not escaped in state serialization,
-        producing invalid XML that fails to load or corrupts name data.
-        Parametrized to cover: XML entities, whitespace, music symbols, padding.
-        Known failure (XML special characters): name truncated during XML serialization.
+        producing invalid XML that fails to load or corrupts name data; a
+        line break reaching a single-line label or text field.
         """
         osc_id = editor.add_oscillator(source_id, name=name)
         assert osc_id is not None, f"Failed to add oscillator with {description}"
+        assert editor.wait_for_oscillator_count(1, timeout_s=3.0)[0]["name"] == stored
 
-        path = f"/tmp/multiscoper_e2e_special_{hash(name) & 0xFFFF:04x}.xml"
-        saved = editor.save_state(path)
-        if not saved:
-            pytest.fail("State save API not available")
+        path = str(tmp_path / "special_name.xml")
+        assert editor.save_state(path), "state save failed"
 
         editor.reset_state()
         editor.wait_for_oscillator_count(0, timeout_s=3.0)
@@ -665,18 +622,15 @@ class TestSpecialCharacterNames:
 
         oscs = editor.wait_for_oscillator_count(1, timeout_s=5.0)
         restored_name = oscs[0].get("name", "")
-        assert restored_name == name, (
-            f"Name with {description} should round-trip: "
-            f"expected '{name}', got '{restored_name}'"
+        assert restored_name == stored, (
+            f"Name with {description} should round-trip: expected '{stored}', got '{restored_name}'"
         )
 
 
 class TestMaximumOscillatorCount:
     """Edge cases around large numbers of oscillators."""
 
-    def test_ten_oscillators_no_crash(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_ten_oscillators_no_crash(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: UI layout calculation overflows or render pipeline
         runs out of vertex buffer space with many simultaneous oscillators.
@@ -695,16 +649,10 @@ class TestMaximumOscillatorCount:
 
         pane_ids = {p["id"] for p in editor.get_panes()}
         for osc in oscs:
-            assert osc.get("paneId") in pane_ids, (
-                f"Oscillator '{osc['name']}' has invalid paneId"
-            )
-            assert osc.get("visible") is True, (
-                f"Oscillator '{osc['name']}' should default to visible"
-            )
+            assert osc.get("paneId") in pane_ids, f"Oscillator '{osc['name']}' has invalid paneId"
+            assert osc.get("visible") is True, f"Oscillator '{osc['name']}' should default to visible"
 
-    def test_ten_oscillators_all_deletable(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_ten_oscillators_all_deletable(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: deleting from a long list corrupts indices, making
         later deletions fail or crash.
@@ -727,7 +675,7 @@ class TestMaximumOscillatorCount:
 class TestEditorCloseWithPendingState:
     """Edge cases around closing editor while state operations are in-flight."""
 
-    def test_close_during_save(self, client: MultiScoperTestClient):
+    def test_close_during_save(self, client: MultiScoperTestClient, tmp_path):
         """
         Bug caught: closing the editor while a state save is in progress
         causes the serializer to access destroyed UI component references.
@@ -746,7 +694,7 @@ class TestEditorCloseWithPendingState:
         client.wait_for_oscillator_count(1, timeout_s=3.0)
 
         # Save and immediately close
-        client.save_state("/tmp/multiscoper_e2e_close_save.xml")
+        client.save_state(str(tmp_path / "multiscoper_e2e_close_save.xml"))
         client.close_editor()
 
         # Reopen — should work normally
@@ -755,7 +703,7 @@ class TestEditorCloseWithPendingState:
         assert count > 0, "Editor should reopen after save+close"
         client.close_editor()
 
-    def test_close_during_load(self, client: MultiScoperTestClient):
+    def test_close_during_load(self, client: MultiScoperTestClient, tmp_path):
         """
         Bug caught: closing editor during state load causes the loader
         to create oscillators whose UI components are already destroyed.
@@ -774,7 +722,7 @@ class TestEditorCloseWithPendingState:
         assert osc_id
         client.wait_for_oscillator_count(1, timeout_s=3.0)
 
-        path = "/tmp/multiscoper_e2e_close_load.xml"
+        path = str(tmp_path / "multiscoper_e2e_close_load.xml")
         saved = client.save_state(path)
         if not saved:
             client.close_editor()
@@ -801,9 +749,7 @@ class TestEditorCloseWithPendingState:
 class TestMoveAndDeleteRace:
     """Edge cases combining move and delete operations."""
 
-    def test_move_then_immediate_delete(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_move_then_immediate_delete(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: moving an oscillator to a new pane and immediately
         deleting it causes use-after-free because the move's async
@@ -829,9 +775,7 @@ class TestMoveAndDeleteRace:
         panes = editor.get_panes()
         assert isinstance(panes, list), "Panes should be queryable"
 
-    def test_delete_during_save(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_delete_during_save(self, editor: MultiScoperTestClient, source_id: str, tmp_path):
         """
         Bug caught: deleting an oscillator while a state save is in progress
         causes the serializer to write a partial/corrupt oscillator entry
@@ -842,7 +786,7 @@ class TestMoveAndDeleteRace:
         editor.wait_for_oscillator_count(1, timeout_s=3.0)
 
         # Fire save and delete in rapid succession
-        path = "/tmp/multiscoper_e2e_del_save_race.xml"
+        path = str(tmp_path / "multiscoper_e2e_del_save_race.xml")
         editor.save_state(path)
         editor.delete_oscillator(osc_id)
 
@@ -850,21 +794,15 @@ class TestMoveAndDeleteRace:
 
         # The saved state should load without crash
         editor.reset_state()
-        loaded = editor.load_state(path)
-        # The loaded state may have 0 or 1 oscillators depending on timing,
-        # but loading must not crash
-        state = editor.get_transport_state()
-        assert state is not None, (
-            "Harness should be stable after loading state saved during delete"
-        )
+        # The save completed before the delete was sent, so the file holds the oscillator
+        assert editor.load_state(path)
+        editor.wait_for_oscillator_count(1, timeout_s=3.0)
 
 
 class TestStressOperations:
     """High-frequency operations that stress thread safety boundaries."""
 
-    def test_rapid_oscillator_property_updates_during_playback(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_rapid_oscillator_property_updates_during_playback(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: rapid property updates during audio callback cause torn
         reads on oscillator properties, producing corrupted rendering state
@@ -875,43 +813,36 @@ class TestStressOperations:
         editor.wait_for_oscillator_count(1, timeout_s=3.0)
 
         editor.transport_play()
-        editor.wait_until(
-            lambda: editor.is_playing(), timeout_s=2.0, desc="transport playing"
-        )
+        editor.wait_until(editor.is_playing, timeout_s=2.0, desc="transport playing")
         editor.set_track_audio(0, waveform="sine", frequency=440.0, amplitude=0.8)
 
         # Rapid property updates while audio is playing
         for i in range(20):
             opacity = (i % 10) / 10.0 + 0.05
             line_width = 1.0 + (i % 5)
-            mode = ["FullStereo", "Mono", "Mid", "Side", "Left", "Right"][i % 6]
+            modes = ["FullStereo", "Mono", "Mid", "Side", "Left", "Right", "Goniometer"]
+            mode = modes[i % len(modes)]
             editor.update_oscillator(osc_id, opacity=opacity, lineWidth=line_width, mode=mode)
 
         # System must remain stable
         osc = editor.get_oscillator_by_id(osc_id)
         assert osc is not None, "Oscillator must survive rapid property updates"
         assert osc.get("opacity") is not None, "Opacity must be set"
-        assert 0.0 <= osc["opacity"] <= 1.0, (
-            f"Opacity must be in [0, 1], got {osc['opacity']}"
-        )
+        assert 0.0 <= osc["opacity"] <= 1.0, f"Opacity must be in [0, 1], got {osc['opacity']}"
         assert osc.get("lineWidth") is not None, "lineWidth must be set"
         assert osc["lineWidth"] > 0, f"lineWidth must be positive, got {osc['lineWidth']}"
         assert editor.is_playing(), "Transport must still be playing"
 
         editor.transport_stop()
 
-    def test_add_move_delete_cycle_across_panes(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_add_move_delete_cycle_across_panes(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: creating oscillator in pane A, moving to pane B, deleting,
         then repeating — the second cycle crashes because the move handler
         left a stale reference in pane A's oscillator list.
         """
         editor.transport_play()
-        editor.wait_until(
-            lambda: editor.is_playing(), timeout_s=2.0, desc="transport playing"
-        )
+        editor.wait_until(editor.is_playing, timeout_s=2.0, desc="transport playing")
 
         pane2_id = editor.add_pane("Stress Pane 2")
         if pane2_id is None:
@@ -919,17 +850,14 @@ class TestStressOperations:
             pytest.fail("Pane add API not available")
 
         for cycle in range(5):
-            osc_id = editor.add_oscillator(
-                source_id, name=f"Cycle {cycle}"
-            )
+            osc_id = editor.add_oscillator(source_id, name=f"Cycle {cycle}")
             assert osc_id is not None, f"Cycle {cycle}: add failed"
             editor.wait_for_oscillator_count(1, timeout_s=3.0)
 
             # Move to pane 2
             editor.move_oscillator(osc_id, pane2_id)
             editor.wait_until(
-                lambda: (o := editor.get_oscillator_by_id(osc_id))
-                and o.get("paneId") == pane2_id,
+                lambda osc_id=osc_id: (o := editor.get_oscillator_by_id(osc_id)) and o.get("paneId") == pane2_id,
                 timeout_s=3.0,
                 desc=f"cycle {cycle}: move to pane 2",
             )
@@ -945,9 +873,7 @@ class TestStressOperations:
 
         editor.transport_stop()
 
-    def test_editor_close_reopen_during_state_save_load(
-        self, client: MultiScoperTestClient
-    ):
+    def test_editor_close_reopen_during_state_save_load(self, client: MultiScoperTestClient, tmp_path):
         """
         Bug caught: closing editor while a state save is in progress, then
         reopening and loading — the load triggers UI refresh on components
@@ -967,10 +893,10 @@ class TestStressOperations:
             client.add_oscillator(sources[0]["id"], name=f"Stress {i}")
         client.wait_for_oscillator_count(3, timeout_s=5.0)
 
-        path = "/tmp/multiscoper_e2e_stress_close_save.xml"
+        path = str(tmp_path / "multiscoper_e2e_stress_close_save.xml")
 
         # Rapid save → close → open → load cycle
-        for cycle in range(3):
+        for _cycle in range(3):
             client.save_state(path)
             client.close_editor()
             client.open_editor()
@@ -985,9 +911,7 @@ class TestStressOperations:
 
         client.close_editor()
 
-    def test_simultaneous_pane_and_oscillator_operations(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_simultaneous_pane_and_oscillator_operations(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: adding a pane while oscillators are being added causes
         the pane assignment logic to race — new oscillator gets assigned to
@@ -1020,25 +944,23 @@ class TestStressOperations:
         all_pane_ids = {p["id"] for p in editor.get_panes()}
         for osc in editor.get_oscillators():
             assert osc.get("paneId") in all_pane_ids, (
-                f"Oscillator '{osc['name']}' has orphaned paneId "
-                f"'{osc.get('paneId')}' after simultaneous ops"
+                f"Oscillator '{osc['name']}' has orphaned paneId '{osc.get('paneId')}' after simultaneous ops"
             )
 
 
 class TestAPIRobustness:
     """Verify API endpoints handle invalid inputs without crashing."""
 
-    def test_add_oscillator_with_invalid_source(
-        self, editor: MultiScoperTestClient
-    ):
+    def test_add_oscillator_with_invalid_source(self, editor: MultiScoperTestClient):
         """
         Bug caught: add_oscillator with a nonexistent sourceId causes
         null dereference when binding the audio buffer.
         """
-        result = editor.add_oscillator("nonexistent-source-999", name="Bad Source")
-        # Should either fail gracefully or create with fallback source
-        state = editor.get_transport_state()
-        assert state is not None, "Harness should survive invalid source ID"
+        # A recalled session can name a source whose track has not loaded yet, so the
+        # oscillator is kept with its binding and resolves when the source appears.
+        osc_id = editor.add_oscillator("nonexistent-source-999", name="Bad Source")
+        assert osc_id
+        assert editor.get_oscillator_by_id(osc_id)["sourceId"] == "nonexistent-source-999"
 
     def test_click_nonexistent_element(self, editor: MultiScoperTestClient):
         """
@@ -1057,19 +979,15 @@ class TestAPIRobustness:
         Bug caught: /ui/slider called on a non-slider element causes type
         cast failure or null pointer.
         """
-        result = editor.set_slider("sidebar_addOscillator", 50.0)
-        # Should fail gracefully
-        state = editor.get_transport_state()
-        assert state is not None
+        assert editor.set_slider("sidebar_addOscillator", 50.0) is False, "a button is not a slider"
+        assert editor.health_check()["data"]["status"] == "ok"
 
     def test_type_text_in_non_text_element(self, editor: MultiScoperTestClient):
         """
         Bug caught: /ui/typeText called on a button causes type mismatch.
         """
-        result = editor.type_text("sidebar_addOscillator", "hello")
-        # Should fail gracefully
-        state = editor.get_transport_state()
-        assert state is not None
+        assert editor.type_text("sidebar_addOscillator", "hello") is False, "a button takes no text"
+        assert editor.health_check()["data"]["status"] == "ok"
 
     def test_select_dropdown_on_non_dropdown(self, editor: MultiScoperTestClient):
         """
@@ -1080,9 +998,7 @@ class TestAPIRobustness:
         state = editor.get_transport_state()
         assert state is not None
 
-    def test_rapid_state_reset_cycle(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_rapid_state_reset_cycle(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: rapid reset cycles causing incomplete cleanup that
         accumulates stale listeners.
@@ -1121,14 +1037,12 @@ class TestAPIRobustness:
         """
         Bug caught: hover on nonexistent element causes null pointer.
         """
-        result = editor.hover("nonexistent_hover_target", duration_ms=100)
-        state = editor.get_transport_state()
-        assert state is not None, "Harness should survive hover on nonexistent element"
+        assert editor.hover("nonexistent_hover_target", duration_ms=100) is False
+        assert editor.health_check()["data"]["status"] == "ok"
 
     def test_drag_nonexistent_elements(self, editor: MultiScoperTestClient):
         """
         Bug caught: drag between nonexistent elements causes crash.
         """
-        result = editor.drag("fake_from", "fake_to")
-        state = editor.get_transport_state()
-        assert state is not None
+        assert editor.drag("fake_from", "fake_to") is False
+        assert editor.health_check()["data"]["status"] == "ok"

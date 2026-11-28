@@ -50,9 +50,7 @@ class TestRenderingModeToggle:
         state = c.get_transport_state()
         assert state is not None, "Harness should still be responsive after restore"
 
-    def test_toggle_with_oscillators_present(
-        self, options_section: MultiScoperTestClient, source_id: str
-    ):
+    def test_toggle_with_oscillators_present(self, options_section: MultiScoperTestClient, source_id: str):
         """
         Bug caught: switching renderer while waveforms are actively drawing
         causes null pointer or use-after-free in render pipeline.
@@ -66,7 +64,7 @@ class TestRenderingModeToggle:
 
         # Ensure transport is playing for active rendering
         c.transport_play()
-        c.wait_until(lambda: c.is_playing(), timeout_s=2.0, desc="transport playing")
+        c.wait_until(c.is_playing, timeout_s=2.0, desc="transport playing")
 
         toggle_id = "sidebar_options_gpuRenderingToggle"
         if not c.element_exists(toggle_id):
@@ -86,9 +84,7 @@ class TestRenderingModeToggle:
 
         c.transport_stop()
 
-    def test_waveform_data_survives_gpu_toggle(
-        self, options_section: MultiScoperTestClient, source_id: str
-    ):
+    def test_waveform_data_survives_gpu_toggle(self, options_section: MultiScoperTestClient, source_id: str):
         """
         Bug caught: toggling GPU mode during active audio causes the
         waveform render pipeline to lose its audio data binding — the
@@ -103,15 +99,13 @@ class TestRenderingModeToggle:
         c.wait_for_oscillator_count(1, timeout_s=3.0)
 
         c.transport_play()
-        c.wait_until(lambda: c.is_playing(), timeout_s=2.0, desc="transport playing")
+        c.wait_until(c.is_playing, timeout_s=2.0, desc="transport playing")
         c.set_track_audio(0, waveform="sine", frequency=440.0, amplitude=0.8)
 
         # Wait for waveform data to flow
         wfs_before = c.wait_for_waveform_data(pane_index=0, timeout_s=5.0)
         peak_before = wfs_before[0].get("peakLevel", 0)
-        assert peak_before > 0.05, (
-            f"Should have signal before GPU toggle, got peak={peak_before}"
-        )
+        assert peak_before > 0.05, f"Should have signal before GPU toggle, got peak={peak_before}"
 
         toggle_id = "sidebar_options_gpuRenderingToggle"
         if not c.element_exists(toggle_id):
@@ -125,13 +119,9 @@ class TestRenderingModeToggle:
         # The capture buffer is independent of the renderer, so
         # hasWaveformData and peakLevel should remain valid.
         wfs_after = c.wait_for_waveform_data(pane_index=0, timeout_s=5.0)
-        assert wfs_after[0].get("hasWaveformData"), (
-            "Waveform data must survive GPU mode toggle"
-        )
+        assert wfs_after[0].get("hasWaveformData"), "Waveform data must survive GPU mode toggle"
         peak_after = wfs_after[0].get("peakLevel", 0)
-        assert peak_after > 0.05, (
-            f"Peak level must remain positive after GPU toggle, got {peak_after}"
-        )
+        assert peak_after > 0.05, f"Peak level must remain positive after GPU toggle, got {peak_after}"
 
         # Toggle back and verify again
         c.click(toggle_id)
@@ -149,7 +139,8 @@ class TestRenderingModeToggle:
         client.reset_state()
         client.wait_until(
             lambda: len(client.get_oscillators()) == 0,
-            timeout_s=3.0, desc="state reset",
+            timeout_s=3.0,
+            desc="state reset",
         )
         client.open_editor()
 
@@ -187,9 +178,11 @@ class TestRenderingModeToggle:
             desc="toggle state to change after click",
         )
         toggled_after_toggle = _toggle_state(client.get_element(toggle_id))
-        assert toggled_after_toggle is not None and toggled_after_toggle != toggled_before, (
-            f"click on toggle did not change its state: "
-            f"before={toggled_before}, after={toggled_after_toggle}"
+        assert toggled_after_toggle is not None, (
+            f"click on toggle did not change its state: before={toggled_before}, after={toggled_after_toggle}"
+        )
+        assert toggled_after_toggle != toggled_before, (
+            f"click on toggle did not change its state: before={toggled_before}, after={toggled_after_toggle}"
         )
 
         # Close and reopen the editor — state should persist.

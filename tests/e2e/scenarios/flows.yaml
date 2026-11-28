@@ -75,6 +75,7 @@
   setup:
     oscillators:
       - {source: auto, name: "Late Start"}
+    transport: stopped
     audio: {waveform: sine, frequency: 440, amplitude: 0.8}
   steps:
     - check:
@@ -99,7 +100,6 @@
         - {check: transport_playing}
         - {check: waveform_has_data, oscillator: 0}
     - action: {transport_stop: true}
-    - wait: 200ms
     - check:
         - {check: transport_stopped}
         - {check: oscillator_count, expected: 1}
@@ -115,7 +115,6 @@
     - check:
         - {check: waveform_has_data, oscillator: 0}
     - action: {set_track_audio: {waveform: square, frequency: 440, amplitude: 0.8}}
-    - wait: 500ms
     - check:
         - {check: waveform_has_data, oscillator: 0}
         - {check: peak_above, oscillator: 0, threshold: 0.1}
@@ -133,12 +132,10 @@
         - {check: snapshot_field, path: "oscillators[0].mode", op: "==", value: "Mono"}
     - action: {save_state: "/tmp/multiscoper_flow_test.xml"}
     - action: {reset_state: true}
-    - wait: 300ms
     - check:
         - {check: oscillator_count, expected: 0}
         - {check: pane_count, expected: 0}
     - action: {load_state: "/tmp/multiscoper_flow_test.xml"}
-    - wait: 500ms
     - check:
         - {check: oscillator_count, expected: 2}
         - {check: snapshot_field, path: "oscillators[0].name", op: "==", value: "Save Me"}
@@ -155,9 +152,7 @@
     - check:
         - {check: oscillator_count, expected: 1}
     - action: {close_editor: true}
-    - wait: 300ms
     - action: {open_editor: true}
-    - wait: 500ms
     - check:
         - {check: oscillator_count, expected: 1}
         - {check: snapshot_field, path: "oscillators[0].name", op: "==", value: "Survive Close"}
@@ -175,12 +170,10 @@
     - check:
         - {check: transport_playing}
     - action: {set_bpm: 80.0}
-    - wait: 200ms
     - check:
         - {check: transport_playing}
         - {check: snapshot_field, path: "transport.bpm", op: ">=", value: 79}
     - action: {set_bpm: 160.0}
-    - wait: 200ms
     - check:
         - {check: transport_playing}
         - {check: snapshot_field, path: "transport.bpm", op: ">=", value: 159}
@@ -196,7 +189,6 @@
     - action: {add_oscillator: {name: "Rapid 1"}}
     - action: {add_oscillator: {name: "Rapid 2"}}
     - action: {add_oscillator: {name: "Rapid 3"}}
-    - wait: 500ms
     - check:
         - {check: oscillator_count, expected: 3}
     - action: {delete_oscillator: {index: 1}}
@@ -204,7 +196,6 @@
         - {check: oscillator_count, expected: 2}
     - action: {delete_oscillator: {index: 0}}
     - action: {delete_oscillator: {index: 0}}
-    - wait: 300ms
     - check:
         - {check: oscillator_count, expected: 0}
 
@@ -216,12 +207,10 @@
     - check:
         - {check: oscillator_count, expected: 1}
     - action: {reset_state: true}
-    - wait: 300ms
     - check:
         - {check: oscillator_count, expected: 0}
     - action: {open_editor: true}
     - action: {add_oscillator: {name: "After Reset"}}
-    - wait: 300ms
     - check:
         - {check: oscillator_count, expected: 1}
         - {check: snapshot_field, path: "oscillators[0].name", op: "==", value: "After Reset"}
@@ -237,7 +226,6 @@
     audio: {waveform: sine, frequency: 440, amplitude: 0.8}
     wait_for: waveform_data
   steps:
-    - wait: 1000ms
     - check:
         - {check: snapshot_field, path: "gui.editorOpen", op: "==", value: true}
         - {check: snapshot_field, path: "gui.panes[0].oscillatorCount", op: ">=", value: 1}

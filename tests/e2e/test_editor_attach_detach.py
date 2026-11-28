@@ -20,30 +20,25 @@ from multiscoper_test_utils import MultiScoperTestClient
 
 
 class TestDetachReattachBasics:
-    def test_detach_reattach_preserves_oscillator(
-        self, client: MultiScoperTestClient, source_id: str
-    ):
+    def test_detach_reattach_preserves_oscillator(self, client: MultiScoperTestClient, source_id: str):
         """Bug caught: detaching the editor clears oscillator state
         (editor owns state by mistake)."""
         client.open_editor(track_id=0)
         client.reset_state()
         client.wait_until(
             lambda: len(client.get_oscillators()) == 0,
-            timeout_s=3.0, desc="state empty",
+            timeout_s=3.0,
+            desc="state empty",
         )
         client.add_oscillator(source_id, name="SurvivorOsc", colour="#FF00FF")
         client.wait_for_oscillator_count(1, timeout_s=3.0)
 
         # Detach via harness.
-        assert client._post_ok("/track/0/detachEditor", {}), (
-            "/track/0/detachEditor must succeed"
-        )
+        assert client._post_ok("/track/0/detachEditor", {}), "/track/0/detachEditor must succeed"
 
         # Oscillator state persists despite editor detach.
         oscs = client.get_oscillators()
-        assert len(oscs) == 1, (
-            f"oscillator state must survive detach, got {len(oscs)}"
-        )
+        assert len(oscs) == 1, f"oscillator state must survive detach, got {len(oscs)}"
         assert oscs[0]["name"] == "SurvivorOsc"
 
         # Reattach.
@@ -60,10 +55,8 @@ class TestDetachReattachBasics:
         assert len(oscs) == 1
         assert oscs[0]["name"] == "SurvivorOsc"
 
-    def test_multiple_detaches_are_idempotent(
-        self, client: MultiScoperTestClient
-    ):
-        """Rapid detach × 5 must not crash."""
+    def test_multiple_detaches_are_idempotent(self, client: MultiScoperTestClient):
+        """Rapid detach x 5 must not crash."""
         client.open_editor(track_id=0)
         for _ in range(5):
             client._post_ok("/track/0/detachEditor", {})
@@ -74,27 +67,22 @@ class TestDetachReattachBasics:
 
 
 class TestReattachWithExistingState:
-    def test_reattach_rebuilds_ui_from_state(
-        self, client: MultiScoperTestClient, source_id: str
-    ):
+    def test_reattach_rebuilds_ui_from_state(self, client: MultiScoperTestClient, source_id: str):
         """After reattach, every oscillator in state has a matching
         sidebar list item."""
         client.open_editor(track_id=0)
         client.reset_state()
         client.wait_until(
             lambda: len(client.get_oscillators()) == 0,
-            timeout_s=3.0, desc="empty state",
+            timeout_s=3.0,
+            desc="empty state",
         )
         for i in range(3):
             client.add_oscillator(source_id, name=f"ReattachOsc{i}")
         client.wait_for_oscillator_count(3, timeout_s=3.0)
 
-        assert client._post_ok("/track/0/detachEditor", {}), (
-            "/track/0/detachEditor must succeed"
-        )
-        assert client._post_ok("/track/0/reattachEditor", {}), (
-            "/track/0/reattachEditor must succeed"
-        )
+        assert client._post_ok("/track/0/detachEditor", {}), "/track/0/detachEditor must succeed"
+        assert client._post_ok("/track/0/reattachEditor", {}), "/track/0/reattachEditor must succeed"
 
         client.wait_until(
             lambda: client.element_exists("sidebar_oscillators_item_2"),
@@ -103,6 +91,4 @@ class TestReattachWithExistingState:
         )
 
         for i in range(3):
-            assert client.element_exists(f"sidebar_oscillators_item_{i}"), (
-                f"item {i} must re-register after reattach"
-            )
+            assert client.element_exists(f"sidebar_oscillators_item_{i}"), f"item {i} must re-register after reattach"

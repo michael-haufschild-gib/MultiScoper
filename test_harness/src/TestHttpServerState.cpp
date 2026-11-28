@@ -2,7 +2,9 @@
     MultiScoper Test Harness - HTTP Server: State Handlers
 */
 
+#include "core/GlobalPreferences.h"
 #include "core/MultiScoperState.h"
+#include "core/SourceActivity.h"
 #include "core/dsp/TimingEngine.h"
 
 #include "TestAudioGenerator.h"
@@ -10,6 +12,8 @@
 #include "TestHttpServer.h"
 #include "plugin/PluginEditor.h"
 #include "plugin/PluginFactory.h"
+
+#include <algorithm>
 
 namespace multiscoper::test
 {
@@ -30,7 +34,8 @@ json oscillatorToJson(const Oscillator& osc)
     j["visible"] = osc.isVisible();
     j["opacity"] = osc.getOpacity();
     j["lineWidth"] = osc.getLineWidth();
-    auto colour = osc.getColour();
+    j["visualPresetId"] = osc.getVisualPresetId().toStdString();
+    auto const colour = osc.getColour();
     j["colour"] = juce::String::toHexString(static_cast<int>(colour.getARGB())).toStdString();
     return j;
 }
@@ -43,29 +48,29 @@ void configureOscillatorFromJson(Oscillator& osc, const json& body, MultiScoperS
         name = "Oscillator " + std::to_string(state.getOscillators().size() + 1);
     osc.setName(name);
 
-    std::string sourceIdStr = body.value("sourceId", "");
+    std::string const sourceIdStr = body.value("sourceId", "");
     if (!sourceIdStr.empty())
         osc.setSourceId(SourceId{juce::String(sourceIdStr)});
     else if (track->getProcessor().getSourceId().isValid())
         osc.setSourceId(track->getProcessor().getSourceId());
 
-    std::string paneIdStr = body.value("paneId", "");
+    std::string const paneIdStr = body.value("paneId", "");
     if (!paneIdStr.empty())
     {
         osc.setPaneId(PaneId{juce::String(paneIdStr)});
     }
     else
     {
-        auto& layoutManager = state.getLayoutManager();
+        auto const& layoutManager = state.getLayoutManager();
         if (layoutManager.getPaneCount() > 0)
             osc.setPaneId(layoutManager.getPanes()[0].getId());
     }
 
     // Processing mode
-    std::string modeStr = body.value("mode", "FullStereo");
+    std::string const modeStr = body.value("mode", "FullStereo");
     osc.setProcessingMode(stringToProcessingMode(juce::String(modeStr)));
 
-    std::string colourStr = body.value("colour", "");
+    std::string const colourStr = body.value("colour", "");
     if (!colourStr.empty())
     {
         osc.setColour(juce::Colour::fromString(juce::String(colourStr)));
@@ -76,7 +81,7 @@ void configureOscillatorFromJson(Oscillator& osc, const json& body, MultiScoperS
             juce::Colour(0xFF00FF00), juce::Colour(0xFF0088FF), juce::Colour(0xFFFF8800),
             juce::Colour(0xFFFF0088), juce::Colour(0xFF88FF00),
         };
-        int colorIndex = static_cast<int>(state.getOscillators().size()) % 5;
+        int const colorIndex = static_cast<int>(state.getOscillators().size()) % 5;
         osc.setColour(defaultColors[colorIndex]);
     }
 
@@ -164,6 +169,14 @@ void TestHttpServer::handleStateReset(const httplib::Request& req, httplib::Resp
             for (const auto& id : paneIds)
                 lm.removePane(id);
             track.getProcessor().getTimingEngine().setConfig(EngineTimingConfig{});
+            // The run's user preferences too (status bar, tooltips, new-instance layout)
+            track.getProcessor().getGlobalPreferences().resetToDefaults();
+            // The display options in the state too, so a track whose editor is closed opens
+            // reset (an open editor's controls are reset below)
+            state.setGainDb(0.0f);
+            state.setShowGridEnabled(false);
+            state.setAutoScaleEnabled(false);
+            state.setGpuRenderingEnabled(false);
 
             // setConfig() bypasses the listener chain (writes the SeqLock
             // directly); refresh the sidebar so the presenter's cached
@@ -176,7 +189,7 @@ void TestHttpServer::handleStateReset(const httplib::Request& req, httplib::Resp
         5000);
 
     resetAudioAndTransport();
-    resetOptionsControls();
+    resetOptionsControls(trackId);
 
     // Element registry is NOT cleared here: live components (sidebar, buttons,
     // timing controls) keep their registrations; components tied to removed
@@ -189,7 +202,11 @@ void TestHttpServer::resetAudioAndTransport()
     // Hop to the message thread so add/remove can't invalidate track slots.
     // Transport itself is stable for the DAW's lifetime; the track vector is not.
     runOnMessageThreadBlocking(
-        [this]() {
+        [this] {
+            // Session settings leak between tests otherwise (a 96 kHz or
+            // audio-thread-prepare run would silently reconfigure the next test).
+            daw_.setAudioThreadPrepareMode(false);
+            daw_.restoreDefaultAudioSettings();
             for (int i = 0; i < daw_.getNumTracks(); ++i)
             {
                 if (auto* t = daw_.getTrack(i))
@@ -197,6 +214,10 @@ void TestHttpServer::resetAudioAndTransport()
                     t->getAudioGenerator().setWaveform(Waveform::Sine);
                     t->getAudioGenerator().setFrequency(440.0f);
                     t->getAudioGenerator().setAmplitude(0.5f);
+                    t->getAudioGenerator().setStereoImage(StereoImage::Mono);
+                    // Burst mode outlives the test that set it: once the burst
+                    // runs out the track is silent for every later test.
+                    t->getAudioGenerator().setBurstSamples(0);
                 }
             }
             daw_.getTransport().play();
@@ -206,14 +227,21 @@ void TestHttpServer::resetAudioAndTransport()
         3000, "resetAudioAndTransport");
 }
 
-void TestHttpServer::resetOptionsControls()
+void TestHttpServer::resetOptionsControls(int trackId)
 {
+    // The reset track's own controls: with several editors open, an unscoped id finds
+    // whichever editor registered it first
+    uiController_.setTrackScope(trackId, &daw_);
+    const juce::ScopeGuard clearScope{[this] { uiController_.clearTrackScope(); }};
     uiController_.setSliderValue("sidebar_options_gainSlider", 0.0);
     uiController_.toggle("sidebar_options_gridToggle", false);
     uiController_.toggle("sidebar_options_autoScaleToggle", false);
     uiController_.toggle("sidebar_options_gpuRenderingToggle", false);
     uiController_.toggle("sidebar_options_autoAdjustToggle", true);
     uiController_.selectById("sidebar_options_layoutDropdown", "1");
+    // Theme changes persist in the shared ThemeManager; without this a test that
+    // switches theme leaks it into every later test.
+    uiController_.selectById("sidebar_options_themeDropdown", "Dark Professional");
 }
 
 // handleStateSave, handleStateLoad, and restoreLoadedState are defined in
@@ -226,14 +254,13 @@ void TestHttpServer::handleStateOscillators(const httplib::Request& req, httplib
     if (!trackIdOpt)
         return;
     const int trackId = *trackIdOpt;
-    auto oscillators = std::make_shared<json>(json::array());
+    auto const oscillators = std::make_shared<json>(json::array());
 
     const auto result = runOnTrackSync(trackId, [oscillators](TestTrack& track) {
-        auto& state = track.getProcessor().getState();
+        auto const& state = track.getProcessor().getState();
         auto oscList = state.getOscillators();
 
-        std::sort(oscList.begin(), oscList.end(),
-                  [](const auto& a, const auto& b) { return a.getOrderIndex() < b.getOrderIndex(); });
+        std::ranges::sort(oscList, [](const auto& a, const auto& b) { return a.getOrderIndex() < b.getOrderIndex(); });
 
         for (const auto& osc : oscList)
             oscillators->push_back(oscillatorToJson(osc));
@@ -253,9 +280,9 @@ void TestHttpServer::handleStateAddOscillator(const httplib::Request& req, httpl
         if (!trackIdOpt)
             return;
         const int trackId = *trackIdOpt;
-        auto body = std::make_shared<json>(json::parse(req.body));
+        auto const body = std::make_shared<json>(json::parse(req.body));
 
-        auto oscJson = std::make_shared<json>();
+        auto const oscJson = std::make_shared<json>();
 
         const auto result = runOnTrackSync(
             trackId,
@@ -300,17 +327,17 @@ void TestHttpServer::handleStateUpdateOscillator(const httplib::Request& req, ht
         if (!trackIdOpt)
             return;
         const int trackId = *trackIdOpt;
-        auto body = std::make_shared<json>(json::parse(req.body));
-        std::string idStr = body->value("id", "");
+        auto const body = std::make_shared<json>(json::parse(req.body));
+        std::string const idStr = body->value("id", "");
         if (idStr.empty())
         {
             res.set_content(errorResponse("Oscillator 'id' is required").dump(), "application/json");
             return;
         }
 
-        OscillatorId oscId{juce::String(idStr)};
-        auto osc = std::make_shared<Oscillator>();
-        auto oscMissing = std::make_shared<bool>(false);
+        OscillatorId const oscId{juce::String(idStr)};
+        auto const osc = std::make_shared<Oscillator>();
+        auto const oscMissing = std::make_shared<bool>(false);
 
         const auto result = runOnTrackSync(
             trackId,
@@ -352,6 +379,25 @@ void TestHttpServer::handleStateUpdateOscillator(const httplib::Request& req, ht
     }
 }
 
+void TestHttpServer::handleStateSources(const httplib::Request& /*unused*/, httplib::Response& res)
+{
+    json sources = json::array();
+
+    auto const allSources = PluginFactory::getInstance().getInstanceRegistry().getAllSources();
+    for (const auto& source : allSources)
+    {
+        json sourceJson;
+        sourceJson["id"] = source.sourceId.id.toStdString();
+        sourceJson["name"] = source.name.toStdString();
+        sourceJson["channels"] = source.channelCount;
+        sourceJson["sampleRate"] = source.sampleRate;
+        sourceJson["activity"] = toString(measureSourceActivity(source)).toStdString();
+        sources.push_back(sourceJson);
+    }
+
+    res.set_content(successResponse(sources).dump(), "application/json");
+}
+
 // handleStateReorderOscillators is the last handler in this translation unit.
 // Project-bundle handlers (handleProjectSave/Close/Reopen) are defined in
 // TestHttpServerProject.cpp — they are wired into setupStateRoutes above.
@@ -363,9 +409,9 @@ void TestHttpServer::handleStateReorderOscillators(const httplib::Request& req, 
         if (!trackIdOpt)
             return;
         const int trackId = *trackIdOpt;
-        auto body = json::parse(req.body);
-        int fromIndex = body.value("fromIndex", -1);
-        int toIndex = body.value("toIndex", -1);
+        auto const body = json::parse(req.body);
+        int const fromIndex = body.value("fromIndex", -1);
+        int const toIndex = body.value("toIndex", -1);
 
         if (fromIndex < 0 || toIndex < 0)
         {
@@ -373,7 +419,7 @@ void TestHttpServer::handleStateReorderOscillators(const httplib::Request& req, 
             return;
         }
 
-        auto oscillators = std::make_shared<json>(json::array());
+        auto const oscillators = std::make_shared<json>(json::array());
         const auto result = runOnTrackSync(
             trackId,
             [fromIndex, toIndex, oscillators](TestTrack& track) {

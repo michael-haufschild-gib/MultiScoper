@@ -19,23 +19,16 @@ short settle.
 
 from __future__ import annotations
 
-import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
-
 
 THEME_DD = "sidebar_options_themeDropdown"
 
 
 class TestThemeDropdownAPI:
-    def test_dropdown_has_at_least_five_themes(
-        self, editor: MultiScoperTestClient
-    ):
+    def test_dropdown_has_at_least_five_themes(self, editor: MultiScoperTestClient):
         el = editor.get_element(THEME_DD)
         assert el is not None
-        assert el.extra.get("numItems", 0) >= 5, (
-            f"expected ≥5 themes, got {el.extra.get('numItems', 0)}"
-        )
+        assert el.extra.get("numItems", 0) >= 5, f"expected ≥5 themes, got {el.extra.get('numItems', 0)}"
 
     def test_each_theme_selectable(self, editor: MultiScoperTestClient):
         el = editor.get_element(THEME_DD)
@@ -45,7 +38,7 @@ class TestThemeDropdownAPI:
         for theme_id in themes:
             editor.select_dropdown_item(THEME_DD, theme_id)
             editor.wait_until(
-                lambda: editor.get_element(THEME_DD).extra.get("selectedId") == theme_id,
+                lambda theme_id=theme_id: editor.get_element(THEME_DD).extra.get("selectedId") == theme_id,
                 timeout_s=3.0,
                 desc=f"theme dropdown to show {theme_id}",
             )
@@ -55,9 +48,7 @@ class TestThemeDropdownAPI:
 
 
 class TestThemeChangeDuringActiveRendering:
-    def test_theme_change_mid_audio(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_theme_change_mid_audio(self, editor: MultiScoperTestClient, source_id: str):
         """Bug caught: theme change while the OpenGL renderer is
         issuing draw calls → GL error or crash."""
         editor.add_oscillator(source_id, name="ThemeRender")
@@ -70,7 +61,7 @@ class TestThemeChangeDuringActiveRendering:
             for theme_id in ("Classic Amber", "Light Mode", "High Contrast"):
                 editor.select_dropdown_item(THEME_DD, theme_id)
                 editor.wait_until(
-                    lambda: editor.get_element(THEME_DD).extra.get("selectedId") == theme_id,
+                    lambda theme_id=theme_id: editor.get_element(THEME_DD).extra.get("selectedId") == theme_id,
                     timeout_s=3.0,
                     desc=f"theme to be {theme_id}",
                 )
@@ -81,9 +72,7 @@ class TestThemeChangeDuringActiveRendering:
 
 
 class TestThemePersistenceAcrossReopen:
-    def test_theme_survives_editor_close_reopen(
-        self, editor: MultiScoperTestClient
-    ):
+    def test_theme_survives_editor_close_reopen(self, editor: MultiScoperTestClient):
         """Bug caught: editor close/reopen resets theme to default."""
         target = "High Contrast"
         editor.select_dropdown_item(THEME_DD, target)

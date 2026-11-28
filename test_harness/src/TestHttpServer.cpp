@@ -57,13 +57,14 @@ TestHttpServer::TestHttpServer(TestDAW& daw) : daw_(daw)
     });
 
     server_->set_error_handler([](const httplib::Request& req, httplib::Response& res) {
-        std::string errMsg =
+        std::string const errMsg =
             "Internal server error on " + req.method + " " + req.path + " (status: " + std::to_string(res.status) + ")";
         std::cerr << "[HTTP ERROR] " << errMsg << std::endl;
         nlohmann::json errJson;
         errJson["success"] = false;
         errJson["error"] = errMsg;
         res.set_content(errJson.dump(), "application/json");
+        return httplib::Server::HandlerResponse::Handled; // the response is complete
     });
 
     setupRoutes();
@@ -79,7 +80,7 @@ bool TestHttpServer::start(int port)
     port_ = port;
     running_.store(true);
 
-    serverThread_ = std::make_unique<std::thread>([this]() { serverThread(); });
+    serverThread_ = std::make_unique<std::thread>([this] { serverThread(); });
 
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
     return running_.load();
@@ -120,7 +121,7 @@ void TestHttpServer::setupRoutes()
     setupDawLifecycleRoutes();
     setupUIMouseRoutes();
     setupUIKeyboardRoutes();
-    setupVerificationRoutes();
+    setupScreenshotRoutes();
     setupStateRoutes();
     setupMetricsRoutes();
 
@@ -137,25 +138,23 @@ void TestHttpServer::setupRoutes()
     server_->Get("/waveform/state",
                  [this](const httplib::Request& req, httplib::Response& res) { handleWaveformState(req, res); });
 
-    // Diagnostic snapshot (complete state dump for AI agent consumption)
-    server_->Get("/diagnostic/snapshot",
-                 [this](const httplib::Request& req, httplib::Response& res) { handleDiagnosticSnapshot(req, res); });
+    setupDiagnosticRoutes();
 }
 
 json TestHttpServer::successResponse(const json& data)
 {
     json response;
     response["success"] = true;
-    if (!data.empty())
-    {
+    // An empty list or object is an answer ("none"), not missing data: only a call
+    // with no payload (null) leaves "data" out.
+    if (!data.is_null())
         response["data"] = data;
-    }
     return response;
 }
 
 json TestHttpServer::errorResponse(const std::string& message) { return {{"success", false}, {"error", message}}; }
 
-void TestHttpServer::handleHealth(const httplib::Request&, httplib::Response& res)
+void TestHttpServer::handleHealth(const httplib::Request& /*unused*/, httplib::Response& res)
 {
     json data;
     data["status"] = "ok";
@@ -169,7 +168,7 @@ void TestHttpServer::handleHealth(const httplib::Request&, httplib::Response& re
 #endif
     // Multi-core hosting diagnostics: proves the audio dispatcher is alive
     // and reveals how much parallelism the harness is modeling.
-    data["audioTicks"] = static_cast<uint64_t>(daw_.getProcessedTickCount());
+    data["audioTicks"] = daw_.getProcessedTickCount();
     data["audioPoolThreads"] = daw_.getPoolThreadCount();
     res.set_content(successResponse(data).dump(), "application/json");
 }
@@ -182,7 +181,7 @@ int TestHttpServer::resolveTrackId(const httplib::Request& req)
     // that would let a bad request mutate the first track. Parse errors on an
     // explicitly-provided `trackId` throw `BadTrackIdError`; handlers convert
     // that into a 400 via `tryResolveTrackId`.
-    auto it = req.params.find("trackId");
+    auto const it = req.params.find("trackId");
     if (it != req.params.end())
     {
         try
@@ -205,24 +204,15 @@ int TestHttpServer::resolveTrackId(const httplib::Request& req)
 
     if (req.method == "POST" && !req.body.empty())
     {
-        try
+        // A body that isn't JSON parses to a discarded value and falls through to the
+        // default track: the handler's own body parse reports that error.
+        auto const body = json::parse(req.body, nullptr, /*allow_exceptions=*/false);
+        if (body.is_object() && body.contains("trackId"))
         {
-            auto body = json::parse(req.body);
-            if (body.contains("trackId"))
-            {
-                if (!body["trackId"].is_number_integer())
-                    throw BadTrackIdError("trackId must be an integer");
-                return body["trackId"].get<int>();
-            }
-        }
-        catch (const BadTrackIdError&)
-        {
-            throw;
-        }
-        catch (const json::exception&)
-        {
-            // Body didn't parse as JSON — handler's own body parse will surface
-            // that error. Fall through to the default-track path.
+            auto const& trackId = body.at("trackId");
+            if (!trackId.is_number_integer())
+                throw BadTrackIdError("trackId must be an integer");
+            return trackId.get<int>();
         }
     }
 
@@ -256,10 +246,10 @@ bool TestHttpServer::runOnMessageThreadBlocking(std::function<void()> fn, int ti
         std::function<void()> fn;
         juce::WaitableEvent done;
     };
-    auto state = std::make_shared<State>();
+    auto const state = std::make_shared<State>();
     state->fn = std::move(fn);
 
-    juce::MessageManager::callAsync([state]() {
+    juce::MessageManager::callAsync([state] {
         if (state->fn)
             state->fn();
         state->done.signal();
@@ -272,6 +262,25 @@ bool TestHttpServer::runOnMessageThreadBlocking(std::function<void()> fn, int ti
         return false;
     }
     return true;
+}
+
+bool TestHttpServer::respondIfNotApplied(DawSettingResult outcome, httplib::Response& res, const std::string& what)
+{
+    switch (outcome)
+    {
+        case DawSettingResult::Applied:
+            return false;
+        case DawSettingResult::OutOfRange:
+            res.status = 400;
+            res.set_content(errorResponse(what + " is out of range").dump(), "application/json");
+            return true;
+        case DawSettingResult::PrepareTimedOut:
+            res.status = 504;
+            res.set_content(errorResponse(what + " stored, but the audio-thread prepare timed out").dump(),
+                            "application/json");
+            return true;
+    }
+    return false;
 }
 
 bool TestHttpServer::respondIfTrackCallFailed(TrackCallResult r, httplib::Response& res, const char* notFoundMsg,
@@ -316,10 +325,10 @@ TestHttpServer::TrackCallResult TestHttpServer::runOnTrackSync(int trackId, std:
         TrackCallResult result = TrackCallResult::NotFound;
         juce::WaitableEvent done;
     };
-    auto state = std::make_shared<State>();
+    auto const state = std::make_shared<State>();
     state->fn = std::move(fn);
 
-    juce::MessageManager::callAsync([this, trackId, state]() {
+    juce::MessageManager::callAsync([this, trackId, state] {
         if (auto* t = daw_.getTrack(trackId))
         {
             state->result = TrackCallResult::Ok;
@@ -354,18 +363,18 @@ void TestHttpServer::handleDawTrackAdd(const httplib::Request& req, httplib::Res
 {
     try
     {
-        auto body = json::parse(req.body);
-        std::string name = body.value("name", "");
+        auto const body = json::parse(req.body);
+        std::string const name = body.value("name", "");
 
         // Construct + prepare the track on the message thread.  TestTrack
         // construction invokes prepareToPlay, which in turn runs plugin
         // init paths that assert message-thread affinity (MemoryBudget,
         // DecimatingCaptureBuffer, PluginProcessorState).
-        auto index = std::make_shared<int>(-1);
-        auto resolvedSourceId = std::make_shared<juce::String>();
-        auto resolvedName = std::make_shared<juce::String>();
-        auto done = std::make_shared<juce::WaitableEvent>();
-        juce::MessageManager::callAsync([this, name, index, resolvedSourceId, resolvedName, done]() {
+        auto const index = std::make_shared<int>(-1);
+        auto const resolvedSourceId = std::make_shared<juce::String>();
+        auto const resolvedName = std::make_shared<juce::String>();
+        auto const done = std::make_shared<juce::WaitableEvent>();
+        juce::MessageManager::callAsync([this, name, index, resolvedSourceId, resolvedName, done] {
             *index = daw_.addTrack(juce::String(name));
             if (auto* t = daw_.getTrack(*index))
             {
@@ -397,8 +406,8 @@ void TestHttpServer::handleDawTrackRemove(const httplib::Request& req, httplib::
 {
     try
     {
-        auto body = json::parse(req.body);
-        int trackIndex = body.value("trackIndex", -1);
+        auto const body = json::parse(req.body);
+        int const trackIndex = body.value("trackIndex", -1);
 
         if (trackIndex < 0)
         {
@@ -409,9 +418,9 @@ void TestHttpServer::handleDawTrackRemove(const httplib::Request& req, httplib::
         // Destroy the track (and its plugin processor) on the message thread.
         // MemoryBudgetManager::unregisterBuffer asserts message-thread affinity;
         // destroying a TestTrack from the HTTP thread trips that assertion.
-        auto removed = std::make_shared<bool>(false);
-        auto done = std::make_shared<juce::WaitableEvent>();
-        juce::MessageManager::callAsync([this, trackIndex, removed, done]() {
+        auto const removed = std::make_shared<bool>(false);
+        auto const done = std::make_shared<juce::WaitableEvent>();
+        juce::MessageManager::callAsync([this, trackIndex, removed, done] {
             *removed = daw_.removeTrack(trackIndex);
             done->signal();
         });
@@ -438,19 +447,19 @@ void TestHttpServer::handleDawTrackRemove(const httplib::Request& req, httplib::
     }
 }
 
-void TestHttpServer::handleDawTracks(const httplib::Request&, httplib::Response& res)
+void TestHttpServer::handleDawTracks(const httplib::Request& /*unused*/, httplib::Response& res)
 {
     // Iterate tracks on the message thread so we never observe a slot being
     // reassigned by addTrack/removeTrack while we read it. Touching
     // TestTrack::sourceIdMutex_ from the HTTP worker thread without this
     // barrier produces pthread_mutex_lock(EINVAL) when the track is freed
     // mid-iteration.
-    auto tracks = std::make_shared<json>(json::array());
+    auto const tracks = std::make_shared<json>(json::array());
     const bool ok = runOnMessageThreadBlocking(
-        [this, tracks]() {
+        [this, tracks] {
             for (int i = 0; i < daw_.getNumTracks(); ++i)
             {
-                auto* track = daw_.getTrack(i);
+                auto const* track = daw_.getTrack(i);
                 if (track == nullptr)
                     continue;
 

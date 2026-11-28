@@ -15,7 +15,6 @@ What bugs these tests catch:
 import pytest
 from multiscoper_test_utils import MultiScoperTestClient
 
-
 # ── Transport State ─────────────────────────────────────────────────────────
 
 
@@ -50,7 +49,7 @@ class TestPlayStop:
         Bug caught: transport_play() not setting playing flag.
         """
         client.transport_play()
-        client.wait_until(lambda: client.is_playing(), timeout_s=2.0, desc="transport to play")
+        client.wait_until(client.is_playing, timeout_s=2.0, desc="transport to play")
         assert client.is_playing()
         client.transport_stop()
 
@@ -59,7 +58,7 @@ class TestPlayStop:
         Bug caught: transport_stop() not clearing playing flag.
         """
         client.transport_play()
-        client.wait_until(lambda: client.is_playing(), timeout_s=2.0, desc="transport to play")
+        client.wait_until(client.is_playing, timeout_s=2.0, desc="transport to play")
         client.transport_stop()
         client.wait_until(lambda: not client.is_playing(), timeout_s=2.0, desc="transport to stop")
         assert not client.is_playing()
@@ -70,13 +69,14 @@ class TestPlayStop:
         counter overflow.
         """
         client.transport_play()
-        client.wait_until(lambda: client.is_playing(), timeout_s=2.0, desc="transport to play")
+        client.wait_until(client.is_playing, timeout_s=2.0, desc="transport to play")
 
         state1 = client.get_transport_state()
         # Wait for some audio to process
         client.wait_until(
-            lambda: (s := client.get_transport_state()) and
-                    s.get("positionSamples", 0) > state1.get("positionSamples", 0),
+            lambda: (
+                (s := client.get_transport_state()) and s.get("positionSamples", 0) > state1.get("positionSamples", 0)
+            ),
             timeout_s=3.0,
             desc="position to advance",
         )
@@ -89,18 +89,15 @@ class TestPlayStop:
         Bug caught: position counter not gated by playing flag.
         """
         client.transport_play()
-        client.wait_until(lambda: client.is_playing(), timeout_s=2.0, desc="transport to play")
+        client.wait_until(client.is_playing, timeout_s=2.0, desc="transport to play")
         # Wait for position to advance (condition-based, not arbitrary sleep)
         client.wait_until(
-            lambda: (s := client.get_transport_state())
-            and s.get("positionSamples", 0) > 0,
+            lambda: (s := client.get_transport_state()) and s.get("positionSamples", 0) > 0,
             timeout_s=2.0,
             desc="position to advance from zero",
         )
         client.transport_stop()
-        client.wait_until(
-            lambda: not client.is_playing(), timeout_s=2.0, desc="transport to stop"
-        )
+        client.wait_until(lambda: not client.is_playing(), timeout_s=2.0, desc="transport to stop")
 
         state1 = client.get_transport_state()
         pos1 = state1["positionSamples"]
@@ -111,10 +108,7 @@ class TestPlayStop:
             if state2["positionSamples"] != pos1:
                 stable = False
                 break
-        assert stable, (
-            f"Position should freeze when stopped: "
-            f"initial={pos1}, later={state2['positionSamples']}"
-        )
+        assert stable, f"Position should freeze when stopped: initial={pos1}, later={state2['positionSamples']}"
 
     def test_rapid_play_stop_stability(self, client: MultiScoperTestClient):
         """
@@ -147,9 +141,7 @@ class TestBPM:
         assert client.set_bpm(target_bpm)
 
         actual = client.get_bpm()
-        assert abs(actual - target_bpm) < 0.5, (
-            f"Expected BPM {target_bpm}, got {actual}"
-        )
+        assert abs(actual - target_bpm) < 0.5, f"Expected BPM {target_bpm}, got {actual}"
         # Restore
         client.set_bpm(initial)
 
@@ -176,7 +168,7 @@ class TestBPM:
         Bug caught: changing BPM during playback causing audio glitch or crash.
         """
         client.transport_play()
-        client.wait_until(lambda: client.is_playing(), timeout_s=2.0, desc="transport to play")
+        client.wait_until(client.is_playing, timeout_s=2.0, desc="transport to play")
 
         bpm_sequence = [80.0, 120.0, 160.0, 100.0, 140.0]
         for bpm in bpm_sequence:
@@ -200,7 +192,7 @@ class TestPositionReset:
         Bug caught: setPosition API not updating internal counter.
         """
         client.transport_play()
-        client.wait_until(lambda: client.is_playing(), timeout_s=2.0, desc="transport to play")
+        client.wait_until(client.is_playing, timeout_s=2.0, desc="transport to play")
 
         # Let position advance
         client.wait_until(
@@ -213,9 +205,7 @@ class TestPositionReset:
         client.set_position(0)
 
         after = client.get_transport_state()["positionSamples"]
-        assert after < before, (
-            f"Position should reset: was {before}, now {after}"
-        )
+        assert after < before, f"Position should reset: was {before}, now {after}"
         client.transport_stop()
 
 
@@ -293,7 +283,7 @@ class TestTransportEdgeCases:
         double-start or state corruption.
         """
         client.transport_play()
-        client.wait_until(lambda: client.is_playing(), timeout_s=2.0, desc="transport to play")
+        client.wait_until(client.is_playing, timeout_s=2.0, desc="transport to play")
 
         # Send play again while already playing
         client.transport_play()

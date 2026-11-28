@@ -22,9 +22,7 @@ from __future__ import annotations
 import contextlib
 
 import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
-
 
 SWEEP_SIZES: list[int] = [16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192]
 DEFAULT_BUFFER_SIZE = 512
@@ -50,37 +48,29 @@ def _restore_buffer_size(client: MultiScoperTestClient):
 
 
 class TestBufferSizeSweep:
-    def test_sweep_power_of_two_sizes(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_sweep_power_of_two_sizes(self, editor: MultiScoperTestClient, source_id: str):
         osc_id = editor.add_oscillator(source_id, name="Buffer Sweep Oscillator")
         assert osc_id is not None
 
         editor.transport_play()
         editor.wait_until(
-            lambda: editor.is_playing(),
+            editor.is_playing,
             timeout_s=5.0,
             desc="transport playing before buffer sweep",
         )
 
         for size in SWEEP_SIZES:
             data = _set_buffer_size(editor, size)
-            assert data.get("size") == size, (
-                f"Harness accepted size {size} but reports {data.get('size')}"
-            )
+            assert data.get("size") == size, f"Harness accepted size {size} but reports {data.get('size')}"
 
             oscs_after = editor.wait_until(
                 lambda: editor.get_oscillators() if editor.get_oscillators() else None,
                 timeout_s=5.0,
                 desc=f"oscillator list non-empty after block size={size}",
             )
-            assert osc_id in [o.get("id") for o in oscs_after], (
-                f"Oscillator lost after buffer size change to {size}"
-            )
+            assert osc_id in [o.get("id") for o in oscs_after], f"Oscillator lost after buffer size change to {size}"
 
-    def test_waveform_resumes_after_each_size(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_waveform_resumes_after_each_size(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: any downstream code path that cached a pointer /
         length sized to the prepare-time block size would produce zero
@@ -89,17 +79,12 @@ class TestBufferSizeSweep:
         """
         editor.add_oscillator(source_id, name="Buffer Waveform Check")
         editor.transport_play()
-        editor.wait_until(
-            lambda: editor.is_playing(), timeout_s=5.0, desc="transport playing"
-        )
+        editor.wait_until(editor.is_playing, timeout_s=5.0, desc="transport playing")
 
         for size in SWEEP_SIZES:
             _set_buffer_size(editor, size)
             editor.wait_until(
-                lambda: any(
-                    w.get("hasWaveformData")
-                    for w in editor.get_waveform_for_pane(0)
-                ),
+                lambda: any(w.get("hasWaveformData") for w in editor.get_waveform_for_pane(0)),
                 timeout_s=8.0,
                 desc=f"waveform resumes at block size={size}",
             )
@@ -109,9 +94,7 @@ class TestBufferSizeValidation:
     def test_reject_below_minimum(self, client: MultiScoperTestClient):
         """15 is one below the documented floor — must be rejected."""
         resp = client._post("/daw/bufferSize", {"size": 15})
-        assert resp.status_code == 400, (
-            f"Out-of-range size should 400, got {resp.status_code}"
-        )
+        assert resp.status_code == 400, f"Out-of-range size should 400, got {resp.status_code}"
 
     def test_reject_above_maximum(self, client: MultiScoperTestClient):
         resp = client._post("/daw/bufferSize", {"size": 9000})

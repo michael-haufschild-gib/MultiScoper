@@ -36,7 +36,7 @@ public:
      * plugin lives in its own process and cannot see other instances'
      * sources. Ownership of the registry remains with the caller (TestDAW).
      */
-    TestTrack(int trackIndex, const juce::String& name, TestTransport& transport,
+    TestTrack(int trackIndex, juce::String name, TestTransport& transport,
               IInstanceRegistry* overrideRegistry = nullptr);
     ~TestTrack() override;
 
@@ -77,10 +77,10 @@ public:
      */
     SourceId getSourceId() const
     {
-        std::lock_guard<std::mutex> lock(sourceIdMutex_);
+        std::scoped_lock const lock(sourceIdMutex_);
         if (!sourceId_.isValid() && processor_ != nullptr)
         {
-            auto live = processor_->getSourceId();
+            auto const live = processor_->getSourceId();
             if (live.isValid())
                 sourceId_ = live;
         }
@@ -100,7 +100,7 @@ public:
      */
     void refreshSourceIdFromProcessor()
     {
-        std::lock_guard<std::mutex> lock(sourceIdMutex_);
+        std::scoped_lock const lock(sourceIdMutex_);
         if (processor_ != nullptr)
             sourceId_ = processor_->getSourceId();
     }

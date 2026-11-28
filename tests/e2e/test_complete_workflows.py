@@ -21,22 +21,17 @@ What bugs these tests catch:
 import pytest
 from multiscoper_test_utils import MultiScoperTestClient
 from page_objects import (
-    SidebarPage,
     AddOscillatorDialog,
     ConfigPopup,
-    TimingSection,
-    OptionsSection,
+    SidebarPage,
     StateManager,
-    TransportControl,
 )
 
 
 class TestFirstTimeUserWorkflow:
     """Simulates a new user's first session with the plugin."""
 
-    def test_new_user_complete_session(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_new_user_complete_session(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: any step in the fundamental user journey failing silently.
 
@@ -70,18 +65,14 @@ class TestFirstTimeUserWorkflow:
 
         # Step 5: Play audio and verify waveform
         editor.transport_play()
-        editor.wait_until(
-            lambda: editor.is_playing(), timeout_s=2.0, desc="transport playing"
-        )
+        editor.wait_until(editor.is_playing, timeout_s=2.0, desc="transport playing")
         editor.set_track_audio(0, waveform="sine", frequency=440.0, amplitude=0.8)
         wfs = editor.wait_for_waveform_data(pane_index=0, timeout_s=5.0)
         assert wfs[0].get("peakLevel", 0) > 0.05, "Waveform should show signal"
 
         # Step 6: Stop transport
         editor.transport_stop()
-        editor.wait_until(
-            lambda: not editor.is_playing(), timeout_s=2.0, desc="transport stopped"
-        )
+        editor.wait_until(lambda: not editor.is_playing(), timeout_s=2.0, desc="transport stopped")
 
         # Step 7: Open config popup and change properties
         sidebar = SidebarPage(editor)
@@ -111,9 +102,7 @@ class TestFirstTimeUserWorkflow:
 class TestMultiOscillatorConfigurationWorkflow:
     """Configure multiple oscillators with different settings in one session."""
 
-    def test_configure_three_oscillators_differently(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_configure_three_oscillators_differently(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: configuring oscillator N via popup actually modifies
         oscillator 0 (wrong index), or property setters overwrite each other
@@ -128,9 +117,7 @@ class TestMultiOscillatorConfigurationWorkflow:
         # Step 1: Add all three oscillators
         ids = []
         for cfg in configs:
-            osc_id = editor.add_oscillator(
-                source_id, name=cfg["name"], colour=cfg["colour"], mode=cfg["mode"]
-            )
+            osc_id = editor.add_oscillator(source_id, name=cfg["name"], colour=cfg["colour"], mode=cfg["mode"])
             assert osc_id is not None, f"Failed to add {cfg['name']}"
             ids.append(osc_id)
         editor.wait_for_oscillator_count(3, timeout_s=5.0)
@@ -142,9 +129,7 @@ class TestMultiOscillatorConfigurationWorkflow:
             assert osc["name"] == cfg["name"]
             mode = osc.get("mode", osc.get("processingMode"))
             if mode is not None:
-                assert mode == cfg["mode"], (
-                    f"{cfg['name']} mode: expected {cfg['mode']}, got {mode}"
-                )
+                assert mode == cfg["mode"], f"{cfg['name']} mode: expected {cfg['mode']}, got {mode}"
 
         # Step 3: Open popup for SECOND oscillator and change it
         sidebar = SidebarPage(editor)
@@ -170,23 +155,15 @@ class TestMultiOscillatorConfigurationWorkflow:
 class TestFullStatePersistenceWorkflow:
     """Build complex state, save, destroy, load, verify every property."""
 
-    def test_complex_state_roundtrip(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_complex_state_roundtrip(self, editor: MultiScoperTestClient, source_id: str, tmp_path):
         """
         Bug caught: any property not serialized in state XML — name, mode,
         colour, opacity, lineWidth, visible, paneId, order.
         """
         # Step 1: Build complex state
-        id1 = editor.add_oscillator(
-            source_id, name="Alpha", colour="#FF0000", mode="Mono"
-        )
-        id2 = editor.add_oscillator(
-            source_id, name="Beta", colour="#00FF00", mode="Mid"
-        )
-        id3 = editor.add_oscillator(
-            source_id, name="Gamma", colour="#0000FF", mode="Side"
-        )
+        id1 = editor.add_oscillator(source_id, name="Alpha", colour="#FF0000", mode="Mono")
+        id2 = editor.add_oscillator(source_id, name="Beta", colour="#00FF00", mode="Mid")
+        id3 = editor.add_oscillator(source_id, name="Gamma", colour="#0000FF", mode="Side")
         editor.wait_for_oscillator_count(3, timeout_s=5.0)
 
         # Step 2: Modify properties
@@ -199,7 +176,7 @@ class TestFullStatePersistenceWorkflow:
         panes_before = editor.get_panes()
 
         # Step 4: Save
-        path = "/tmp/multiscoper_e2e_complex_roundtrip.xml"
+        path = str(tmp_path / "multiscoper_e2e_complex_roundtrip.xml")
         state_mgr = StateManager(editor)
         state_mgr.save_state(path)
 
@@ -247,9 +224,7 @@ class TestFullStatePersistenceWorkflow:
 class TestDAWSessionRecallWorkflow:
     """Simulate DAW closing and reopening with saved state."""
 
-    def test_editor_close_reopen_preserves_state(
-        self, client: MultiScoperTestClient
-    ):
+    def test_editor_close_reopen_preserves_state(self, client: MultiScoperTestClient):
         """
         Bug caught: state held only in UI components (not MultiScoperState), so
         closing editor destroys the state and reopening shows defaults.
@@ -265,7 +240,8 @@ class TestDAWSessionRecallWorkflow:
 
         id1 = client.add_oscillator(source_id, name="Session Osc A", mode="Mono")
         id2 = client.add_oscillator(source_id, name="Session Osc B", mode="Mid")
-        assert id1 and id2
+        assert id1
+        assert id2
         client.wait_for_oscillator_count(2, timeout_s=3.0)
         client.update_oscillator(id1, visible=False)
 
@@ -282,9 +258,7 @@ class TestDAWSessionRecallWorkflow:
         # Step 5: Verify state preserved
         oscs_after = client.get_oscillators()
         names_after = sorted(o["name"] for o in oscs_after)
-        assert names_after == names_before, (
-            f"Names should survive: {names_before} vs {names_after}"
-        )
+        assert names_after == names_before, f"Names should survive: {names_before} vs {names_after}"
 
         # Step 6: Verify visibility preserved
         for osc in oscs_after:
@@ -297,18 +271,14 @@ class TestDAWSessionRecallWorkflow:
 class TestLivePerformanceStabilityWorkflow:
     """Add/remove/configure oscillators during active playback."""
 
-    def test_operations_during_playback(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_operations_during_playback(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: any operation during active audio processing causing
         crash, deadlock, or corrupted waveform state.
         """
         # Step 1: Start playback
         editor.transport_play()
-        editor.wait_until(
-            lambda: editor.is_playing(), timeout_s=2.0, desc="transport playing"
-        )
+        editor.wait_until(editor.is_playing, timeout_s=2.0, desc="transport playing")
         editor.set_track_audio(0, waveform="sine", frequency=440.0, amplitude=0.8)
 
         # Step 2: Add oscillators during playback
@@ -349,9 +319,7 @@ class TestLivePerformanceStabilityWorkflow:
 class TestTimingExplorationWorkflow:
     """User explores all timing modes and verifies displaySamples changes."""
 
-    def test_timing_mode_exploration(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_timing_mode_exploration(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: switching timing modes loses displaySamples state or
         fails to recalculate when returning to a previously used mode.
@@ -378,7 +346,8 @@ class TestTimingExplorationWorkflow:
 
         editor.wait_until(
             lambda: editor.get_display_samples() > 0,
-            timeout_s=3.0, desc="display samples positive in time mode",
+            timeout_s=3.0,
+            desc="display samples positive in time mode",
         )
         samples_time = editor.get_display_samples()
         assert samples_time > 0
@@ -390,7 +359,8 @@ class TestTimingExplorationWorkflow:
         editor.click(melodic_seg)
         editor.wait_until(
             lambda: editor.get_display_samples() > 0,
-            timeout_s=3.0, desc="display samples positive in melodic mode",
+            timeout_s=3.0,
+            desc="display samples positive in melodic mode",
         )
         samples_melodic = editor.get_display_samples()
         assert samples_melodic > 0
@@ -401,7 +371,8 @@ class TestTimingExplorationWorkflow:
 
         editor.wait_until(
             lambda: editor.get_display_samples() > 0,
-            timeout_s=3.0, desc="display samples positive after return to time",
+            timeout_s=3.0,
+            desc="display samples positive after return to time",
         )
         samples_time_return = editor.get_display_samples()
         assert samples_time_return > 0
@@ -409,17 +380,14 @@ class TestTimingExplorationWorkflow:
         # Step 6: The interval we set (50ms) should still be in effect
         ratio = samples_time_return / samples_time if samples_time > 0 else 0
         assert 0.5 < ratio < 2.0, (
-            f"Timing should be preserved after mode roundtrip: "
-            f"before={samples_time}, after={samples_time_return}"
+            f"Timing should be preserved after mode roundtrip: before={samples_time}, after={samples_time_return}"
         )
 
 
 class TestBulkOperationsWorkflow:
     """Add many, hide some, filter, delete, show, verify."""
 
-    def test_bulk_hide_filter_delete_show(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_bulk_hide_filter_delete_show(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: filter tab state inconsistent after bulk visibility
         changes and deletions.
@@ -438,7 +406,8 @@ class TestBulkOperationsWorkflow:
         for idx in [0, 2, 4]:
             editor.wait_until(
                 lambda i=ids[idx]: not editor.get_oscillator_by_id(i).get("visible", True),
-                timeout_s=2.0, desc=f"oscillator {idx} hidden",
+                timeout_s=2.0,
+                desc=f"oscillator {idx} hidden",
             )
 
         # Step 3: Verify 3 hidden, 2 visible
@@ -467,20 +436,17 @@ class TestBulkOperationsWorkflow:
         for osc in editor.get_oscillators():
             editor.wait_until(
                 lambda oid=osc["id"]: editor.get_oscillator_by_id(oid).get("visible") is True,
-                timeout_s=2.0, desc=f"oscillator visible",
+                timeout_s=2.0,
+                desc="oscillator visible",
             )
         for osc in editor.get_oscillators():
-            assert osc.get("visible") is True, (
-                f"Oscillator '{osc['name']}' should be visible after show-all"
-            )
+            assert osc.get("visible") is True, f"Oscillator '{osc['name']}' should be visible after show-all"
 
 
 class TestConfigPopupAllPropertiesWorkflow:
     """Open popup, set every property, close, reopen, verify all persisted."""
 
-    def test_all_popup_properties_persist(
-        self, editor: MultiScoperTestClient, oscillator: str
-    ):
+    def test_all_popup_properties_persist(self, editor: MultiScoperTestClient, oscillator: str):
         """
         Bug caught: popup storing changes in local state that get discarded
         on close, or one property setter overwriting another.
@@ -510,10 +476,13 @@ class TestConfigPopupAllPropertiesWorkflow:
         # Wait for async propagation
         if "opacity" in changes:
             editor.wait_until(
-                lambda: (o := editor.get_oscillator_by_id(oscillator))
-                and o.get("opacity") is not None
-                and abs(o["opacity"] - 0.4) < 0.15,
-                timeout_s=3.0, desc="opacity to propagate",
+                lambda: (
+                    (o := editor.get_oscillator_by_id(oscillator))
+                    and o.get("opacity") is not None
+                    and abs(o["opacity"] - 0.4) < 0.15
+                ),
+                timeout_s=3.0,
+                desc="opacity to propagate",
             )
 
         # Step 2: Close popup
@@ -551,9 +520,7 @@ class TestConfigPopupAllPropertiesWorkflow:
 class TestPaneSelectorWorkflow:
     """Use the config popup pane selector to move an oscillator between panes."""
 
-    def test_move_via_config_popup_pane_selector(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_move_via_config_popup_pane_selector(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: pane selector in config popup is cosmetic — clicking
         a pane does not update the oscillator's paneId.
@@ -572,48 +539,30 @@ class TestPaneSelectorWorkflow:
 
         osc_before = editor.get_oscillator_by_id(osc_id)
         pane_before = osc_before["paneId"]
+        assert pane_before != pane2_id, "precondition: the oscillator starts outside pane 2"
 
         # Step 2: Open config popup
         editor.wait_for_element("sidebar_oscillators_item_0_settings", timeout_s=3.0)
         editor.click("sidebar_oscillators_item_0_settings")
         editor.wait_for_visible("configPopup", timeout_s=3.0)
 
-        # Step 3: Try pane selector
-        pane_selector = "configPopup_paneSelector"
-        if not editor.element_exists(pane_selector):
-            # Close popup and use API fallback
-            if editor.element_exists("configPopup_closeBtn"):
-                editor.click("configPopup_closeBtn")
-            # Verify via move API instead
-            editor.move_oscillator(osc_id, pane2_id)
-            editor.wait_until(
-                lambda: editor.get_oscillator_by_id(osc_id).get("paneId") == pane2_id,
-                timeout_s=3.0, desc="oscillator to move to pane 2",
-            )
-        else:
-            # Click pane selector to select the second pane
-            editor.click(pane_selector)
-            # Close popup
-            for btn in ("configPopup_closeBtn", "configPopup_footerCloseBtn"):
-                if editor.element_exists(btn):
-                    editor.click(btn)
-                    break
+        # Step 3: Choose pane 2 in the popup's pane selector (item ids are pane ids)
+        assert editor.select_dropdown_item("configPopup_paneSelector_dropdown", pane2_id)
+        editor.click("configPopup_closeBtn")
+        editor.wait_for_not_visible("configPopup", timeout_s=3.0)
 
-        # Step 4: Verify oscillator is in a valid pane
-        osc_after = editor.get_oscillator_by_id(osc_id)
-        assert osc_after is not None
-        valid_pane_ids = {p["id"] for p in editor.get_panes()}
-        assert osc_after["paneId"] in valid_pane_ids, (
-            f"Oscillator should be in a valid pane after selector use"
+        # Step 4: The oscillator now lives in pane 2
+        editor.wait_until(
+            lambda: editor.get_oscillator_by_id(osc_id)["paneId"] == pane2_id,
+            timeout_s=3.0,
+            desc="oscillator to move to the pane chosen in the selector",
         )
 
 
 class TestAddDialogFullWorkflow:
     """Exercise every field in the Add Oscillator dialog."""
 
-    def test_add_dialog_all_fields(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_add_dialog_all_fields(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: dialog fields not wired — source dropdown, name field,
         color picker, pane selector each independently functional but not
@@ -640,7 +589,7 @@ class TestAddDialogFullWorkflow:
             editor.click(AddOscillatorDialog.COLOR_PICKER)
 
         # Step 6: Check pane selector exists
-        has_pane = editor.element_exists(AddOscillatorDialog.PANE_SELECTOR)
+        assert editor.element_exists(AddOscillatorDialog.PANE_SELECTOR), "Add dialog must offer a pane selector"
 
         # Step 7: Confirm
         dialog.confirm()
@@ -654,9 +603,7 @@ class TestAddDialogFullWorkflow:
                 break
 
         assert new_osc is not None, "Dialog-created oscillator not found in state"
-        assert new_osc.get("sourceId") == source_id, (
-            f"Source should be '{source_id}', got '{new_osc.get('sourceId')}'"
-        )
+        assert new_osc.get("sourceId") == source_id, f"Source should be '{source_id}', got '{new_osc.get('sourceId')}'"
         # Oscillator should be in a valid pane
         pane_ids = {p["id"] for p in editor.get_panes()}
         assert new_osc["paneId"] in pane_ids
@@ -682,9 +629,7 @@ class TestEditorLifecycleDuringComplexState:
         client.add_oscillator(source_id, name="Lifecycle A", mode="Mono")
         client.add_oscillator(source_id, name="Lifecycle B", mode="Mid")
         client.wait_for_oscillator_count(2, timeout_s=3.0)
-        client.update_oscillator(
-            client.get_oscillators()[0]["id"], visible=False
-        )
+        client.update_oscillator(client.get_oscillators()[0]["id"], visible=False)
 
         # Cycle 3 times
         for cycle in range(3):
@@ -692,9 +637,7 @@ class TestEditorLifecycleDuringComplexState:
             client.open_editor()
 
             oscs = client.get_oscillators()
-            assert len(oscs) >= 2, (
-                f"Cycle {cycle}: expected 2+ oscillators, got {len(oscs)}"
-            )
+            assert len(oscs) >= 2, f"Cycle {cycle}: expected 2+ oscillators, got {len(oscs)}"
             names = sorted(o["name"] for o in oscs)
             assert "Lifecycle A" in names, f"Cycle {cycle}: Lifecycle A missing"
             assert "Lifecycle B" in names, f"Cycle {cycle}: Lifecycle B missing"
@@ -705,9 +648,7 @@ class TestEditorLifecycleDuringComplexState:
 class TestCrossFeatureStressWorkflow:
     """Rapid cross-feature operations to stress shared state."""
 
-    def test_rapid_cross_feature_sequence(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_rapid_cross_feature_sequence(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: race conditions between subsystems when features are
         exercised in rapid succession — state listeners firing in wrong
@@ -729,9 +670,7 @@ class TestCrossFeatureStressWorkflow:
 
         # Start transport
         editor.transport_play()
-        editor.wait_until(
-            lambda: editor.is_playing(), timeout_s=2.0, desc="transport playing"
-        )
+        editor.wait_until(editor.is_playing, timeout_s=2.0, desc="transport playing")
 
         # Change audio
         editor.set_track_audio(0, waveform="square", frequency=880.0, amplitude=0.6)
@@ -796,7 +735,8 @@ class TestPaneManagementWorkflow:
         editor.move_oscillator(ids[1], pane2_id)
         editor.wait_until(
             lambda: editor.get_oscillator_by_id(ids[1]).get("paneId") == pane2_id,
-            timeout_s=3.0, desc="move to pane 2",
+            timeout_s=3.0,
+            desc="move to pane 2",
         )
 
         # Step 4: Verify assignments
@@ -816,7 +756,8 @@ class TestPaneManagementWorkflow:
             editor.move_oscillator(ids[2], pane3_id)
             editor.wait_until(
                 lambda: editor.get_oscillator_by_id(ids[2]).get("paneId") == pane3_id,
-                timeout_s=3.0, desc="move to pane 3",
+                timeout_s=3.0,
+                desc="move to pane 3",
             )
 
         # Step 7: Remove pane 2 (has oscillator 1)
@@ -827,17 +768,14 @@ class TestPaneManagementWorkflow:
         osc1_after = editor.get_oscillator_by_id(ids[1])
         assert osc1_after is not None, "Oscillator should survive pane removal"
         assert osc1_after["paneId"] in valid_panes, (
-            f"Oscillator should be in valid pane after removal, "
-            f"got '{osc1_after['paneId']}'"
+            f"Oscillator should be in valid pane after removal, got '{osc1_after['paneId']}'"
         )
 
 
 class TestSaveLoadDuringPlaybackWorkflow:
     """Save and load state while audio is actively playing."""
 
-    def test_save_load_during_playback(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_save_load_during_playback(self, editor: MultiScoperTestClient, source_id: str, tmp_path):
         """
         Bug caught: state save capturing partial audio buffer state,
         or state load while playing causing torn read in audio callback.
@@ -848,16 +786,14 @@ class TestSaveLoadDuringPlaybackWorkflow:
         editor.wait_for_oscillator_count(2, timeout_s=3.0)
 
         editor.transport_play()
-        editor.wait_until(
-            lambda: editor.is_playing(), timeout_s=2.0, desc="transport playing"
-        )
+        editor.wait_until(editor.is_playing, timeout_s=2.0, desc="transport playing")
         editor.set_track_audio(0, waveform="sine", frequency=440.0, amplitude=0.8)
 
         # Step 2: Wait for waveform data
         editor.wait_for_waveform_data(pane_index=0, timeout_s=5.0)
 
         # Step 3: Save while playing
-        path = "/tmp/multiscoper_e2e_playback_save.xml"
+        path = str(tmp_path / "multiscoper_e2e_playback_save.xml")
         saved = editor.save_state(path)
         assert saved, "Should be able to save during playback"
         assert editor.is_playing(), "Transport should still be playing after save"
@@ -883,23 +819,19 @@ class TestSaveLoadDuringPlaybackWorkflow:
 class TestThemeAndOscillatorWorkflow:
     """Change themes while oscillators are configured and playing."""
 
-    def test_theme_change_preserves_oscillator_state(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_theme_change_preserves_oscillator_state(self, editor: MultiScoperTestClient, source_id: str):
         """
         Bug caught: theme change resetting oscillator properties, or theme
         change during playback causing render pipeline crash.
         """
         # Step 1: Add oscillators
         id1 = editor.add_oscillator(source_id, name="Theme Osc 1", colour="#FF0000")
-        id2 = editor.add_oscillator(source_id, name="Theme Osc 2", colour="#00FF00")
+        assert editor.add_oscillator(source_id, name="Theme Osc 2", colour="#00FF00")
         editor.wait_for_oscillator_count(2, timeout_s=3.0)
 
         # Step 2: Start playback
         editor.transport_play()
-        editor.wait_until(
-            lambda: editor.is_playing(), timeout_s=2.0, desc="transport playing"
-        )
+        editor.wait_until(editor.is_playing, timeout_s=2.0, desc="transport playing")
         editor.set_track_audio(0, waveform="sine", frequency=440.0, amplitude=0.8)
 
         # Step 3: Expand options and get themes

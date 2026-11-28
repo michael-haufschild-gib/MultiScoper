@@ -12,8 +12,8 @@ Usage:
 """
 
 import os
-import sys
 import subprocess
+import sys
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 VENV_PYTHON = os.path.join(SCRIPT_DIR, ".venv", "bin", "python")
@@ -48,7 +48,7 @@ def main():
     cmd.extend(extra_args)
 
     # Run from the e2e directory so pytest.ini is picked up
-    result = subprocess.run(cmd, cwd=SCRIPT_DIR)
+    result = subprocess.run(cmd, cwd=SCRIPT_DIR, check=False)  # pytest's exit code is passed through
     sys.exit(result.returncode)
 
 

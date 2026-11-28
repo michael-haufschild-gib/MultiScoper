@@ -19,8 +19,6 @@ confirm final state once the burst has fully settled.
 
 from __future__ import annotations
 
-import pytest
-
 from multiscoper_test_utils import MultiScoperTestClient
 
 
@@ -39,15 +37,11 @@ class TestRapidAddOscillator:
         editor.wait_for_oscillator_count(TARGET, timeout_s=8.0)
         oscs = editor.get_oscillators()
         actual_ids = {o["id"] for o in oscs}
-        assert len(actual_ids) == TARGET, (
-            f"burst of {TARGET} adds produced {len(actual_ids)} unique ids"
-        )
+        assert len(actual_ids) == TARGET, f"burst of {TARGET} adds produced {len(actual_ids)} unique ids"
         for osc_id in ids:
             assert osc_id in actual_ids, f"id {osc_id} missing after burst"
 
-    def test_rapid_add_button_clicks_do_not_open_multiple_dialogs(
-        self, editor: MultiScoperTestClient
-    ):
+    def test_rapid_add_button_clicks_do_not_open_multiple_dialogs(self, editor: MultiScoperTestClient):
         """Rapid clicks on the add button must NOT stack multiple open
         dialogs.  The modal is a singleton — a second click while the
         dialog is already visible is a no-op at worst.
@@ -74,9 +68,7 @@ class TestRapidAddOscillator:
 class TestRapidAddRemoveCycles:
     """Tight add/remove loops must not leak registrations or memory."""
 
-    def test_tight_add_remove_cycle_leaves_empty(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_tight_add_remove_cycle_leaves_empty(self, editor: MultiScoperTestClient, source_id: str):
         """Bug caught: InstanceRegistry or testId registry leaks
         entries across add/remove cycles."""
         CYCLES = 15
@@ -114,7 +106,7 @@ class TestRapidTransportToggle:
             editor.transport_stop()
             editor.transport_play()
         editor.wait_until(
-            lambda: editor.is_playing(),
+            editor.is_playing,
             timeout_s=3.0,
             desc="transport to converge on playing",
         )
@@ -138,17 +130,13 @@ class TestRapidPaneActions:
 
         assert added == 7, f"expected 7 pane adds, got {added}"
         panes = editor.get_panes()
-        assert len(panes) >= 1 + added, (
-            f"expected at least {1 + added} panes, got {len(panes)}"
-        )
+        assert len(panes) >= 1 + added, f"expected at least {1 + added} panes, got {len(panes)}"
 
 
 class TestRapidStateReset:
     """State reset during active scenario must not crash."""
 
-    def test_reset_then_immediate_add(
-        self, editor: MultiScoperTestClient, source_id: str
-    ):
+    def test_reset_then_immediate_add(self, editor: MultiScoperTestClient, source_id: str):
         """Reset followed immediately by add must produce a clean state
         with exactly 1 oscillator (not a race between reset and add)."""
         for i in range(5):
@@ -162,6 +150,4 @@ class TestRapidStateReset:
         editor.wait_for_oscillator_count(1, timeout_s=3.0)
         oscs = editor.get_oscillators()
         assert len(oscs) == 1, f"expected 1 osc after reset+add, got {len(oscs)}"
-        assert oscs[0]["name"] == "PostReset", (
-            f"surviving oscillator must be the post-reset one, got {oscs[0]['name']}"
-        )
+        assert oscs[0]["name"] == "PostReset", f"surviving oscillator must be the post-reset one, got {oscs[0]['name']}"
