@@ -38,12 +38,22 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11'
+
+      - name: Ruff (Python lint + format)
+        # The version comes from ruff.toml's required-version pin.
+        run: |
+          pip install "ruff$(sed -n 's/^required-version = "\(.*\)"/\1/p' ruff.toml)"
+          ruff check .
+          ruff format --check .
+
+      - name: E2E test quality lint (no skip/xfail, no unexplained sleeps)
+        run: python3 scripts/e2e_test_lint.py --root .
 
       - name: Install clang-format
         run: sudo apt-get update && sudo apt-get install -y clang-format
@@ -87,7 +97,7 @@ jobs:
             --paths include src tests test_harness \
             --doc-paths include
 
-      - name: Forbidden-patterns lint (ADR-014 + past-bug ratchets)
+      - name: Forbidden-patterns lint (ADR-019 + past-bug ratchets)
         run: python3 scripts/forbidden_patterns_lint.py --root . --paths include src
 
   build:
@@ -121,7 +131,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -132,7 +142,7 @@ jobs:
       # Cache FetchContent dependencies (JUCE, httplib, json, googletest)
       # These rarely change and take significant time to download/configure
       - name: Cache FetchContent dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             build/${{ matrix.cmake_preset }}/_deps
@@ -142,7 +152,7 @@ jobs:
 
       # Cache CMake configuration (CMakeCache.txt, generated files)
       - name: Cache CMake configuration
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             build/${{ matrix.cmake_preset }}/CMakeCache.txt
@@ -153,7 +163,7 @@ jobs:
 
       # Cache pluginval download
       - name: Cache pluginval
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             pluginval*
@@ -184,7 +194,7 @@ jobs:
 
       # Setup ccache for faster rebuilds (aggressive settings)
       - name: Setup ccache
-        uses: hendrikmuhs/ccache-action@v1.2
+        uses: hendrikmuhs/ccache-action@v1.2.26
         with:
           key: ${{ matrix.name }}-${{ env.BUILD_TYPE }}-${{ github.ref_name }}
           restore-keys: |
@@ -211,6 +221,8 @@ jobs:
             libxinerama-dev \
             libxrandr-dev \
             libxrender-dev \
+            libxi-dev \
+            libegl-dev \
             libwebkit2gtk-4.0-dev \
             libglu1-mesa-dev \
             mesa-common-dev \
@@ -230,12 +242,15 @@ jobs:
       - name: Run clang-tidy
         if: runner.os == 'macOS'
         run: |
-          brew install llvm
+          # Pinned LLVM major (scripts/clang_tidy_lint.py LLVM_MAJOR, ADR-006): a newer
+          # clang-tidy adds checks to the enabled families and changes the gate.
+          brew install llvm@23
           python3 scripts/clang_tidy_lint.py \
             --root . \
             --build-dir "build/${{ matrix.cmake_preset }}" \
             --paths src \
-            --clang-tidy "$(brew --prefix llvm)/bin/clang-tidy"
+            --jobs "$(sysctl -n hw.ncpu)" \
+            --clang-tidy "$(brew --prefix llvm@23)/bin/clang-tidy"
 
       # Run unit tests
       - name: Run Unit Tests
@@ -289,7 +304,7 @@ jobs:
 
       # Upload build artifacts
       - name: Upload VST3
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: MultiScoper-vst3-${{ matrix.name }}
           path: build/${{ matrix.cmake_preset }}/MultiScoper_artefacts/Release/VST3/
@@ -297,14 +312,14 @@ jobs:
 
       - name: Upload AU (macOS only)
         if: runner.os == 'macOS'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: MultiScoper-au-${{ matrix.name }}
           path: build/${{ matrix.cmake_preset }}/MultiScoper_artefacts/Release/AU/
           if-no-files-found: error
 
       - name: Upload Standalone
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: MultiScoper-standalone-${{ matrix.name }}
           path: build/${{ matrix.cmake_preset }}/MultiScoper_artefacts/Release/Standalone/
@@ -319,7 +334,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -327,7 +342,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ninja-build
 
       - name: Setup ccache
-        uses: hendrikmuhs/ccache-action@v1.2
+        uses: hendrikmuhs/ccache-action@v1.2.26
         with:
           key: coverage-${{ github.ref_name }}
           restore-keys: |
@@ -355,6 +370,8 @@ jobs:
             libxinerama-dev \
             libxrandr-dev \
             libxrender-dev \
+            libxi-dev \
+            libegl-dev \
             libwebkit2gtk-4.1-dev \
             libglu1-mesa-dev \
             mesa-common-dev
@@ -394,7 +411,7 @@ jobs:
             -ignore-filename-regex="(_deps|JuceLibraryCode|tests/|test_harness/)"
 
       - name: Upload Coverage Report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: coverage-report
           path: coverage_report/
@@ -402,7 +419,8 @@ jobs:
 
   # RealtimeSanitizer job - detects real-time safety violations in audio code
   # Catches: allocations, mutex locks, blocking syscalls in processBlock()
-  # Note: Requires LLVM's official Clang 20+ (Ubuntu's packaged Clang doesn't include RTSan)
+  # Note: Requires LLVM's official Clang 20+ (Ubuntu's packaged Clang doesn't include RTSan);
+  # pinned to the project's LLVM major (ADR-006: the same major as clang-tidy).
   rtsan:
     name: RealtimeSanitizer
     needs: [lint]
@@ -410,13 +428,13 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
 
       # Cache FetchContent dependencies for RTSan build
       - name: Cache FetchContent dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             build/_deps
@@ -428,7 +446,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ninja-build
 
       - name: Setup ccache
-        uses: hendrikmuhs/ccache-action@v1.2
+        uses: hendrikmuhs/ccache-action@v1.2.26
         with:
           key: rtsan-debug-${{ github.ref_name }}
           restore-keys: |
@@ -438,12 +456,12 @@ jobs:
           max-size: 1G
           verbose: 2
 
-      - name: Install LLVM 20 (with RTSan support)
+      - name: Install LLVM 23 (with RTSan support)
         run: |
           wget https://apt.llvm.org/llvm.sh
           chmod +x llvm.sh
-          sudo ./llvm.sh 20
-          sudo apt-get install -y clang-20 lld-20
+          sudo ./llvm.sh 23
+          sudo apt-get install -y clang-23 lld-23
 
       - name: Install JUCE dependencies
         run: |
@@ -460,6 +478,8 @@ jobs:
             libxinerama-dev \
             libxrandr-dev \
             libxrender-dev \
+            libxi-dev \
+            libegl-dev \
             libwebkit2gtk-4.1-dev \
             libglu1-mesa-dev \
             mesa-common-dev
@@ -468,8 +488,8 @@ jobs:
         run: |
           cmake -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Debug \
-            -DCMAKE_C_COMPILER=clang-20 \
-            -DCMAKE_CXX_COMPILER=clang++-20 \
+            -DCMAKE_C_COMPILER=clang-23 \
+            -DCMAKE_CXX_COMPILER=clang++-23 \
             -DMULTISCOPER_ENABLE_RTSAN=ON \
             -DMULTISCOPER_BUILD_TESTS=ON
 

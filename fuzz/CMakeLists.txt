@@ -14,7 +14,7 @@
 #
 #   * fuzz_multiscoper_state_fromxml  -> compiles every src/core/**/*.cpp source
 #     listed in MULTISCOPER_SOURCES. That is exactly what MultiScoperState::fromXmlString
-#     depends on transitively (Oscillator, Pane, Source, SchemaMigration,
+#     depends on transitively (Oscillator, Pane, SourceId, SchemaMigration,
 #     AnalysisEngine, etc.). No rendering/, ui/, plugin/, or tools/ sources
 #     are pulled in, so the fuzzer does not drag in OpenGL/X11/gui_basics.
 #
@@ -105,7 +105,10 @@ function(add_multiscoper_core_fuzzer target source)
         juce::juce_audio_basics
         juce::juce_dsp
         juce::juce_recommended_config_flags
+        # The plugin's warning set: core sources must build here as they do in the plugin.
         juce::juce_recommended_warning_flags
+        MultiScoperStrictWarnings
+        MultiScoperWarningSuppressions
     )
 
     target_compile_options(${target} PRIVATE ${MULTISCOPER_FUZZ_FLAGS})
@@ -136,6 +139,8 @@ add_executable(fuzz_plugin_test_server_state
 
 target_link_libraries(fuzz_plugin_test_server_state PRIVATE
     nlohmann_json::nlohmann_json
+    MultiScoperStrictWarnings
+    MultiScoperWarningSuppressions
 )
 
 target_compile_options(fuzz_plugin_test_server_state PRIVATE ${MULTISCOPER_FUZZ_FLAGS})

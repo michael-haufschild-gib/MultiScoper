@@ -68,10 +68,7 @@ def print_diff(base_path, new_path):
         if n is None:
             print(f"{k:55} {b:12.2f} {'—':>12}")
             continue
-        if b == 0.0:
-            delta = None
-        else:
-            delta = (n - b) / b * 100.0
+        delta = None if b == 0.0 else (n - b) / b * 100.0
         bcvp = bcv.get(k, 0.0)
         ncvp = ncv.get(k, 0.0)
         noise_floor = max(bcvp, ncvp)
@@ -86,13 +83,14 @@ def print_diff(base_path, new_path):
 
 
 def main():
-    if len(sys.argv) == 2:
-        print_single(sys.argv[1])
-    elif len(sys.argv) == 3:
-        print_diff(sys.argv[1], sys.argv[2])
-    else:
-        print(__doc__, file=sys.stderr)
-        sys.exit(2)
+    match sys.argv[1:]:
+        case [single]:
+            print_single(single)
+        case [baseline, current]:
+            print_diff(baseline, current)
+        case _:
+            print(__doc__, file=sys.stderr)
+            sys.exit(2)
 
 
 if __name__ == "__main__":

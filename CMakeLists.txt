@@ -135,6 +135,9 @@ set(MULTISCOPER_FORMAT_LINT_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/scripts/format_l
 # Disabled by default because clang-tidy runs are slow (~1 min on a typical
 # dev box) — enable locally before pushing or in CI.
 option(MULTISCOPER_ENABLE_CLANG_TIDY_LINT "Enable clang-tidy lint CTest" OFF)
+
+# Option for Ruff (Python lint + format) via ctest; matches CI's Ruff step.
+option(MULTISCOPER_ENABLE_PYTHON_LINT "Enable Ruff Python lint and format CTests" ON)
 set(MULTISCOPER_CLANG_TIDY_LINT_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/scripts/clang_tidy_lint.py")
 
 if(MULTISCOPER_ENABLE_SIZE_LIMIT_LINT OR MULTISCOPER_ENABLE_TEST_QUALITY_LINT
@@ -184,6 +187,27 @@ if(MULTISCOPER_ENABLE_FORMAT_LINT)
     endif()
 endif()
 
+if(MULTISCOPER_ENABLE_PYTHON_LINT)
+    # ruff.toml's required-version is the pin. uvx runs exactly that version
+    # without a global install; a ruff on PATH must match it or Ruff refuses
+    # to run, which fails the test with Ruff's own version message.
+    file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/ruff.toml" _multiscoper_ruff_pin REGEX "^required-version")
+    string(REGEX MATCH "[0-9]+\\.[0-9]+\\.[0-9]+" MULTISCOPER_RUFF_VERSION "${_multiscoper_ruff_pin}")
+    if(NOT MULTISCOPER_RUFF_VERSION)
+        message(FATAL_ERROR "ruff.toml must pin Ruff with required-version = \"==X.Y.Z\"")
+    endif()
+    find_program(UVX_EXECUTABLE uvx)
+    find_program(RUFF_EXECUTABLE ruff)
+    if(UVX_EXECUTABLE)
+        set(MULTISCOPER_RUFF_COMMAND ${UVX_EXECUTABLE} ruff@${MULTISCOPER_RUFF_VERSION})
+    elseif(RUFF_EXECUTABLE)
+        set(MULTISCOPER_RUFF_COMMAND ${RUFF_EXECUTABLE})
+    else()
+        message(STATUS "Neither uvx nor ruff found — PythonLint will FAIL at ctest time. Install: brew install uv, or pip install ruff==${MULTISCOPER_RUFF_VERSION}")
+        set(MULTISCOPER_RUFF_COMMAND ruff)
+    endif()
+endif()
+
 if(MULTISCOPER_ENABLE_CLANG_TIDY_LINT)
     if(NOT EXISTS "${MULTISCOPER_CLANG_TIDY_LINT_SCRIPT}")
         message(FATAL_ERROR "MULTISCOPER_ENABLE_CLANG_TIDY_LINT is ON but lint script was not found: ${MULTISCOPER_CLANG_TIDY_LINT_SCRIPT}")
@@ -213,7 +237,7 @@ include(cmake/CPM.cmake)
 CPMAddPackage(
     NAME JUCE
     GITHUB_REPOSITORY juce-framework/JUCE
-    GIT_TAG 8.0.12
+    GIT_TAG 9.0.6
     OPTIONS "JUCE_BUILD_EXAMPLES OFF" "JUCE_BUILD_EXTRAS OFF"
 )
 
@@ -221,23 +245,27 @@ CPMAddPackage(
 CPMAddPackage(
     NAME httplib
     GITHUB_REPOSITORY yhirose/cpp-httplib
-    GIT_TAG v0.38.0
+    GIT_TAG v0.67.0
 )
 
-# nlohmann/json
+# nlohmann/json — official release tarball (≈110 KB) instead of a git clone of
+# the full repository history; upstream documents this as the FetchContent path.
 CPMAddPackage(
     NAME json
-    GITHUB_REPOSITORY nlohmann/json
-    GIT_TAG v3.12.0
+    VERSION 3.12.0
+    URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+    URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa
+    SYSTEM YES # Third-party headers: their warnings are not ours (ADR-006, D27)
 )
 
 # CLAP format support via clap-juce-extensions
 # Pinned to a specific commit for reproducible builds.
-# Tags (0.24.0-0.26.0) are incompatible with JUCE 8.0.12; main branch tracks JUCE 8.
+# Tagged releases (0.24.0-0.26.0) predate JUCE 9 support (upstream #178, #183);
+# main tracks JUCE 9. Pin: 2026-11-17 (clap 1.2.10, upstream #197).
 CPMAddPackage(
     NAME clap-juce-extensions
     GITHUB_REPOSITORY free-audio/clap-juce-extensions
-    GIT_TAG e1f67893cc409a40c1154fa2e78c97046da24ce0
+    GIT_TAG 3837f4a6ed2ab0ba46aba69ae5b7041c7c64ce74
 )
 
 # Include source file definitions
@@ -283,11 +311,9 @@ juce_add_binary_data(MultiScoperBinaryData
         resources/icomoon/SVG/pause2.svg
         resources/icomoon/SVG/play3.svg
         resources/icomoon/SVG/redo.svg
-        resources/shaders/basic.vert
+        resources/shaders/stroke.vert
         resources/shaders/basic.frag
-        resources/shaders/neon_glow.vert
         resources/shaders/neon_glow.frag
-        resources/shaders/dual_outline.vert
         resources/shaders/dual_outline.frag
         resources/shaders/gradient_fill.vert
         resources/shaders/gradient_fill.frag
@@ -511,6 +537,19 @@ if(MULTISCOPER_ENABLE_FORMAT_LINT)
     )
 endif()
 
+# Ruff lint + format check over every Python file (scripts, tests, harness tools).
+if(MULTISCOPER_ENABLE_PYTHON_LINT)
+    add_custom_target(python_lint
+        COMMAND ${MULTISCOPER_RUFF_COMMAND} check .
+        COMMAND ${MULTISCOPER_RUFF_COMMAND} format --check .
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/e2e_test_lint.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        COMMENT "Running Ruff lint and format checks"
+        VERBATIM
+    )
+endif()
+
 # Unit tests for the lint SCRIPTS themselves (seed synthetic trees).
 # Exposed as a convenience target so `cmake --build --target lint_scripts`
 # runs them without going through ctest.
@@ -565,6 +604,9 @@ if(MULTISCOPER_ENABLE_HARNESS_MT_CAPTURE_LINT)
 endif()
 if(MULTISCOPER_ENABLE_FORMAT_LINT)
     list(APPEND MULTISCOPER_LINT_DEPENDENCIES format_lint)
+endif()
+if(MULTISCOPER_ENABLE_PYTHON_LINT)
+    list(APPEND MULTISCOPER_LINT_DEPENDENCIES python_lint)
 endif()
 if(MULTISCOPER_ENABLE_CLANG_TIDY_LINT AND TARGET clang_tidy_lint)
     list(APPEND MULTISCOPER_LINT_DEPENDENCIES clang_tidy_lint)

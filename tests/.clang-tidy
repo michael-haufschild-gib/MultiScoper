@@ -1,0 +1,12 @@
+# Unit tests: the project's checks (../.clang-tidy), minus those whose analysis
+# cannot see GoogleTest's control flow.
+#
+#   bugprone-unchecked-optional-access — the LLVM 23 dataflow model does not treat a
+#     failed ASSERT_* as leaving the test, so every access after
+#     ASSERT_TRUE(opt.has_value()), ASSERT_TRUE(opt) or ASSERT_NE(opt, std::nullopt)
+#     is reported (probed 2026-11-28; only `if (!opt) { FAIL(); }` is understood).
+#     In a test the ASSERT is the check. Upstream: llvm-project PR #115051 (ignore
+#     googletest TUs) and PR #186363 (model GoogleTest macros). Product code keeps it.
+InheritParentConfig: true
+Checks: >
+  -bugprone-unchecked-optional-access

@@ -14,12 +14,14 @@ import dataclasses
 import re
 import sys
 from collections import deque
+from collections.abc import Iterator, Sequence
 from pathlib import Path
-from typing import Deque, Iterable, Iterator, List, Optional, Sequence, Tuple
 
 DEFAULT_EXTENSIONS = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx"}
 DEFAULT_PATHS = ("include", "src", "tests", "test_harness")
 EXCLUDED_DIR_NAMES = {"build", ".git", ".serena", ".claude", "_deps"}
+# A reported signature keeps its last this-many tokens.
+MAX_SIGNATURE_PARTS = 8
 
 CONTROL_KEYWORD_RE = re.compile(r"\b(?:if|for|while|switch|catch)\s*\([^)]*\)\s*$")
 FLOW_KEYWORD_RE = re.compile(r"\b(?:else|do|try)\s*$")
@@ -65,7 +67,7 @@ class FunctionContext:
 class SanitizeState:
     in_block_comment: bool = False
     in_string: bool = False
-    string_quote: Optional[str] = None
+    string_quote: str | None = None
 
 
 def normalize_whitespace(text: str) -> str:
@@ -73,7 +75,7 @@ def normalize_whitespace(text: str) -> str:
 
 
 def sanitize_line(line: str, state: SanitizeState) -> str:
-    out: List[str] = []
+    out: list[str] = []
     i = 0
     line_len = len(line)
 
@@ -128,9 +130,7 @@ def sanitize_line(line: str, state: SanitizeState) -> str:
     return "".join(out)
 
 
-def iter_code_files(
-    root: Path, scan_paths: Sequence[str], extensions: Sequence[str]
-) -> Iterator[Path]:
+def iter_code_files(root: Path, scan_paths: Sequence[str], extensions: Sequence[str]) -> Iterator[Path]:
     ext_set = {ext.lower() for ext in extensions}
 
     for relative in scan_paths:
@@ -148,10 +148,8 @@ def iter_code_files(
             yield path
 
 
-def build_context_snippet(
-    recent_lines: Deque[Tuple[int, str]], current_line: int, brace_index: int
-) -> str:
-    parts: List[str] = []
+def build_context_snippet(recent_lines: deque[tuple[int, str]], current_line: int, brace_index: int) -> str:
+    parts: list[str] = []
     for line_no, text in recent_lines:
         if line_no < current_line:
             stripped = text.strip()
@@ -162,14 +160,12 @@ def build_context_snippet(
             if prefix:
                 parts.append(prefix)
 
-    if len(parts) > 8:
-        parts = parts[-8:]
+    if len(parts) > MAX_SIGNATURE_PARTS:
+        parts = parts[-MAX_SIGNATURE_PARTS:]
     return normalize_whitespace(" ".join(parts))
 
 
-def estimate_signature_start(
-    recent_lines: Deque[Tuple[int, str]], current_line: int
-) -> int:
+def estimate_signature_start(recent_lines: deque[tuple[int, str]], current_line: int) -> int:
     start_line = current_line
     relevant = [item for item in recent_lines if item[0] <= current_line]
 
@@ -181,7 +177,7 @@ def estimate_signature_start(
             continue
         if stripped.startswith("#"):
             break
-        if stripped.endswith(";") or stripped.endswith("{") or stripped.endswith("}"):
+        if stripped.endswith((";", "{", "}")):
             break
         start_line = line_no
 
@@ -213,24 +209,22 @@ def analyze_file(
     root: Path,
     max_file_lines: int,
     max_function_lines: int,
-) -> Tuple[List[FileViolation], List[FunctionViolation]]:
+) -> tuple[list[FileViolation], list[FunctionViolation]]:
     content = path.read_text(encoding="utf-8", errors="ignore")
     lines = content.splitlines()
     file_line_count = len(lines)
     relative_path = str(path.relative_to(root))
 
-    file_violations: List[FileViolation] = []
-    function_violations: List[FunctionViolation] = []
+    file_violations: list[FileViolation] = []
+    function_violations: list[FunctionViolation] = []
 
     if file_line_count > max_file_lines:
-        file_violations.append(
-            FileViolation(relative_path, file_line_count, max_file_lines)
-        )
+        file_violations.append(FileViolation(relative_path, file_line_count, max_file_lines))
 
     sanitize_state = SanitizeState()
-    recent_lines: Deque[Tuple[int, str]] = deque(maxlen=24)
+    recent_lines: deque[tuple[int, str]] = deque(maxlen=24)
 
-    function_stack: List[FunctionContext] = []
+    function_stack: list[FunctionContext] = []
     brace_depth = 0
 
     for line_no, raw_line in enumerate(lines, start=1):
@@ -272,9 +266,7 @@ def analyze_file(
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Enforce max file/function line limits across C/C++ source files."
-    )
+    parser = argparse.ArgumentParser(description="Enforce max file/function line limits across C/C++ source files.")
     parser.add_argument(
         "--root",
         type=Path,
@@ -312,8 +304,8 @@ def main(argv: Sequence[str]) -> int:
     args = parse_args(argv)
     root = args.root.resolve()
 
-    all_file_violations: List[FileViolation] = []
-    all_function_violations: List[FunctionViolation] = []
+    all_file_violations: list[FileViolation] = []
+    all_function_violations: list[FunctionViolation] = []
     scanned_files = 0
 
     for file_path in iter_code_files(root, args.paths, args.extensions):
@@ -340,10 +332,7 @@ def main(argv: Sequence[str]) -> int:
     if all_file_violations:
         print(f"\nFile length violations ({len(all_file_violations)}):")
         for violation in all_file_violations:
-            print(
-                f"  {violation.path}: {violation.line_count} lines "
-                f"(max {violation.limit})"
-            )
+            print(f"  {violation.path}: {violation.line_count} lines (max {violation.limit})")
 
     if all_function_violations:
         print(f"\nFunction length violations ({len(all_function_violations)}):")

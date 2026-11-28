@@ -14,8 +14,8 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+from collections.abc import Iterator, Sequence
 from pathlib import Path
-from typing import Iterator, List, Sequence
 
 EXCLUDED_DIR_NAMES = {"build", ".git", ".serena", ".claude", "_deps"}
 EXTENSIONS = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".mm"}
@@ -48,9 +48,7 @@ DEFER_PHRASES_RE = re.compile(
 )
 
 
-def iter_source_files(
-    root: Path, scan_paths: Sequence[str]
-) -> Iterator[Path]:
+def iter_source_files(root: Path, scan_paths: Sequence[str]) -> Iterator[Path]:
     for relative in scan_paths:
         start = (root / relative).resolve()
         if not start.exists():
@@ -65,9 +63,9 @@ def iter_source_files(
             yield path
 
 
-def scan_file(path: Path) -> List[tuple[int, str, str]]:
+def scan_file(path: Path) -> list[tuple[int, str, str]]:
     """Return list of (line_number, marker, line_text) for violations."""
-    violations: List[tuple[int, str, str]] = []
+    violations: list[tuple[int, str, str]] = []
     content = path.read_text(encoding="utf-8", errors="ignore")
 
     for line_no, line in enumerate(content.splitlines(), start=1):
@@ -97,9 +95,7 @@ def scan_file(path: Path) -> List[tuple[int, str, str]]:
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Detect TODO/FIXME/placeholder comments in source files."
-    )
+    parser = argparse.ArgumentParser(description="Detect TODO/FIXME/placeholder comments in source files.")
     parser.add_argument(
         "--root",
         type=Path,
@@ -123,7 +119,7 @@ def main(argv: Sequence[str]) -> int:
     print(f"  root: {root}")
     print(f"  paths: {', '.join(args.paths)}")
 
-    all_violations: List[tuple[str, int, str, str]] = []
+    all_violations: list[tuple[str, int, str, str]] = []
     scanned = 0
 
     for path in iter_source_files(root, args.paths):

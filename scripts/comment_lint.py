@@ -14,9 +14,11 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from collections.abc import Iterator, Sequence
+
+from lint_utils import strip_comments_and_strings
 
 EXCLUDED_DIR_NAMES = {"build", ".git", ".serena", ".claude", "_deps"}
 DEFAULT_EXTENSIONS = {".h", ".hh", ".hpp", ".hxx"}
@@ -36,9 +38,9 @@ FUNCTION_DECL_RE = re.compile(
     r"|namespace|enum|union|using|typedef|template|static_assert"
     r"|JUCE_DECLARE|JUCE_LEAK|jassert|DBG)\b)"
     r"[a-zA-Z_][\w:*&<>, ]*\s+"  # return type (at least one space before name)
-    r"[a-zA-Z_]\w*"               # function name
-    r"\s*\([^;]*\)"               # parameter list
-    r"[^;{]*[;{]"                 # trailing qualifiers + ; or {
+    r"[a-zA-Z_]\w*"  # function name
+    r"\s*\([^;]*\)"  # parameter list
+    r"[^;{]*[;{]"  # trailing qualifiers + ; or {
 )
 
 # Function declaration: return_type name(params) qualifiers;
@@ -66,14 +68,20 @@ SIMPLE_DECL_RE = re.compile(
 
 # Constructor/destructor pattern: ClassName( or ~ClassName(
 # Must look like a constructor: PascalCase name, not ALL_CAPS or mixed (Win32 API calls)
-CTOR_DTOR_RE = re.compile(
-    r"^\s*(?:explicit\s+)?~?[A-Z][a-z]\w*\s*\("
-)
+CTOR_DTOR_RE = re.compile(r"^\s*(?:explicit\s+)?~?[A-Z][a-z]\w*\s*\(")
 
 # Lines that are definitely not function declarations
 NON_FUNCTION_PREFIXES = (
-    "#", "//", "/*", "*", "}", "friend ", "template",
-    "public:", "private:", "protected:",
+    "#",
+    "//",
+    "/*",
+    "*",
+    "}",
+    "friend ",
+    "template",
+    "public:",
+    "private:",
+    "protected:",
 )
 
 # Declarations that don't need doc comments — boilerplate with zero ambiguity
@@ -83,17 +91,11 @@ EXEMPT_PATTERNS = [
     # Destructors: ~ClassName()
     re.compile(r"^\s*(?:virtual\s+)?~\w+\s*\("),
     # Trivial getters: getX() const, isX() const, hasX() const (no params)
-    re.compile(
-        r"(?:get|is|has|was|can|should)[A-Z]\w*\s*\(\s*\)\s*const"
-    ),
+    re.compile(r"(?:get|is|has|was|can|should)[A-Z]\w*\s*\(\s*\)\s*const"),
     # Trivial setters: setX(single_param) — name is self-documenting
-    re.compile(
-        r"void\s+set[A-Z]\w*\s*\([^,)]+\)\s*;"
-    ),
+    re.compile(r"void\s+set[A-Z]\w*\s*\([^,)]+\)\s*;"),
     # Listener add/remove: addListener(T*), removeListener(T*)
-    re.compile(
-        r"void\s+(?:add|remove)Listener\s*\("
-    ),
+    re.compile(r"void\s+(?:add|remove)Listener\s*\("),
     # JUCE overrides — documented by the framework, not by us
     re.compile(
         r"\b(?:paint|resized|mouseDown|mouseUp|mouseMove|mouseEnter|mouseExit"
@@ -213,9 +215,7 @@ def iter_files(
             yield path
 
 
-def find_empty_comments(
-    path: Path, root: Path
-) -> list[EmptyCommentViolation]:
+def find_empty_comments(path: Path, root: Path) -> list[EmptyCommentViolation]:
     violations: list[EmptyCommentViolation] = []
     relative = str(path.relative_to(root))
     lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
@@ -234,9 +234,7 @@ def find_empty_comments(
             if "*/" in line:
                 in_block_comment = False
                 if not block_content_seen and block_start is not None:
-                    violations.append(
-                        EmptyCommentViolation(relative, block_start, "/* */")
-                    )
+                    violations.append(EmptyCommentViolation(relative, block_start, "/* */"))
             continue
 
         # Single-line empty block comment: /* */ or /**/
@@ -244,21 +242,15 @@ def find_empty_comments(
             # Check the content between /* and */
             match = re.search(r"/\*(.*?)\*/", line)
             if match and not match.group(1).strip():
-                violations.append(
-                    EmptyCommentViolation(relative, line_no, line.rstrip())
-                )
+                violations.append(EmptyCommentViolation(relative, line_no, line.rstrip()))
 
         # Empty single-line comment: // with nothing after
         # Allow blank // as paragraph separators between other // comment lines
         if EMPTY_LINE_COMMENT_RE.match(line):
-            prev_is_comment = (line_no >= 2 and
-                               lines[line_no - 2].strip().startswith("//"))
-            next_is_comment = (line_no < len(lines) and
-                               lines[line_no].strip().startswith("//"))
+            prev_is_comment = line_no > 1 and lines[line_no - 2].strip().startswith("//")
+            next_is_comment = line_no < len(lines) and lines[line_no].strip().startswith("//")
             if not (prev_is_comment and next_is_comment):
-                violations.append(
-                    EmptyCommentViolation(relative, line_no, line.rstrip())
-                )
+                violations.append(EmptyCommentViolation(relative, line_no, line.rstrip()))
 
         # Start of block comment
         if "/*" in line and "*/" not in line:
@@ -299,10 +291,7 @@ def is_function_declaration(line: str) -> bool:
         return True
 
     # Standard function declaration ending with ;
-    if SIMPLE_DECL_RE.match(stripped):
-        return True
-
-    return False
+    return bool(SIMPLE_DECL_RE.match(stripped))
 
 
 def has_doc_comment(lines: list[str], decl_line_idx: int) -> bool:
@@ -316,183 +305,105 @@ def has_doc_comment(lines: list[str], decl_line_idx: int) -> bool:
         if not stripped or stripped.startswith("template"):
             idx -= 1
             continue
-        # Found a non-blank, non-template line — is it a doc comment or end of block comment?
-        if DOC_COMMENT_RE.match(lines[idx]):
-            return True
-        if BLOCK_COMMENT_END_RE.search(lines[idx]):
-            return True
-        # It's something else (code, non-doc comment) — no doc
-        return False
+        # The nearest non-blank, non-template line: a doc comment or the end of
+        # a block comment documents the declaration; code or a plain comment does not.
+        return bool(DOC_COMMENT_RE.match(lines[idx]) or BLOCK_COMMENT_END_RE.search(lines[idx]))
     return False
 
 
 # Detects `class Name` / `struct Name` at the start of a line. A trailing
 # semicolon (forward declaration) is rejected by the caller, not this regex.
-CLASS_DECL_RE = re.compile(
-    r"^\s*(?:template\s*<[^>]*>\s*)?(class|struct)\s+[A-Za-z_]\w*"
-)
+CLASS_DECL_RE = re.compile(r"^\s*(?:template\s*<[^>]*>\s*)?(class|struct)\s+[A-Za-z_]\w*")
 
 
-def strip_line_for_braces(line: str) -> str:
-    """Return the line with string / char literals and line comments removed so
-    brace counting does not get confused by `{` inside a string. Block comments
-    are handled at a higher level; this only deals with single-line concerns."""
-    out: list[str] = []
-    i = 0
-    n = len(line)
-    while i < n:
-        ch = line[i]
-        # Strip // line comments
-        if ch == "/" and i + 1 < n and line[i + 1] == "/":
-            break
-        # Strip single-line /* ... */ block comments
-        if ch == "/" and i + 1 < n and line[i + 1] == "*":
-            close_pos = line.find("*/", i + 2)
-            if close_pos != -1:
-                i = close_pos + 2
-                continue
-            # Unclosed block comment — skip rest of line
-            break
-        # Strip C++11 raw string literals: R"delim(...)delim"
-        if ch == "R" and i + 1 < n and line[i + 1] == '"':
-            # Find the opening delimiter: everything between " and (
-            paren_pos = line.find("(", i + 2)
-            if paren_pos != -1:
-                delim = line[i + 2 : paren_pos]
-                closing = ")" + delim + '"'
-                close_pos = line.find(closing, paren_pos + 1)
-                if close_pos != -1:
-                    i = close_pos + len(closing)
-                    continue
-                # Multi-line raw string — skip rest of line
-                break
-        # Strip "..." strings
-        if ch == '"':
-            i += 1
-            while i < n:
-                if line[i] == "\\" and i + 1 < n:
-                    i += 2
-                    continue
-                if line[i] == '"':
-                    i += 1
-                    break
-                i += 1
-            continue
-        # Strip '...' char literals
-        if ch == "'":
-            i += 1
-            while i < n:
-                if line[i] == "\\" and i + 1 < n:
-                    i += 2
-                    continue
-                if line[i] == "'":
-                    i += 1
-                    break
-                i += 1
-            continue
-        out.append(ch)
-        i += 1
-    return "".join(out)
+# Reported signatures are cut to this many characters.
+SIGNATURE_WIDTH = 100
 
 
-def find_missing_docs(
-    path: Path, root: Path
-) -> list[MissingDocViolation]:
+class _AccessTracker:
+    """The access level in effect at each point of a header, scoped per class.
+
+    The top level (no class) counts as "public" so namespace-scope free
+    functions still get linted. Entering a class body pushes the prior level
+    and defaults to "private" for `class`, "public" for `struct`; the brace
+    that closes the body restores it, so a nested class's own `public:`
+    cannot leak into the outer class.
+    """
+
+    def __init__(self) -> None:
+        self.level = "public"
+        self._depth = 0
+        self._stack: list[tuple[int, str]] = []  # (depth at entry, prior level)
+        # A `class X` / `struct X` seen whose `{` has not arrived yet
+        # (Allman style puts it on the next line).
+        self._pending_kind: str | None = None
+
+    def feed(self, code: str) -> None:
+        """Advance over one line of code (comments and literals already blanked)."""
+        if self._pending_kind is None:
+            match = CLASS_DECL_RE.match(code)
+            # A trailing semicolon is a forward declaration, not a body.
+            if match and not code.rstrip().endswith(";"):
+                self._pending_kind = match.group(1)
+        # Scope transitions happen at the exact brace, not per line.
+        for ch in code:
+            if ch == "{":
+                self._open()
+            elif ch == "}":
+                self._close()
+
+    def _open(self) -> None:
+        if self._pending_kind is not None:
+            self._stack.append((self._depth, self.level))
+            self.level = "private" if self._pending_kind == "class" else "public"
+            self._pending_kind = None
+        self._depth += 1
+
+    def _close(self) -> None:
+        self._depth = max(0, self._depth - 1)
+        while self._stack and self._depth <= self._stack[-1][0]:
+            self.level = self._stack.pop()[1]
+
+    def take_specifier(self, stripped: str) -> bool:
+        """Apply an access specifier line; True when the line was one."""
+        if stripped.startswith("public:"):
+            self.level = "public"
+            return True
+        if stripped.startswith(("private:", "protected:")):
+            self.level = "private"
+            return True
+        return False
+
+
+def find_missing_docs(path: Path, root: Path) -> list[MissingDocViolation]:
     """Check public header files for undocumented function declarations."""
     violations: list[MissingDocViolation] = []
     relative = str(path.relative_to(root))
-    content = path.read_text(encoding="utf-8", errors="ignore")
-    lines = content.splitlines()
+    content = path.read_text(encoding="utf-8", errors="ignore").replace("\r\n", "\n")
+    lines = content.split("\n")
+    # Same line count: the stripper keeps every newline.
+    code_lines = strip_comments_and_strings(content).split("\n")
+    access = _AccessTracker()
 
-    in_block_comment = False
-    # Access level is scoped per class. The top-level (no class) defaults to
-    # "public" so namespace-scope free functions still get linted. When we
-    # enter a class body we push the prior access level onto `class_stack`
-    # and default to "private" for `class`, "public" for `struct`. When the
-    # matching closing brace returns brace_depth to the pushed level we pop
-    # and restore the prior access level — preventing nested classes with
-    # their own `public:` from polluting the outer class's tracking state.
-    access_level = "public"
-    brace_depth = 0
-    class_stack: list[tuple[int, str]] = []  # (depth_at_entry, prev_access_level)
-    # Set when a `class X` / `struct X` declaration has been seen but its
-    # opening brace has not yet arrived (Allman style puts `{` on the next
-    # line). Consumed by the next `{` we encounter.
-    pending_class_kind: str | None = None
-
-    for line_no_1based, line in enumerate(lines, start=1):
-        idx = line_no_1based - 1
+    for idx, (line, code) in enumerate(zip(lines, code_lines, strict=True)):
+        if not code.strip():
+            continue  # blank, or comment only
+        access.feed(code)
         stripped = line.strip()
-
-        # Track block comments
-        if in_block_comment:
-            if "*/" in line:
-                in_block_comment = False
+        if access.take_specifier(stripped) or access.level != "public":
             continue
-        if "/*" in stripped and "*/" not in stripped:
-            in_block_comment = True
-            continue
-
-        # Skip single-line comments
-        if stripped.startswith("//"):
-            continue
-
-        # Detect class / struct declarations so we can track nested scopes.
-        # Forward declarations (`class X;`) and variable-like uses are ignored.
-        code_only = strip_line_for_braces(line)
-        code_stripped = code_only.strip()
-        if pending_class_kind is None:
-            class_match = CLASS_DECL_RE.match(code_stripped)
-            if class_match and not code_stripped.rstrip().endswith(";"):
-                pending_class_kind = class_match.group(1)
-
-        # Walk the line character by character so that scope transitions
-        # happen at the exact brace, not at end-of-line granularity.
-        for ch in code_only:
-            if ch == "{":
-                if pending_class_kind is not None:
-                    class_stack.append((brace_depth, access_level))
-                    access_level = (
-                        "private" if pending_class_kind == "class" else "public"
-                    )
-                    pending_class_kind = None
-                brace_depth += 1
-            elif ch == "}":
-                if brace_depth > 0:
-                    brace_depth -= 1
-                while class_stack and brace_depth <= class_stack[-1][0]:
-                    _, prev_access = class_stack.pop()
-                    access_level = prev_access
-
-        # Track access specifiers (only meaningful inside the innermost class)
-        if stripped.startswith("public:"):
-            access_level = "public"
-            continue
-        if stripped.startswith("private:") or stripped.startswith("protected:"):
-            access_level = "private"
-            continue
-
-        # Only lint public declarations
-        if access_level != "public":
-            continue
-
-        # Only lint declarations (ending with ;), not definitions (ending with {)
-        # This naturally excludes function bodies since body lines don't end with ;
-        # in the declaration pattern we're matching.
-        if is_function_declaration(stripped):
-            if not has_doc_comment(lines, idx):
-                sig = stripped[:100] + ("..." if len(stripped) > 100 else "")
-                violations.append(
-                    MissingDocViolation(relative, line_no_1based, sig)
-                )
+        # Only declarations (ending with ;), not definitions (ending with {):
+        # function bodies never match the declaration pattern.
+        if is_function_declaration(stripped) and not has_doc_comment(lines, idx):
+            sig = stripped[:SIGNATURE_WIDTH] + ("..." if len(stripped) > SIGNATURE_WIDTH else "")
+            violations.append(MissingDocViolation(relative, idx + 1, sig))
 
     return violations
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Enforce comment quality: no empty comments, "
-        "public API functions must have doc comments."
+        description="Enforce comment quality: no empty comments, public API functions must have doc comments."
     )
     parser.add_argument(
         "--root",

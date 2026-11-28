@@ -22,12 +22,13 @@ if(NOT MULTISCOPER_BUILD_BENCHMARKS)
     return()
 endif()
 
-# Google Benchmark v1.9.5 (latest tagged release as of 2026-01-21).
+# Google Benchmark v1.10.0 (tagged release).
 # ADR-006: prefer tagged releases for upstreams that publish stable tags.
 CPMAddPackage(
     NAME benchmark
     GITHUB_REPOSITORY google/benchmark
-    GIT_TAG v1.9.5
+    GIT_TAG v1.10.0
+    SYSTEM YES
     OPTIONS
         "BENCHMARK_ENABLE_TESTING OFF"
         "BENCHMARK_ENABLE_INSTALL OFF"
@@ -75,7 +76,7 @@ target_include_directories(MultiScoperBenchmarks PRIVATE
 #   juce_events             — juce::MessageManager (SignalProcessor guard)
 #   juce_graphics           — juce::Colour (Oscillator.h)
 #   juce_audio_basics       — juce::AudioBuffer
-#   juce_dsp                — FIR::Filter (DecimationFilter)
+#   juce_dsp                — FilterDesign (DecimationFilter's Kaiser lowpass)
 #   juce_audio_processors   — juce::AudioPlayHead::PositionInfo (TimingEngine)
 target_link_libraries(MultiScoperBenchmarks PRIVATE
     benchmark::benchmark
@@ -87,6 +88,10 @@ target_link_libraries(MultiScoperBenchmarks PRIVATE
     juce::juce_dsp
     juce::juce_audio_processors
     juce::juce_recommended_config_flags
+    # The plugin's warning set: core sources must build here as they do in the plugin.
+    juce::juce_recommended_warning_flags
+    MultiScoperStrictWarnings
+    MultiScoperWarningSuppressions
 )
 
 # Force release-like optimization regardless of parent CMAKE_BUILD_TYPE. Keep
@@ -98,14 +103,4 @@ elseif(MSVC)
     target_compile_options(MultiScoperBenchmarks PRIVATE /O2)
 endif()
 
-# JUCE headers expose a few warnings that are not actionable in benchmark
-# code. Suppress the subset seen from juce_audio_processors on Clang/GCC.
-if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
-    target_compile_options(MultiScoperBenchmarks PRIVATE
-        -Wno-unknown-warning-option
-        -Wno-nontrivial-memcall
-        -Wno-nontrivial-memaccess
-    )
-endif()
-
-message(STATUS "Benchmark target enabled: MultiScoperBenchmarks (Google Benchmark v1.9.5)")
+message(STATUS "Benchmark target enabled: MultiScoperBenchmarks (Google Benchmark v1.10.0)")

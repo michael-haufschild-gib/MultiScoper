@@ -156,7 +156,7 @@ static void BM_DecimatingCaptureBuffer_ReadBlocking(benchmark::State& state)
 
     for (auto _ : state)
     {
-        const int read = buffer.readBlocking(output, numSamples);
+        int read = buffer.readBlocking(output, numSamples);
         benchmark::DoNotOptimize(read);
         benchmark::ClobberMemory();
     }
@@ -188,7 +188,7 @@ static void BM_DecimatingCaptureBuffer_ReadSnapshot(benchmark::State& state)
     int64_t tornReads = 0;
     for (auto _ : state)
     {
-        const auto result = buffer.readSnapshot(output, numSamples);
+        auto result = buffer.readSnapshot(output, numSamples);
         if (!result)
             ++tornReads;
         benchmark::DoNotOptimize(result);

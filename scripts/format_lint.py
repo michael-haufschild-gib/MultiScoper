@@ -98,9 +98,7 @@ def main() -> int:
             # treat that as PASS.
             if not batch_had_format_violation:
                 execution_errors.append(
-                    "clang-format exited {code} on batch starting at {path}\n"
-                    "  stdout: {out}\n"
-                    "  stderr: {err}".format(
+                    "clang-format exited {code} on batch starting at {path}\n  stdout: {out}\n  stderr: {err}".format(
                         code=proc.returncode,
                         path=batch[0],
                         out=proc.stdout.strip() or "(empty)",

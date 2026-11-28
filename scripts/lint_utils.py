@@ -15,11 +15,65 @@ from __future__ import annotations
 import re
 
 _RAW_STRING_OPEN = re.compile(r'(?:u8|u|U|L)?R"([^(\\\s]*)\(')
-_STRING_PREFIX = re.compile(r'(?:u8|u|U|L)')
+_STRING_PREFIX = re.compile(r"(?:u8|u|U|L)")
 
 
 def _is_identifier_char(ch: str) -> bool:
     return ch.isalnum() or ch == "_"
+
+
+def _blank(text: str) -> str:
+    """Spaces for every character but newlines, so line offsets survive."""
+    return re.sub(r"[^\n]", " ", text)
+
+
+def _comment_end(content: str, i: int) -> int | None:
+    """End of the // or /* */ comment starting at i, or None."""
+    if content.startswith("/*", i):
+        end = content.find("*/", i + 2)
+        return len(content) if end == -1 else end + 2
+    if content.startswith("//", i):
+        end = content.find("\n", i)
+        return len(content) if end == -1 else end
+    return None
+
+
+def _raw_string_end(content: str, i: int) -> int | None:
+    """End of the (optionally prefixed) raw string literal R"d(...)d" starting at i, or None."""
+    match = _RAW_STRING_OPEN.match(content, i)
+    if not match:
+        return None
+    close = f'){match.group(1)}"'
+    end = content.find(close, match.end())
+    return len(content) if end == -1 else end + len(close)
+
+
+def _quoted_end(content: str, i: int, allow_prefix: bool) -> int | None:
+    """End of the "..." or '...' literal starting at i, or None.
+
+    With allow_prefix an encoding prefix (u8, u, U, L) may precede the quote.
+    An unterminated literal ends at the newline, which stays in the output.
+    """
+    if content[i] not in "\"'uUL":
+        return None
+    prefix = _STRING_PREFIX.match(content, i) if allow_prefix else None
+    start = prefix.end() if prefix else i
+    n = len(content)
+    if start >= n or content[start] not in "\"'":
+        return None
+    quote = content[start]
+    j = start + 1
+    while j < n:
+        ch = content[j]
+        if ch == "\\" and j + 1 < n:
+            j += 2
+            continue
+        if ch == quote:
+            return j + 1
+        if ch == "\n":
+            return j
+        j += 1
+    return j
 
 
 def strip_comments_and_strings(content: str) -> str:
@@ -44,78 +98,44 @@ def strip_comments_and_strings(content: str) -> str:
     i = 0
     n = len(content)
     while i < n:
-        c = content[i]
-        c2 = content[i : i + 2]
-
-        # Block comment.
-        if c2 == "/*":
-            end = content.find("*/", i + 2)
-            if end == -1:
-                end = n
-            else:
-                end += 2
-            out.append(re.sub(r"[^\n]", " ", content[i:end]))
-            i = end
-            continue
-
-        # Line comment.
-        if c2 == "//":
-            end = content.find("\n", i)
-            if end == -1:
-                end = n
-            out.append(" " * (end - i))
-            i = end
-            continue
-
         prev_is_ident = i > 0 and _is_identifier_char(content[i - 1])
-
-        # Raw string literal (optionally prefixed).
-        if not prev_is_ident:
-            raw_match = _RAW_STRING_OPEN.match(content, i)
-            if raw_match:
-                delim = raw_match.group(1)
-                close = f"){delim}\""
-                end = content.find(close, raw_match.end())
-                if end == -1:
-                    end = n
-                else:
-                    end += len(close)
-                out.append(re.sub(r"[^\n]", " ", content[i:end]))
-                i = end
-                continue
-
-        # Prefixed non-raw literal: consume the prefix then let the
-        # regular string handler below take over.
-        if not prev_is_ident and c in ("u", "U", "L"):
-            prefix_match = _STRING_PREFIX.match(content, i)
-            if (
-                prefix_match
-                and prefix_match.end() < n
-                and content[prefix_match.end()] in ('"', "'")
-            ):
-                out.append(" " * (prefix_match.end() - i))
-                i = prefix_match.end()
-                c = content[i]
-
-        # Regular string or char literal.
-        if c in ('"', "'"):
-            quote = c
-            start = i
+        end = _comment_end(content, i)
+        if end is None and not prev_is_ident:
+            end = _raw_string_end(content, i)
+        if end is None:
+            end = _quoted_end(content, i, allow_prefix=not prev_is_ident)
+        if end is None:
+            out.append(content[i])
             i += 1
-            while i < n:
-                ch = content[i]
-                if ch == "\\" and i + 1 < n:
-                    i += 2
-                    continue
-                if ch == quote or ch == "\n":
-                    if ch == quote:
-                        i += 1
-                    break
-                i += 1
-            out.append(re.sub(r"[^\n]", " ", content[start:i]))
-            continue
-
-        out.append(c)
-        i += 1
-
+        else:
+            out.append(_blank(content[i:end]))
+            i = end
     return "".join(out)
+
+
+def string_literals(content: str) -> list[str]:
+    """The text inside each regular "..." literal, escapes as written.
+
+    Literals inside comments, raw strings and character literals are not
+    returned; the scan is the one strip_comments_and_strings() uses.
+    """
+    found: list[str] = []
+    i = 0
+    n = len(content)
+    while i < n:
+        prev_is_ident = i > 0 and _is_identifier_char(content[i - 1])
+        end = _comment_end(content, i)
+        if end is None and not prev_is_ident:
+            end = _raw_string_end(content, i)
+        if end is None:
+            end = _quoted_end(content, i, allow_prefix=not prev_is_ident)
+            if end is not None:
+                literal = content[i:end]
+                quote = next(k for k, ch in enumerate(literal) if ch in "\"'")
+                if literal[quote] == '"' and len(literal) > quote + 1 and literal.endswith('"'):
+                    found.append(literal[quote + 1 : -1])
+        if end is None:
+            i += 1
+        else:
+            i = end
+    return found

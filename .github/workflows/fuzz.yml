@@ -8,15 +8,16 @@ on:
 
 jobs:
   fuzz:
-    name: libFuzzer (LLVM 20)
+    name: libFuzzer (LLVM 23)
     runs-on: ubuntu-24.04
     # Crashes must fail the workflow.
     continue-on-error: false
-    timeout-minutes: 30
+    # Build (~10 min cold) + three 5-minute fuzz runs.
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -24,7 +25,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ninja-build
 
       - name: Setup ccache
-        uses: hendrikmuhs/ccache-action@v1.2
+        uses: hendrikmuhs/ccache-action@v1.2.26
         with:
           key: fuzz-${{ github.ref_name }}
           restore-keys: |
@@ -35,14 +36,15 @@ jobs:
           verbose: 2
 
       # Same pattern as the rtsan job in build_and_test.yml: mainline LLVM
-      # via apt.llvm.org, pinned to 20. Ubuntu's packaged clang does not ship
-      # a reliable libFuzzer runtime.
-      - name: Install LLVM 20
+      # via apt.llvm.org, pinned to the project's LLVM major (ADR-006: the
+      # same major as clang-tidy). Ubuntu's packaged clang does not ship a
+      # reliable libFuzzer runtime.
+      - name: Install LLVM 23
         run: |
           wget https://apt.llvm.org/llvm.sh
           chmod +x llvm.sh
-          sudo ./llvm.sh 20
-          sudo apt-get install -y clang-20 lld-20
+          sudo ./llvm.sh 23
+          sudo apt-get install -y clang-23 lld-23
 
       - name: Install JUCE dependencies
         run: |
@@ -59,6 +61,8 @@ jobs:
             libxinerama-dev \
             libxrandr-dev \
             libxrender-dev \
+            libxi-dev \
+            libegl-dev \
             libwebkit2gtk-4.1-dev \
             libglu1-mesa-dev \
             mesa-common-dev
@@ -67,14 +71,17 @@ jobs:
         run: |
           cmake -B build/fuzz -G Ninja \
             -DCMAKE_BUILD_TYPE=Debug \
-            -DCMAKE_C_COMPILER=clang-20 \
-            -DCMAKE_CXX_COMPILER=clang++-20 \
+            -DCMAKE_C_COMPILER=clang-23 \
+            -DCMAKE_CXX_COMPILER=clang++-23 \
             -DMULTISCOPER_BUILD_FUZZERS=ON \
             -DMULTISCOPER_BUILD_TESTS=OFF \
             -DMULTISCOPER_COPY_PLUGIN_AFTER_BUILD=OFF
 
       - name: Build fuzz_multiscoper_state_fromxml
         run: cmake --build build/fuzz --target fuzz_multiscoper_state_fromxml --parallel
+
+      - name: Build fuzz_multiscoper_state_roundtrip
+        run: cmake --build build/fuzz --target fuzz_multiscoper_state_roundtrip --parallel
 
       - name: Build fuzz_plugin_test_server_state
         run: cmake --build build/fuzz --target fuzz_plugin_test_server_state --parallel
@@ -89,6 +96,16 @@ jobs:
             -print_final_stats=1 \
             -artifact_prefix=artifacts/multiscoper_state/fuzz-
 
+      - name: Run fuzz_multiscoper_state_roundtrip (5 min)
+        working-directory: build/fuzz
+        run: |
+          mkdir -p artifacts/multiscoper_state_roundtrip
+          ./fuzz/fuzz_multiscoper_state_roundtrip \
+            ../../fuzz/corpus/multiscoper_state/ \
+            -max_total_time=300 \
+            -print_final_stats=1 \
+            -artifact_prefix=artifacts/multiscoper_state_roundtrip/fuzz-
+
       - name: Run fuzz_plugin_test_server_state (5 min)
         working-directory: build/fuzz
         run: |
@@ -101,7 +118,7 @@ jobs:
 
       - name: Upload crash artifacts
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fuzz-crashes
           path: |

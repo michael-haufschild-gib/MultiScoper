@@ -16,15 +16,13 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+from collections.abc import Sequence
 from pathlib import Path
-from typing import List, Sequence, Set, Tuple
 
 EXCLUDED_DIR_NAMES = {"build", ".git", ".serena", ".claude", "_deps"}
 
 # Matches lines like:  ${CMAKE_SOURCE_DIR}/src/core/Source.cpp
-CMAKE_SOURCE_RE = re.compile(
-    r"\$\{CMAKE_SOURCE_DIR\}/(\S+\.(?:cpp|mm))"
-)
+CMAKE_SOURCE_RE = re.compile(r"\$\{CMAKE_SOURCE_DIR\}/(\S+\.(?:cpp|mm))")
 
 # Platform-conditional blocks: if(APPLE) ... endif()
 # We track these to mark platform-specific sources
@@ -32,14 +30,14 @@ PLATFORM_IF_RE = re.compile(r"^\s*if\s*\(\s*(APPLE|WIN32|UNIX|LINUX)\s*\)")
 PLATFORM_ENDIF_RE = re.compile(r"^\s*endif\s*\(")
 
 
-def parse_sources_cmake(sources_cmake: Path) -> Tuple[List[str], List[str]]:
+def parse_sources_cmake(sources_cmake: Path) -> tuple[list[str], list[str]]:
     """Parse Sources.cmake and return (all_entries, duplicate_entries)."""
     content = sources_cmake.read_text(encoding="utf-8")
     lines = content.splitlines()
 
-    seen: Set[str] = set()
-    entries: List[str] = []
-    duplicates: List[str] = []
+    seen: set[str] = set()
+    entries: list[str] = []
+    duplicates: list[str] = []
 
     for line in lines:
         match = CMAKE_SOURCE_RE.search(line)
@@ -54,13 +52,13 @@ def parse_sources_cmake(sources_cmake: Path) -> Tuple[List[str], List[str]]:
     return entries, duplicates
 
 
-def find_cpp_files(root: Path, scan_dir: str) -> Set[str]:
+def find_cpp_files(root: Path, scan_dir: str) -> set[str]:
     """Find all .cpp and .mm files under a directory."""
     start = (root / scan_dir).resolve()
     if not start.exists():
         return set()
 
-    result: Set[str] = set()
+    result: set[str] = set()
     for path in start.rglob("*"):
         if not path.is_file():
             continue
@@ -74,9 +72,7 @@ def find_cpp_files(root: Path, scan_dir: str) -> Set[str]:
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Cross-reference .cpp files against Sources.cmake."
-    )
+    parser = argparse.ArgumentParser(description="Cross-reference .cpp files against Sources.cmake.")
     parser.add_argument(
         "--root",
         type=Path,
@@ -122,8 +118,7 @@ def main(argv: Sequence[str]) -> int:
 
     # Stale entries: in Sources.cmake but not on disk
     stale = sorted(
-        entry for entry in cmake_entries
-        if entry.startswith(args.scan_dir + "/") and not (root / entry).exists()
+        entry for entry in cmake_entries if entry.startswith(args.scan_dir + "/") and not (root / entry).exists()
     )
 
     print(f"  cmake entries: {len(cmake_entries)}")

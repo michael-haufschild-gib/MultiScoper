@@ -26,6 +26,9 @@
 #include <nlohmann/json.hpp>
 #include <string>
 
+// libFuzzer calls this by name and ships no header declaring it.
+extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size);
+
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
     // Replicate the handler contract: body may be empty; handlers fall back to

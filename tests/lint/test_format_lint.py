@@ -1,8 +1,8 @@
 """Unit tests for scripts/format_lint.py.
 
 Seeds a temporary tree with clang-format-conformant and non-conformant files
-and asserts the script's exit code and violation report. Skips the whole
-suite when clang-format is not available on PATH.
+and asserts the script's exit code and violation report. clang-format is
+required, as it is for the FormatLint gate itself.
 """
 
 from __future__ import annotations
@@ -12,7 +12,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import textwrap
 import unittest
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir, os.pardir))
@@ -20,8 +19,7 @@ SCRIPT = os.path.join(REPO_ROOT, "scripts", "format_lint.py")
 CLANG_FORMAT_CFG = os.path.join(REPO_ROOT, ".clang-format")
 
 
-def _have_clang_format() -> bool:
-    return shutil.which("clang-format") is not None
+CLANG_FORMAT = shutil.which("clang-format")
 
 
 def write(path: str, content: str) -> None:
@@ -35,8 +33,12 @@ def run_script(root: str, paths=("src",)):
     return subprocess.run(cmd, capture_output=True, text=True, check=False)
 
 
-@unittest.skipUnless(_have_clang_format(), "clang-format not available")
 class FormatLintTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if CLANG_FORMAT is None:
+            raise AssertionError("clang-format is required: brew install clang-format / apt-get install clang-format")
+
     def _seed_tree(self, tmp: str) -> None:
         # Copy the project's .clang-format so the temp tree uses identical rules.
         shutil.copy(CLANG_FORMAT_CFG, os.path.join(tmp, ".clang-format"))
@@ -48,7 +50,7 @@ class FormatLintTests(unittest.TestCase):
             # project's rules, then run the lint.
             src = os.path.join(tmp, "src", "ok.cpp")
             write(src, "int main()\n{\n    return 0;\n}\n")
-            subprocess.run(["clang-format", "-i", src], check=True)
+            subprocess.run([CLANG_FORMAT, "-i", src], check=True)
             result = run_script(tmp)
             self.assertEqual(result.returncode, 0, msg=result.stdout + result.stderr)
             self.assertIn("PASSED", result.stdout)

@@ -23,34 +23,62 @@ if [ -z "$REAL_NINJA" ]; then
     exit 1
 fi
 
-# Ninja is invoked from the build directory (CMake sets cwd)
+# The build directory is ninja's -C argument when given, otherwise the cwd.
 BUILD_DIR="${PWD}"
+PREV=""
+for arg in "$@"; do
+    if [ "$PREV" = "-C" ]; then
+        BUILD_DIR="$arg"
+    elif [[ "$arg" =~ ^-C(.+)$ ]]; then
+        BUILD_DIR="${BASH_REMATCH[1]}"
+    fi
+    PREV="$arg"
+done
+BUILD_DIR="$(cd "$BUILD_DIR" 2>/dev/null && pwd -P || echo "$BUILD_DIR")"
 PIDFILE="${BUILD_DIR}/.ninja.pid"
 
-# Kill previous build if still running
+# True when $1 is this process or one of its ancestors. A nested build (CMake
+# regenerating during a build runs juceaide/FetchContent builds) must never kill
+# the build that spawned it.
+is_self_or_ancestor() {
+    local pid=$$
+    while [ -n "$pid" ] && [ "$pid" -gt 1 ]; do
+        [ "$pid" = "$1" ] && return 0
+        pid="$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')"
+    done
+    return 1
+}
+
+# True when $1 is a live ninja process. The PID file outlives the build (exec below
+# replaces this shell, so no exit trap can remove it) and its PID may have been
+# reused by an unrelated process, which must not be touched.
+is_live_ninja() {
+    kill -0 "$1" 2>/dev/null || return 1
+    ps -o comm= -p "$1" 2>/dev/null | grep -q "ninja"
+}
+
+NESTED=false
 if [ -f "$PIDFILE" ]; then
-    old_pid=$(cat "$PIDFILE" 2>/dev/null || true)
-    if [ -n "$old_pid" ] && kill -0 "$old_pid" 2>/dev/null; then
+    old_pid="$(cat "$PIDFILE" 2>/dev/null || true)"
+    if [ -n "$old_pid" ] && is_self_or_ancestor "$old_pid"; then
+        NESTED=true
+    elif [ -n "$old_pid" ] && is_live_ninja "$old_pid"; then
         echo "[ninja-wrapper] Killing previous build (PID $old_pid)..." >&2
         # Kill the process group to catch clang children
         kill -- -"$old_pid" 2>/dev/null || kill "$old_pid" 2>/dev/null || true
         # Brief wait, then force-kill stragglers
         sleep 1
-        if kill -0 "$old_pid" 2>/dev/null; then
+        if is_live_ninja "$old_pid"; then
             kill -9 -- -"$old_pid" 2>/dev/null || kill -9 "$old_pid" 2>/dev/null || true
         fi
     fi
-    rm -f "$PIDFILE"
 fi
 
-# Record our PID so the next build can kill us
-echo $$ > "$PIDFILE"
-
-# Clean up PID file on exit (normal or signal)
-cleanup() {
-    rm -f "$PIDFILE"
-}
-trap cleanup EXIT
+# Record our PID (it becomes ninja's PID after exec) so the next build can stop us.
+# A nested build leaves the outer build's record in place.
+if [ "$NESTED" = false ]; then
+    echo $$ > "$PIDFILE"
+fi
 
 # Cap parallel jobs at 4 to prevent system overload (clang is memory-hungry).
 # This is enforced here so every build path (cmake --build, direct ninja) respects it.

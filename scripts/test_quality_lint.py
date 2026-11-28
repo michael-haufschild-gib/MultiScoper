@@ -11,6 +11,10 @@ instead of behavior:
       no subsequent behavioral assertions)
   3. Tests with only a single assertion (configurable)
 
+A call to a void helper defined in the same file counts as the
+assertions in that helper (GoogleTest "Using Assertions in
+Sub-routines"); an existence-only helper stays existence-only.
+
 Exit code 1 on any violation.
 """
 
@@ -19,13 +23,13 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterator, List, Optional, Sequence, Set, Tuple
 
 # Reuse the comment/string stripper with scripts/forbidden_patterns_lint.py.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from lint_utils import strip_comments_and_strings as _strip_comments_and_strings  # noqa: E402
+from lint_utils import strip_comments_and_strings as _strip_comments_and_strings
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -34,9 +38,7 @@ from lint_utils import strip_comments_and_strings as _strip_comments_and_strings
 EXCLUDED_DIR_NAMES = {"build", ".git", ".serena", ".claude", "_deps"}
 
 # Matches TEST(Suite, Name) or TEST_F(Fixture, Name) opening
-TEST_MACRO_RE = re.compile(
-    r"^\s*TEST(?:_F|_P)?\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)"
-)
+TEST_MACRO_RE = re.compile(r"^\s*TEST(?:_F|_P)?\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)")
 
 # All GTest assertion macros (EXPECT_* and ASSERT_*)
 ASSERTION_RE = re.compile(
@@ -48,7 +50,7 @@ ASSERTION_RE = re.compile(
 
 # Existence-only assertion patterns — these verify something EXISTS
 # but don't verify BEHAVIOR.
-EXISTENCE_PATTERNS: List[re.Pattern] = [
+EXISTENCE_PATTERNS: list[re.Pattern] = [
     # EXPECT_NE(x, nullptr) / ASSERT_NE(x, nullptr)
     re.compile(r"\b(?:EXPECT|ASSERT)_NE\s*\([^,]+,\s*nullptr\s*\)"),
     # EXPECT_NE(nullptr, x)
@@ -98,7 +100,7 @@ EXPECT_THAT_EXISTENCE_MATCHER_RE = re.compile(
 EXPECT_THAT_CALL_RE = re.compile(r"\b(?:EXPECT|ASSERT)_THAT\s*\(")
 
 
-def _split_expect_that_args(sanitized: str, call_start: int) -> Optional[Tuple[str, List[int], int]]:
+def _split_expect_that_args(sanitized: str, call_start: int) -> tuple[str, list[int], int] | None:
     """Given a buffer and the index of ``EXPECT_THAT``/``ASSERT_THAT``, walk
     balanced parens and return ``(body, depth1_commas, close_idx)`` where
     ``body`` is the full call text, ``depth1_commas`` are the absolute offsets
@@ -115,7 +117,7 @@ def _split_expect_that_args(sanitized: str, call_start: int) -> Optional[Tuple[s
     if open_paren == -1:
         return None
     depth = 0
-    commas: List[int] = []
+    commas: list[int] = []
     i = open_paren
     while i < len(sanitized):
         ch = sanitized[i]
@@ -155,9 +157,10 @@ def _expect_that_is_existence(sanitized: str, call_start: int) -> bool:
             return True
     return False
 
+
 # Tautological assertion patterns — assertions that can NEVER fail.
 # These are worse than shallow tests: they give false confidence.
-TAUTOLOGY_PATTERNS: List[re.Pattern] = [
+TAUTOLOGY_PATTERNS: list[re.Pattern] = [
     # EXPECT_EQ(x, x) — comparing a variable to itself
     re.compile(r"\b(?:EXPECT|ASSERT)_EQ\s*\(\s*(\w+(?:\.\w+)*)\s*,\s*\1\s*\)"),
     # EXPECT_TRUE(true) / EXPECT_FALSE(false)
@@ -216,9 +219,9 @@ class TestBody:
     suite: str
     name: str
     start_line: int
-    lines: List[str] = field(default_factory=list)
+    lines: list[str] = field(default_factory=list)
     raw_text: str = ""
-    _sanitized_text: Optional[str] = None
+    _sanitized_text: str | None = None
 
     @property
     def sanitized_text(self) -> str:
@@ -237,11 +240,11 @@ class TestBody:
 # ---------------------------------------------------------------------------
 
 
-def extract_test_bodies(path: Path) -> List[TestBody]:
+def extract_test_bodies(path: Path) -> list[TestBody]:
     """Extract individual TEST/TEST_F bodies from a file."""
     content = path.read_text(encoding="utf-8", errors="ignore")
     source_lines = content.splitlines()
-    tests: List[TestBody] = []
+    tests: list[TestBody] = []
 
     i = 0
     while i < len(source_lines):
@@ -256,7 +259,7 @@ def extract_test_bodies(path: Path) -> List[TestBody]:
         # Find the opening brace
         brace_depth = 0
         found_open = False
-        body_lines: List[str] = []
+        body_lines: list[str] = []
         j = i
 
         while j < len(source_lines):
@@ -297,6 +300,83 @@ def extract_test_bodies(path: Path) -> List[TestBody]:
 
 def count_assertions(body: TestBody) -> int:
     return len(ASSERTION_RE.findall(body.sanitized_text))
+
+
+# A file-local helper that asserts for the tests calling it, as GoogleTest's docs recommend for
+# repeated checks ("Using Assertions in Sub-routines"), e.g.
+#     void expectPoint(StereoFieldPoint point, float side, float mid) { EXPECT_FLOAT_EQ(point.side, side); ... }
+# Only void helpers qualify: a helper returning AssertionResult is asserted on with EXPECT_TRUE at the
+# call site, which counts already.
+HELPER_DEFINITION_RE = re.compile(r"(?m)^[ \t]*(?:static[ \t]+|inline[ \t]+)*void[ \t]+([A-Za-z_]\w*)[ \t]*\(")
+FUNCTION_BODY_OPEN_RE = re.compile(r"\s*(?:const\s*)?(?:noexcept\s*)?(?:override\s*)?\{")
+
+
+def _matching_close(text: str, start: int, opener: str, closer: str) -> int | None:
+    """Index of the bracket closing the one at ``start``, or None when the text ends first."""
+    depth = 0
+    for index in range(start, len(text)):
+        if text[index] == opener:
+            depth += 1
+        elif text[index] == closer:
+            depth -= 1
+            if depth == 0:
+                return index
+    return None
+
+
+def _function_body(text: str, open_paren: int) -> str | None:
+    """Body of the function whose parameter list opens at ``open_paren``; None for a declaration."""
+    close_paren = _matching_close(text, open_paren, "(", ")")
+    if close_paren is None:
+        return None
+    head = FUNCTION_BODY_OPEN_RE.match(text, close_paren + 1)
+    if head is None:
+        return None
+    open_brace = head.end() - 1
+    close_brace = _matching_close(text, open_brace, "{", "}")
+    return None if close_brace is None else text[open_brace + 1 : close_brace]
+
+
+def find_assertion_helpers(content: str) -> dict[str, bool]:
+    """Map each void helper defined in the file that asserts, itself or through another such
+    helper, to whether it checks behaviour (False: every check it makes is existence-only).
+    A call to one counts as the test's assertions."""
+    sanitized = _strip_comments_and_strings(content)
+    definitions: list[TestBody] = []
+    for match in HELPER_DEFINITION_RE.finditer(sanitized):
+        body = _function_body(sanitized, match.end() - 1)
+        if body is not None:
+            definitions.append(TestBody(suite="", name=match.group(1), start_line=0, raw_text=body))
+
+    helpers: dict[str, bool] = {}
+    changed = True
+    while changed:  # a helper may assert through helpers defined after it: settle the closure
+        changed = False
+        for helper in definitions:
+            calls = [name for name in helper_calls(helper, helpers) if name != helper.name]
+            asserts_itself = ASSERTION_RE.search(helper.sanitized_text) is not None
+            if not asserts_itself and not calls:
+                continue
+            behavioural = (asserts_itself and not is_existence_only(helper)) or any(helpers[name] for name in calls)
+            known = helpers.get(helper.name)
+            if known is None or (behavioural and not known):
+                helpers[helper.name] = behavioural or bool(known)
+                changed = True
+    return helpers
+
+
+def helper_calls(body: TestBody, helpers: Mapping[str, bool]) -> list[str]:
+    """Names of the assertion helpers the test calls, once per call."""
+    return [name for name in helpers for _ in re.finditer(rf"\b{re.escape(name)}\s*\(", body.sanitized_text)]
+
+
+def _only_existence_checks(body: TestBody, calls: Sequence[str], helpers: Mapping[str, bool]) -> bool:
+    """True when every check the test makes, directly or through helpers, is existence-only."""
+    if any(helpers[name] for name in calls):
+        return False
+    if ASSERTION_RE.search(body.sanitized_text):
+        return is_existence_only(body)
+    return bool(calls)
 
 
 def is_existence_only(body: TestBody) -> bool:
@@ -360,18 +440,20 @@ def has_behavioral_indicator(body: TestBody) -> bool:
     return has_assertion_behavioral_indicator(body) or has_method_call_indicator(body)
 
 
-def find_tautologies(body: TestBody) -> List[str]:
+def find_tautologies(body: TestBody) -> list[str]:
     """Return list of tautological assertion descriptions."""
-    found: List[str] = []
+    found: list[str] = []
     for pattern in TAUTOLOGY_PATTERNS:
         for match in pattern.finditer(body.sanitized_text):
             found.append(match.group().strip())
     return found
 
 
-def analyze_test(body: TestBody, min_assertions: int) -> Optional[Violation]:
-    """Analyze a single test body for quality violations."""
-    assertion_count = count_assertions(body)
+def analyze_test(body: TestBody, min_assertions: int, helpers: Mapping[str, bool] | None = None) -> Violation | None:
+    """Analyze a single test body for quality violations. ``helpers``: find_assertion_helpers of its file."""
+    helpers = helpers or {}
+    calls = helper_calls(body, helpers)
+    assertion_count = count_assertions(body) + len(calls)
 
     # Tautological assertions — always a violation, regardless of count
     tautologies = find_tautologies(body)
@@ -398,7 +480,7 @@ def analyze_test(body: TestBody, min_assertions: int) -> Optional[Violation]:
     # All assertions are existence-only. Only *assertion-class* behavioral
     # indicators (DEATH/THROW) excuse this — exercising a method without
     # asserting on its effect is still a shallow test.
-    if is_existence_only(body) and not has_assertion_behavioral_indicator(body):
+    if _only_existence_checks(body, calls, helpers) and not has_assertion_behavioral_indicator(body):
         return Violation(
             file="",
             line=body.start_line,
@@ -415,8 +497,7 @@ def analyze_test(body: TestBody, min_assertions: int) -> Optional[Violation]:
             line=body.start_line,
             suite=body.suite,
             name=body.name,
-            reason=f"only {assertion_count} assertion(s) "
-            f"(minimum {min_assertions}) — shallow test",
+            reason=f"only {assertion_count} assertion(s) (minimum {min_assertions}) — shallow test",
         )
 
     return None
@@ -427,9 +508,7 @@ def analyze_test(body: TestBody, min_assertions: int) -> Optional[Violation]:
 # ---------------------------------------------------------------------------
 
 
-def iter_test_files(
-    root: Path, scan_paths: Sequence[str]
-) -> Iterator[Path]:
+def iter_test_files(root: Path, scan_paths: Sequence[str]) -> Iterator[Path]:
     for relative in scan_paths:
         start = (root / relative).resolve()
         if not start.exists():
@@ -452,9 +531,7 @@ def iter_test_files(
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Detect shallow / vibecoded GoogleTest patterns."
-    )
+    parser = argparse.ArgumentParser(description="Detect shallow / vibecoded GoogleTest patterns.")
     parser.add_argument(
         "--root",
         type=Path,
@@ -486,7 +563,7 @@ def main(argv: Sequence[str]) -> int:
     args = parse_args(argv)
     root = args.root.resolve()
 
-    violations: List[Violation] = []
+    violations: list[Violation] = []
     scanned_tests = 0
     scanned_files = 0
 
@@ -502,18 +579,21 @@ def main(argv: Sequence[str]) -> int:
         scanned_files += 1
 
         relative = str(file_path.relative_to(root)) if file_path.is_relative_to(root) else str(file_path)
+        helpers = find_assertion_helpers(file_path.read_text(encoding="utf-8", errors="ignore"))
 
         for body in test_bodies:
             scanned_tests += 1
-            violation = analyze_test(body, args.min_assertions)
+            violation = analyze_test(body, args.min_assertions, helpers)
             if violation:
-                violations.append(Violation(
-                    file=relative,
-                    line=violation.line,
-                    suite=violation.suite,
-                    name=violation.name,
-                    reason=violation.reason,
-                ))
+                violations.append(
+                    Violation(
+                        file=relative,
+                        line=violation.line,
+                        suite=violation.suite,
+                        name=violation.name,
+                        reason=violation.reason,
+                    )
+                )
 
     print("Test quality lint configuration:")
     print(f"  root: {root}")

@@ -19,6 +19,9 @@
 #include <cstddef>
 #include <cstdint>
 
+// libFuzzer calls this by name and ships no header declaring it.
+extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size);
+
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
     // Guard juce::String::fromUTF8 against negative size cast. libFuzzer hands

@@ -13,15 +13,14 @@ Rules today:
      plugin affects other plugins loaded in the same DAW host and cannot be
      safely restored under multi-instance teardown. Use
      `Component::setLookAndFeel(&lookAndFeel_)` on the editor subtree
-     instead.  See ADR-014 (failure modes section) and the 2026-Q2 fix to
-     MultiScoperPluginEditor.
+     instead.  See the 2026-Q2 fix to MultiScoperPluginEditor.
 
   2. `setContinuousRepainting(true)` is forbidden everywhere except inside
      `src/ui/controllers/OpenGLLifecycleManager.cpp` (and is only
      permitted there for historical comparison in comments, not in code).
-     Reason: MultiScoper relies on signal-gated repainting to keep idle multi-
-     instance CPU cost near zero. Re-enabling continuous repainting
-     regresses that contract silently. See ADR-014.
+     Reason: MultiScoper relies on change-gated frame presentation to keep idle
+     multi-instance CPU cost near zero. Re-enabling continuous repainting
+     regresses that contract silently. See ADR-019.
 
 Exit code 1 on any violation, prints file:line + offending line and the
 rationale so reviewers don't have to guess.
@@ -34,15 +33,14 @@ import bisect
 import dataclasses
 import re
 import sys
-from pathlib import Path
 from collections.abc import Iterator, Sequence
-from typing import Optional
+from pathlib import Path
 
 # Share the comment/string stripper with scripts/test_quality_lint.py so any
 # parser edge-case fix lands in both linters simultaneously. The history here
 # is two near-copy state machines that drifted on raw-string handling.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from lint_utils import strip_comments_and_strings  # noqa: E402
+from lint_utils import strip_comments_and_strings
 
 EXCLUDED_DIR_NAMES = {"build", ".git", ".serena", ".claude", "_deps"}
 DEFAULT_EXTENSIONS = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".mm"}
@@ -66,8 +64,7 @@ RULES: list[ForbiddenRule] = [
         allow_files=frozenset(),
         rationale=(
             "Plugins must not mutate the JUCE process-global default LookAndFeel; "
-            "use Component::setLookAndFeel() on your editor subtree instead. "
-            "See ADR-014."
+            "use Component::setLookAndFeel() on your editor subtree instead."
         ),
     ),
     ForbiddenRule(
@@ -77,10 +74,10 @@ RULES: list[ForbiddenRule] = [
         pattern=re.compile(r"setContinuousRepainting\s*\(\s*true\s*\)"),
         allow_files=frozenset(),
         rationale=(
-            "Signal-gated repainting is a product decision (ADR-014). "
+            "Change-gated frame presentation is a product decision (ADR-019). "
             "Re-enabling continuous repainting regresses idle multi-instance "
-            "CPU cost. If you truly need per-frame redraws for a specific "
-            "effect, drive it with explicit forceRepaint() calls instead."
+            "CPU cost. If an effect needs more frames, request them through "
+            "GpuRenderCoordinator (forceRepaint() or the settle tail) instead."
         ),
     ),
     ForbiddenRule(
@@ -89,9 +86,7 @@ RULES: list[ForbiddenRule] = [
         # MULTISCOPER_LOG channel system and leak to the DAW's console, which some
         # hosts route to the user-visible log viewer. Use MULTISCOPER_LOG or DBG()
         # instead so logging stays category-gated and build-type-gated.
-        pattern=re.compile(
-            r"\b(?:std::c(?:out|err)\s*<<|std::printf\s*\(|printf\s*\(|fprintf\s*\()"
-        ),
+        pattern=re.compile(r"\b(?:std::c(?:out|err)\s*<<|std::printf\s*\(|printf\s*\(|fprintf\s*\()"),
         allow_files=frozenset(),
         rationale=(
             "Do not write to stdout/stderr directly from plugin code; the DAW "
@@ -136,9 +131,7 @@ def scan_file(path: Path, root: Path) -> list[Violation]:
         # Fail loudly instead of silently dropping the file from the scan.
         # Swallowing the error would let a permissions or encoding problem
         # hide a real violation and produce a false CI pass.
-        raise RuntimeError(
-            f"forbidden_patterns_lint: failed to read {path}: {exc}"
-        ) from exc
+        raise RuntimeError(f"forbidden_patterns_lint: failed to read {path}: {exc}") from exc
 
     # Strip out comments and string literals so rules don't self-trigger on
     # documentation explaining the rule itself.

@@ -69,6 +69,9 @@
 #   misc-no-recursion                         — too broad; recursion is valid in non-audio code
 #   performance-avoid-endl                    — not relevant for audio plugin (no iostream)
 #   bugprone-throwing-static-initialization   — JUCE static objects handle their own lifecycle
+#   readability-trailing-comma                — (LLVM 23) dictates list layout: a trailing comma
+#     makes clang-format put one element per line, a missing one lets it bin-pack. clang-format
+#     owns layout; the comma catches no bug.
 #
 # Toolchain bugs / false positives:
 #   bugprone-pointer-arithmetic-on-polymorphic-object — crashes clang-tidy 22.x on JUCE AST
@@ -144,13 +147,25 @@ Checks: >
   -readability-redundant-member-init,
   -readability-uppercase-literal-suffix,
   -readability-use-anyofallof,
+  -readability-trailing-comma,
 
 # ALL enabled checks are treated as errors — no warnings.
 WarningsAsErrors: '*'
 
 HeaderFilterRegex: 'include/.*\.h$'
+# Third-party headers fetched by CPM (rapidcheck, gtest, httplib, JUCE) live under
+# build/*/_deps; some have include/ directories, so the filter above alone would lint
+# them and let --fix edit vendored code.
+ExcludeHeaderFilterRegex: '/_deps/'
 
 CheckOptions:
+  # ── Bugprone ──
+
+  # Signed operands of bitwise operators (LLVM 23). A positive literal is never the
+  # problem (`epoch & 1` on a uint32_t is well defined); signed variables still are.
+  - key: bugprone-signed-bitwise.IgnorePositiveIntegerLiterals
+    value: true
+
   # ── Readability ──
 
   # Cognitive complexity: max 20 per function (stricter than McCabe CC —

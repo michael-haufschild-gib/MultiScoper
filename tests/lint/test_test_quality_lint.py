@@ -8,6 +8,7 @@ The goal is not to re-test the real repo (the ctest target does that);
 it is to pin the linter's behaviour against specific regressions that
 formatting could otherwise sneak past.
 """
+
 from __future__ import annotations
 
 import os
@@ -40,7 +41,7 @@ def run_script(root: str, paths=("tests",), min_assertions: int = 1):
     ]
     # S603: the executable is sys.executable and the script path is repo-fixed;
     # all other args come from hand-rolled fixtures in this file.
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         cmd,
         capture_output=True,
         text=True,
@@ -142,6 +143,99 @@ class TestQualityLintTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1, msg=result.stdout + result.stderr)
             self.assertIn("zero assertions", result.stdout)
 
+    def test_assertions_in_a_file_local_helper_count_for_the_caller(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            write(
+                os.path.join(tmp, "tests", "test_helper.cpp"),
+                """
+                #include <gtest/gtest.h>
+                namespace {
+                void expectPoint(Point point, float side, float mid)
+                {
+                    EXPECT_FLOAT_EQ(point.side, side);
+                    EXPECT_FLOAT_EQ(point.mid, mid);
+                }
+                }
+                TEST(HelperSuite, AssertsThroughHelper) {
+                    expectPoint(toStereoField(0.8f, 0.8f), 0.0f, 0.8f);
+                }
+                """,
+            )
+            result = run_script(tmp)
+            self.assertEqual(result.returncode, 0, msg=result.stdout + result.stderr)
+
+    def test_an_existence_only_helper_does_not_excuse_a_shallow_test(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            write(
+                os.path.join(tmp, "tests", "test_helper.cpp"),
+                """
+                #include <gtest/gtest.h>
+                static void expectMade(const Widget* widget) { EXPECT_NE(widget, nullptr); }
+                TEST(HelperSuite, OnlyChecksExistence) {
+                    expectMade(make());
+                }
+                """,
+            )
+            result = run_script(tmp)
+            self.assertEqual(result.returncode, 1, msg=result.stdout + result.stderr)
+            self.assertIn("existence-only", result.stdout)
+
+    def test_a_helper_that_asserts_through_other_helpers_counts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            write(
+                os.path.join(tmp, "tests", "test_helper.cpp"),
+                """
+                #include <gtest/gtest.h>
+                void expectSound(const Order& order)
+                {
+                    ASSERT_FALSE(order.empty());
+                    expectSorted(order);
+                }
+                void expectSorted(const Order& order) { EXPECT_TRUE(std::is_sorted(order.begin(), order.end())); }
+                TEST(HelperSuite, AssertsThroughNestedHelpers) {
+                    expectSound(makeOrder());
+                }
+                """,
+            )
+            result = run_script(tmp)
+            self.assertEqual(result.returncode, 0, msg=result.stdout + result.stderr)
+
+    def test_nested_existence_only_helpers_do_not_excuse_a_shallow_test(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            write(
+                os.path.join(tmp, "tests", "test_helper.cpp"),
+                """
+                #include <gtest/gtest.h>
+                void expectMade(const Widget* widget) { EXPECT_NE(widget, nullptr); }
+                void expectBoth(const Widget* a, const Widget* b) { expectMade(a); expectMade(b); }
+                TEST(HelperSuite, OnlyChecksExistenceTwice) {
+                    expectBoth(make(), make());
+                }
+                """,
+            )
+            result = run_script(tmp)
+            self.assertEqual(result.returncode, 1, msg=result.stdout + result.stderr)
+            self.assertIn("existence-only", result.stdout)
+
+    def test_a_helper_without_assertions_is_not_an_assertion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            write(
+                os.path.join(tmp, "tests", "test_helper.cpp"),
+                """
+                #include <gtest/gtest.h>
+                void prepare(Widget& widget) { widget.reset(); }
+                void expectReady(const Widget& widget);
+                TEST(HelperSuite, CallsOnlySetUp) {
+                    Widget widget;
+                    prepare(widget);
+                    expectReady(widget);
+                }
+                """,
+            )
+            result = run_script(tmp)
+            self.assertEqual(result.returncode, 1, msg=result.stdout + result.stderr)
+            self.assertIn("zero assertions", result.stdout)
+
     def test_catches_tautology(self):
         with tempfile.TemporaryDirectory() as tmp:
             write(
@@ -156,18 +250,6 @@ class TestQualityLintTests(unittest.TestCase):
             result = run_script(tmp)
             self.assertEqual(result.returncode, 1, msg=result.stdout + result.stderr)
             self.assertIn("tautological", result.stdout)
-
-    @unittest.skipUnless(
-        os.environ.get("MULTISCOPER_LINT_FULL_REPO") == "1",
-        "Full-repo scan is owned by the ctest target; "
-        "set MULTISCOPER_LINT_FULL_REPO=1 to opt in locally.",
-    )
-    def test_real_repo_passes(self):
-        # Opt-in only: the ctest target is the canonical repo-wide gate.
-        # Pinning this assertion here used to make unrelated shallow tests
-        # fail this unit file even when the linter itself was correct.
-        result = run_script(REPO_ROOT)
-        self.assertEqual(result.returncode, 0, msg=result.stdout + result.stderr)
 
 
 if __name__ == "__main__":

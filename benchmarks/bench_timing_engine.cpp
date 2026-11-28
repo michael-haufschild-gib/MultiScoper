@@ -78,7 +78,7 @@ static void BM_TimingEngine_Update(benchmark::State& state)
     {
         auto info = makePositionInfo(samplePos, bpm);
         engine.updateHostInfo(info);
-        const bool triggered = engine.processBlock(buffer);
+        bool triggered = engine.processBlock(buffer);
         benchmark::DoNotOptimize(triggered);
 
         samplePos += numSamples;

@@ -37,6 +37,8 @@ from pathlib import Path
 # through the exact path, where the normal approximation misrepresents
 # p-values by an order of magnitude.
 _EXACT_ENUMERATION_LIMIT = 200_000
+# A rank test needs at least two samples on each side.
+MIN_SAMPLES = 2
 
 
 def _rank_with_midranks(combined: list[tuple[float, str]]) -> list[float]:
@@ -96,7 +98,7 @@ def _normal_approx_mannwhitneyu_greater(x: list[float], y: list[float]) -> float
         tie_groups[v] = tie_groups.get(v, 0) + 1
     tie_correction = sum(t * (t * t - 1) for t in tie_groups.values())
     n = n1 + n2
-    if n < 2:
+    if n < MIN_SAMPLES:
         return 1.0
 
     mean = n1 * n2 / 2.0
@@ -115,11 +117,11 @@ def _pure_python_mannwhitneyu_greater(x: list[float], y: list[float]) -> float:
     Auto-selects between exact rank-subset enumeration (small n) and the
     normal approximation with tie correction (large n). The CI-typical
     shape of 3 current vs 50 baseline samples lands in the exact path;
-    the normal approximation at n1=3 misrepresents p-values by up to ~50×
+    the normal approximation at n1=3 misrepresents p-values by up to ~50x
     and silently turns the regression gate into a false-negative machine.
 
-    This is a stand-in for ``scipy.stats.mannwhitneyu(x, y, alternative='greater')``
-    so the script runs on minimal CI images without scipy installed.
+    Equivalent to ``scipy.stats.mannwhitneyu(x, y, alternative='greater')``
+    without the dependency.
     """
     if not x or not y:
         return 1.0
@@ -133,14 +135,9 @@ def _pure_python_mannwhitneyu_greater(x: list[float], y: list[float]) -> float:
 
 
 def _mannwhitneyu_greater(x: list[float], y: list[float]) -> float:
-    try:
-        from scipy.stats import mannwhitneyu  # type: ignore
-
-        if not x or not y:
-            return 1.0
-        return float(mannwhitneyu(x, y, alternative="greater").pvalue)
-    except ImportError:
-        return _pure_python_mannwhitneyu_greater(x, y)
+    # One implementation everywhere: the gate must not decide differently
+    # depending on whether scipy happens to be installed.
+    return _pure_python_mannwhitneyu_greater(x, y)
 
 
 def load_iteration_samples(path: Path, metric: str) -> dict[str, list[float]]:
@@ -183,7 +180,7 @@ def load_iteration_samples(path: Path, metric: str) -> dict[str, list[float]]:
     return out
 
 
-def main() -> int:
+def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", required=True, type=Path)
     parser.add_argument("--current", required=True, type=Path)
@@ -208,7 +205,106 @@ def main() -> int:
             "Filters 'statistically significant but economically negligible' noise."
         ),
     )
-    args = parser.parse_args()
+    return parser.parse_args()
+
+
+def median(values: list[float]) -> float:
+    if not values:
+        return 0.0
+    xs = sorted(values)
+    n = len(xs)
+    m = n // 2
+    return xs[m] if n % 2 else 0.5 * (xs[m - 1] + xs[m])
+
+
+def print_inputs(args: argparse.Namespace, baseline: dict, current: dict, shared: list[str]) -> None:
+    baseline_only = sorted(set(baseline) - set(current))
+    current_only = sorted(set(current) - set(baseline))
+    print("Benchmark comparison (Mann-Whitney U, one-sided, alternative='greater')")
+    print(f"  baseline: {args.baseline}")
+    print(f"  current:  {args.current}")
+    print(f"  metric:   {args.metric}")
+    print(f"  alpha:    {args.alpha} (family-wise, Bonferroni-corrected)")
+    print(f"  tolerance: {args.tolerance:.0%} median-over-baseline")
+    print(f"  shared benchmarks: {len(shared)}")
+    if baseline_only:
+        print(f"  only in baseline ({len(baseline_only)}): {baseline_only}")
+    if current_only:
+        print(f"  only in current ({len(current_only)}): {current_only}")
+
+
+def partition_comparable(
+    shared: list[str], baseline: dict, current: dict
+) -> tuple[list[str], list[tuple[str, int, int]]]:
+    """Split shared benchmarks into testable ones (>= 2 samples per side) and skipped ones.
+
+    Bonferroni correction is based on the TESTED count — skipped benchmarks
+    don't contribute to the family of hypotheses and must not shrink the
+    per-test cutoff (otherwise a misconfigured --benchmark_repetitions run
+    makes the gate artificially conservative and flips real regressions into
+    false negatives).
+    """
+    comparable: list[str] = []
+    skipped_small_n: list[tuple[str, int, int]] = []
+    for name in shared:
+        nb, nc = len(baseline[name]), len(current[name])
+        if nb < MIN_SAMPLES or nc < MIN_SAMPLES:
+            skipped_small_n.append((name, nb, nc))
+        else:
+            comparable.append(name)
+    return comparable, skipped_small_n
+
+
+def compare(comparable: list[str], baseline: dict, current: dict, args: argparse.Namespace):
+    """Returns (regressions, improvements) at the Bonferroni-corrected cutoff."""
+    alpha_per_test = args.alpha / len(comparable)
+    regressions: list[tuple[str, float, float, float]] = []
+    improvements: list[tuple[str, float, float]] = []
+    for name in comparable:
+        b = baseline[name]
+        c = current[name]
+        median_b = median(b)
+        rel = (median(c) - median_b) / median_b if median_b > 0 else 0.0
+        if rel >= args.tolerance:
+            p = _mannwhitneyu_greater(c, b)
+            if p < alpha_per_test:
+                regressions.append((name, rel, p, alpha_per_test))
+        elif rel <= -args.tolerance:
+            # Symmetric improvement reporting: median dropped by ≥ tolerance.
+            # Mann-Whitney in the other direction — baseline > current.
+            p = _mannwhitneyu_greater(b, c)
+            if p < alpha_per_test:
+                improvements.append((name, rel, p))
+    return regressions, improvements
+
+
+def report(skipped_small_n, regressions, improvements, alpha: float) -> int:
+    if skipped_small_n:
+        print(f"\nSKIPPED (insufficient samples, need >= {MIN_SAMPLES} per side): {len(skipped_small_n)}")
+        for name, nb, nc in skipped_small_n:
+            print(f"  {name}: baseline n={nb}, current n={nc}")
+
+    if improvements:
+        print("\nIMPROVEMENTS:")
+        for name, rel, p in improvements:
+            print(f"  {name}: median {rel:.1%}  p={p:.2e}")
+
+    if regressions:
+        print("\nREGRESSIONS:")
+        for name, rel, p, cutoff in regressions:
+            print(f"  {name}: median +{rel:.1%}  p={p:.2e} < {cutoff:.2e}")
+        print(f"\nFAILED: {len(regressions)} regression(s) at alpha={alpha}.")
+        return 1
+
+    if improvements:
+        print(f"\nPASSED: no regressions. {len(improvements)} improvement(s) detected.")
+    else:
+        print("\nPASSED: no regressions.")
+    return 0
+
+
+def main() -> int:
+    args = parse_args()
 
     try:
         baseline = load_iteration_samples(args.baseline, args.metric)
@@ -228,20 +324,7 @@ def main() -> int:
         return 2
 
     shared = sorted(set(baseline) & set(current))
-    baseline_only = sorted(set(baseline) - set(current))
-    current_only = sorted(set(current) - set(baseline))
-
-    print("Benchmark comparison (Mann-Whitney U, one-sided, alternative='greater')")
-    print(f"  baseline: {args.baseline}")
-    print(f"  current:  {args.current}")
-    print(f"  metric:   {args.metric}")
-    print(f"  alpha:    {args.alpha} (family-wise, Bonferroni-corrected)")
-    print(f"  tolerance: {args.tolerance:.0%} median-over-baseline")
-    print(f"  shared benchmarks: {len(shared)}")
-    if baseline_only:
-        print(f"  only in baseline ({len(baseline_only)}): {baseline_only}")
-    if current_only:
-        print(f"  only in current ({len(current_only)}): {current_only}")
+    print_inputs(args, baseline, current, shared)
 
     if not shared:
         # Distinguish truly-empty inputs from the "renamed / mis-keyed suite"
@@ -258,36 +341,13 @@ def main() -> int:
         print("PASSED: no shared benchmarks to compare.")
         return 0
 
-    def median(values: list[float]) -> float:
-        if not values:
-            return 0.0
-        xs = sorted(values)
-        n = len(xs)
-        m = n // 2
-        return xs[m] if n % 2 else 0.5 * (xs[m - 1] + xs[m])
-
-    # Partition shared benchmarks into those we can actually test (>= 2 samples
-    # per side) and those that must be skipped. Bonferroni correction is based
-    # on the TESTED count — skipped benchmarks don't contribute to the family
-    # of hypotheses and must not shrink the per-test cutoff (otherwise a
-    # misconfigured --benchmark_repetitions run makes the gate artificially
-    # conservative and flips real regressions into false negatives).
-    comparable: list[str] = []
-    skipped_small_n: list[tuple[str, int, int]] = []
-    for name in shared:
-        b = baseline[name]
-        c = current[name]
-        if len(b) < 2 or len(c) < 2:
-            skipped_small_n.append((name, len(b), len(c)))
-            continue
-        comparable.append(name)
-
+    comparable, skipped_small_n = partition_comparable(shared, baseline, current)
     # Guard: if every shared benchmark is skipped for small-n, the gate
     # would silently exit 0 after printing SKIPPED. That turns a misconfigured
     # --benchmark_repetitions run into a free pass. Treat it as an input error.
     if not comparable:
         print(
-            "FAILED: shared benchmarks found, but none have >= 2 samples on "
+            f"FAILED: shared benchmarks found, but none have >= {MIN_SAMPLES} samples on "
             "both sides; cannot run statistical comparison.",
             file=sys.stderr,
         )
@@ -295,50 +355,8 @@ def main() -> int:
             print(f"  {name}: baseline n={nb}, current n={nc}", file=sys.stderr)
         return 2
 
-    alpha_per_test = args.alpha / len(comparable)
-
-    regressions: list[tuple[str, float, float, float]] = []
-    improvements: list[tuple[str, float, float]] = []
-    for name in comparable:
-        b = baseline[name]
-        c = current[name]
-        median_b = median(b)
-        median_c = median(c)
-        rel = (median_c - median_b) / median_b if median_b > 0 else 0.0
-
-        if rel >= args.tolerance:
-            p = _mannwhitneyu_greater(c, b)
-            if p < alpha_per_test:
-                regressions.append((name, rel, p, alpha_per_test))
-        elif rel <= -args.tolerance:
-            # Symmetric improvement reporting: median dropped by ≥ tolerance.
-            # Mann-Whitney in the other direction — baseline > current.
-            p = _mannwhitneyu_greater(b, c)
-            if p < alpha_per_test:
-                improvements.append((name, rel, p))
-
-    if skipped_small_n:
-        print(f"\nSKIPPED (insufficient samples, need >= 2 per side): {len(skipped_small_n)}")
-        for name, nb, nc in skipped_small_n:
-            print(f"  {name}: baseline n={nb}, current n={nc}")
-
-    if improvements:
-        print("\nIMPROVEMENTS:")
-        for name, rel, p in improvements:
-            print(f"  {name}: median {rel:.1%}  p={p:.2e}")
-
-    if regressions:
-        print("\nREGRESSIONS:")
-        for name, rel, p, cutoff in regressions:
-            print(f"  {name}: median +{rel:.1%}  p={p:.2e} < {cutoff:.2e}")
-        print(f"\nFAILED: {len(regressions)} regression(s) at alpha={args.alpha}.")
-        return 1
-
-    if improvements:
-        print(f"\nPASSED: no regressions. {len(improvements)} improvement(s) detected.")
-    else:
-        print("\nPASSED: no regressions.")
-    return 0
+    regressions, improvements = compare(comparable, baseline, current, args)
+    return report(skipped_small_n, regressions, improvements, args.alpha)
 
 
 if __name__ == "__main__":

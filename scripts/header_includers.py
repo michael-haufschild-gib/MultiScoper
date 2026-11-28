@@ -22,6 +22,7 @@ in well under 2 seconds by:
   * resolving #includes against the per-TU -I list and the repo include/ root,
   * only recursing into headers that live inside the repo include/ tree.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -30,12 +31,11 @@ import os
 import re
 import shlex
 import sys
-from typing import Dict, FrozenSet, Iterable, List, Optional, Set, Tuple
 
 INCLUDE_RE = re.compile(r'^\s*#\s*include\s*["<]([^">]+)[">]')
 
 
-def parse_args(argv: List[str]) -> argparse.Namespace:
+def parse_args(argv: list[str]) -> argparse.Namespace:
     p = argparse.ArgumentParser(
         prog="header_includers.py",
         description=(
@@ -44,24 +44,19 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
             "authoritative include-graph source."
         ),
     )
-    p.add_argument("--compile-db", required=True,
-                   help="Path to compile_commands.json")
-    p.add_argument("--repo-root", required=True,
-                   help="Repo root (used to produce relative output paths)")
-    p.add_argument("--headers", nargs="+", required=True,
-                   help="Repo-relative header paths to search for (e.g. "
-                        "include/core/Foo.h)")
+    p.add_argument("--compile-db", required=True, help="Path to compile_commands.json")
+    p.add_argument("--repo-root", required=True, help="Repo root (used to produce relative output paths)")
+    p.add_argument(
+        "--headers", nargs="+", required=True, help="Repo-relative header paths to search for (e.g. include/core/Foo.h)"
+    )
     return p.parse_args(argv)
 
 
-def extract_include_dirs(entry: dict) -> List[str]:
+def extract_include_dirs(entry: dict) -> list[str]:
     """Return absolute -I include directories from a compile_commands entry."""
-    if "arguments" in entry:
-        args = list(entry["arguments"])
-    else:
-        args = shlex.split(entry.get("command", ""))
+    args = list(entry["arguments"]) if "arguments" in entry else shlex.split(entry.get("command", ""))
     directory = entry.get("directory", "")
-    out: List[str] = []
+    out: list[str] = []
     i = 0
     while i < len(args):
         a = args[i]
@@ -76,7 +71,7 @@ def extract_include_dirs(entry: dict) -> List[str]:
             i += 2
             continue
         elif a.startswith("-isystem"):
-            out.append(_abs(a[len("-isystem"):], directory))
+            out.append(_abs(a[len("-isystem") :], directory))
         i += 1
     return out
 
@@ -87,13 +82,13 @@ def _abs(path: str, base: str) -> str:
     return os.path.normpath(os.path.join(base, path))
 
 
-def read_includes(path: str) -> List[str]:
+def read_includes(path: str) -> list[str]:
     try:
-        with open(path, "r", encoding="utf-8", errors="replace") as f:
+        with open(path, encoding="utf-8", errors="replace") as f:
             text = f.read()
     except OSError:
         return []
-    out: List[str] = []
+    out: list[str] = []
     for line in text.splitlines():
         m = INCLUDE_RE.match(line)
         if m:
@@ -104,9 +99,9 @@ def read_includes(path: str) -> List[str]:
 def resolve_include(
     spec: str,
     includer_dir: str,
-    search_dirs: Tuple[str, ...],
+    search_dirs: tuple[str, ...],
     include_root: str,
-) -> Optional[str]:
+) -> str | None:
     """Resolve an #include spec to an absolute path inside include_root or None."""
     # Try quoted-include semantics first: relative to includer dir.
     candidates = [os.path.join(includer_dir, spec)]
@@ -128,28 +123,23 @@ def _under(path: str, root: str) -> bool:
 
 def collect_transitive_headers(
     start_file: str,
-    search_dirs: Tuple[str, ...],
+    search_dirs: tuple[str, ...],
     include_root: str,
-    header_cache: Dict[str, FrozenSet[str]],
-) -> FrozenSet[str]:
+    header_cache: dict[str, frozenset[str]],
+) -> frozenset[str]:
     """Return the set of absolute header paths (under include_root) transitively
     reachable from start_file via #include directives. Cached per-file."""
     if start_file in header_cache:
         return header_cache[start_file]
 
-    # Iterative DFS with cycle guard; populate cache for every node touched.
-    # Use memoization only for headers (files under include_root); TUs are not
-    # reused, but caching them is harmless.
-    stack: List[str] = [start_file]
-    visiting: Set[str] = set()
-    # Per-node accumulated result.
-    result: Dict[str, Set[str]] = {}
-    order: List[str] = []
+    # Iterative DFS with a seen-set (cycle guard); the cache is populated for
+    # every node touched. TUs are not reused, but caching them is harmless.
+    order: list[str] = []
 
     # Two-pass approach: compute direct includes for each node, then fold.
-    direct: Dict[str, List[str]] = {}
-    seen: Set[str] = set()
-    dfs_stack: List[str] = [start_file]
+    direct: dict[str, list[str]] = {}
+    seen: set[str] = set()
+    dfs_stack: list[str] = [start_file]
     while dfs_stack:
         node = dfs_stack.pop()
         if node in seen:
@@ -157,7 +147,7 @@ def collect_transitive_headers(
         seen.add(node)
         order.append(node)
         includer_dir = os.path.dirname(node)
-        resolved: List[str] = []
+        resolved: list[str] = []
         for spec in read_includes(node):
             r = resolve_include(spec, includer_dir, search_dirs, include_root)
             if r is not None:
@@ -166,10 +156,10 @@ def collect_transitive_headers(
                     dfs_stack.append(r)
         direct[node] = resolved
 
-    # Fold: each node's full set = its direct includes ∪ those of each direct.
+    # Fold: each node's full set = its direct includes plus those of each direct one.
     # Process nodes in reverse discovery order and compute fixed point with
     # cycle-safe accumulation.
-    full: Dict[str, Set[str]] = {n: set() for n in order}
+    full: dict[str, set[str]] = {n: set() for n in order}
     # Initialize with direct includes.
     for n in order:
         full[n].update(direct[n])
@@ -192,49 +182,45 @@ def collect_transitive_headers(
     return header_cache[start_file]
 
 
-def main(argv: List[str]) -> int:
+def main(argv: list[str]) -> int:
     args = parse_args(argv)
     compile_db = os.path.abspath(args.compile_db)
     repo_root = os.path.abspath(args.repo_root)
     if not os.path.isfile(compile_db):
-        print(f"header_includers: compile-db not found: {compile_db}",
-              file=sys.stderr)
+        print(f"header_includers: compile-db not found: {compile_db}", file=sys.stderr)
         return 2
 
     try:
-        with open(compile_db, "r", encoding="utf-8") as f:
+        with open(compile_db, encoding="utf-8") as f:
             db = json.load(f)
     except (OSError, ValueError) as e:
-        print(f"header_includers: failed to read {compile_db}: {e}",
-              file=sys.stderr)
+        print(f"header_includers: failed to read {compile_db}: {e}", file=sys.stderr)
         return 2
 
     include_root = os.path.join(repo_root, "include")
     src_root = os.path.join(repo_root, "src")
 
     # Canonicalize staged headers to absolute paths under include_root.
-    staged_abs: Set[str] = set()
+    staged_abs: set[str] = set()
     for h in args.headers:
         p = h if os.path.isabs(h) else os.path.join(repo_root, h)
         staged_abs.add(os.path.normpath(p))
 
-    header_cache: Dict[str, FrozenSet[str]] = {}
-    hits: Set[str] = set()
+    header_cache: dict[str, frozenset[str]] = {}
+    hits: set[str] = set()
 
     for entry in db:
         tu = entry.get("file", "")
         if not tu:
             continue
-        tu_abs = os.path.normpath(
-            tu if os.path.isabs(tu) else os.path.join(entry.get("directory", ""), tu))
+        tu_abs = os.path.normpath(tu if os.path.isabs(tu) else os.path.join(entry.get("directory", ""), tu))
         # Only consider TUs under the repo's src/ tree.
         if not _under(tu_abs, src_root):
             continue
         if not tu_abs.endswith(".cpp"):
             continue
         search_dirs = tuple(extract_include_dirs(entry))
-        reachable = collect_transitive_headers(
-            tu_abs, search_dirs, include_root, header_cache)
+        reachable = collect_transitive_headers(tu_abs, search_dirs, include_root, header_cache)
         if reachable & staged_abs:
             hits.add(os.path.relpath(tu_abs, repo_root))
 

@@ -6,12 +6,14 @@ set(MULTISCOPER_SOURCES
     ${CMAKE_SOURCE_DIR}/src/plugin/PluginProcessor.cpp
     ${CMAKE_SOURCE_DIR}/src/plugin/PluginProcessorState.cpp
     ${CMAKE_SOURCE_DIR}/src/plugin/PluginEditor.cpp
+    ${CMAKE_SOURCE_DIR}/src/plugin/PluginEditorDisplay.cpp
     ${CMAKE_SOURCE_DIR}/src/plugin/PluginEditorSidebarHandlers.cpp
     ${CMAKE_SOURCE_DIR}/src/plugin/PluginFactory.cpp
 
     # Core (business logic)
     ${CMAKE_SOURCE_DIR}/src/core/InstanceRegistry.cpp
     ${CMAKE_SOURCE_DIR}/src/core/SharedCaptureBuffer.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/FrozenCaptureBuffer.cpp
     ${CMAKE_SOURCE_DIR}/src/core/SharedCaptureBufferAnalysis.cpp
     ${CMAKE_SOURCE_DIR}/src/core/DecimatingCaptureBuffer.cpp
     ${CMAKE_SOURCE_DIR}/src/core/DecimatingCaptureBufferQueries.cpp
@@ -21,7 +23,8 @@ set(MULTISCOPER_SOURCES
     ${CMAKE_SOURCE_DIR}/src/core/MultiScoperStateLayout.cpp
     ${CMAKE_SOURCE_DIR}/src/core/SchemaMigration.cpp
     ${CMAKE_SOURCE_DIR}/src/core/GlobalPreferences.cpp
-    ${CMAKE_SOURCE_DIR}/src/core/Source.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/SourceId.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/SourceActivity.cpp
     ${CMAKE_SOURCE_DIR}/src/core/Oscillator.cpp
     ${CMAKE_SOURCE_DIR}/src/core/Pane.cpp
     ${CMAKE_SOURCE_DIR}/src/core/PaneLayoutManager.cpp
@@ -30,6 +33,8 @@ set(MULTISCOPER_SOURCES
     ${CMAKE_SOURCE_DIR}/src/core/dsp/SignalProcessor.cpp
     ${CMAKE_SOURCE_DIR}/src/core/dsp/TimingEngine.cpp
     ${CMAKE_SOURCE_DIR}/src/core/dsp/TimingEngineSerialization.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/dsp/TriggerLocator.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/dsp/StereoField.cpp
 
     # Core Analysis
     ${CMAKE_SOURCE_DIR}/src/core/analysis/AnalysisEngine.cpp
@@ -40,12 +45,14 @@ set(MULTISCOPER_SOURCES
     ${CMAKE_SOURCE_DIR}/src/rendering/Framebuffer.cpp
     ${CMAKE_SOURCE_DIR}/src/rendering/FramebufferPool.cpp
     ${CMAKE_SOURCE_DIR}/src/rendering/GridRenderer.cpp
+    ${CMAKE_SOURCE_DIR}/src/rendering/GoniometerGeometry.cpp
     ${CMAKE_SOURCE_DIR}/src/rendering/RenderEngine.cpp
     ${CMAKE_SOURCE_DIR}/src/rendering/RenderEngineWaveforms.cpp
     ${CMAKE_SOURCE_DIR}/src/rendering/ShaderRegistry.cpp
     ${CMAKE_SOURCE_DIR}/src/rendering/WaveformGLRenderer.cpp
     ${CMAKE_SOURCE_DIR}/src/rendering/WaveformGLRendererPainting.cpp
     ${CMAKE_SOURCE_DIR}/src/rendering/WaveformRenderState.cpp
+    ${CMAKE_SOURCE_DIR}/src/rendering/TraceBand.cpp
     ${CMAKE_SOURCE_DIR}/src/rendering/WaveformShader.cpp
     ${CMAKE_SOURCE_DIR}/src/rendering/VisualConfiguration.cpp
     ${CMAKE_SOURCE_DIR}/src/rendering/VisualConfigurationSerialization.cpp
@@ -88,18 +95,12 @@ set(MULTISCOPER_SOURCES
     ${CMAKE_SOURCE_DIR}/src/ui/components/MultiScoperSliderInteraction.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/components/MagneticSnapController.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/components/MultiScoperCheckbox.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/components/MultiScoperRadioButton.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/components/MultiScoperRadioButtonPainting.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/components/MultiScoperRadioButtonInteraction.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/components/MultiScoperDropdown.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/components/MultiScoperDropdownInteraction.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/components/MultiScoperDropdownPopup.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/components/MultiScoperDropdownPopupEvents.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/components/MultiScoperTabs.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/components/MultiScoperTabsPainting.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/components/MultiScoperAccordion.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/components/MultiScoperAccordionSection.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/components/MultiScoperBadge.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/components/SectionHeader.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/components/MultiScoperModal.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/components/MultiScoperModalAlert.cpp
@@ -107,9 +108,7 @@ set(MULTISCOPER_SOURCES
     ${CMAKE_SOURCE_DIR}/src/ui/components/MultiScoperColorSwatches.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/components/MultiScoperColorPicker.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/components/MultiScoperColorPickerCalc.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/components/MultiScoperMeterBar.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/components/SegmentedButtonBar.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/components/UIAudioFeedback.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/components/PaneSelectorComponent.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/components/InlineEditLabel.cpp
 
@@ -122,11 +121,13 @@ set(MULTISCOPER_SOURCES
     ${CMAKE_SOURCE_DIR}/src/ui/panels/StatusBarComponent.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/panels/SourceSelectorComponent.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/panels/SourceListItem.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/panels/SourceItemComponent.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/panels/WaveformComponent.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/panels/WaveformComponentRendering.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/panels/WaveformComponentReadout.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/panels/WaveformPresenter.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/panels/SoftwareGridRenderer.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/panels/CorrelationMeter.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/panels/TriggerIndicator.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/panels/TimingPresenter.cpp
 
     # UI (dialogs)
@@ -166,6 +167,7 @@ set(MULTISCOPER_SOURCES
     ${CMAKE_SOURCE_DIR}/src/ui/layout/pane/overlays/PaneOverlay.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/layout/pane/overlays/StatsOverlay.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/layout/pane/overlays/CrosshairOverlay.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/layout/pane/overlays/HistoryTimeline.cpp
 
     # UI (theme)
     ${CMAKE_SOURCE_DIR}/src/ui/theme/ThemeManager.cpp

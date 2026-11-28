@@ -4,15 +4,15 @@
     <Oscillator id="osc-1" sourceId="src-a" name="オシレーター" paneId="pane-1" order="0"
                 processingMode="0" colour="ffff0000" opacity="1.0" visible="1"
                 schemaVersion="2" oscillatorState="1" lineWidth="1.5"
-                timeWindow="100.0" persistence="0.0" shaderId="basic"/>
+                timeWindow="100.0" persistence="0.0" visualPresetId="vector_scope"/>
     <Oscillator id="osc-2" sourceId="src-b" name="Осциллятор-Ω" paneId="pane-1" order="1"
                 processingMode="0" colour="ff00ff00" opacity="1.0" visible="1"
                 schemaVersion="2" oscillatorState="1" lineWidth="1.5"
-                timeWindow="100.0" persistence="0.0" shaderId="basic"/>
+                timeWindow="100.0" persistence="0.0" visualPresetId="default"/>
     <Oscillator id="osc-3" sourceId="src-c" name="🔊-emoji-🎛" paneId="pane-1" order="2"
                 processingMode="0" colour="ff0000ff" opacity="1.0" visible="1"
                 schemaVersion="2" oscillatorState="1" lineWidth="1.5"
-                timeWindow="100.0" persistence="0.0" shaderId="basic"/>
+                timeWindow="100.0" persistence="0.0" visualPresetId="neon_glow"/>
   </Oscillators>
   <Panes>
     <Pane id="pane-1" orderIndex="0" collapsed="0" name="Pañé—①"

@@ -1,0 +1,46 @@
+# Ruff — the Python lint gate (ctest PythonLint/PythonFormatLint, pre-commit, CI).
+# Every enabled rule is an error; there is no warning tier.
+# Run: uvx ruff@0.17.6 check . && uvx ruff@0.17.6 format --check .
+# The pin below is the single source of truth: CMake, the pre-commit hook and CI
+# all read it, and any other Ruff version refuses to run against this config.
+required-version = "==0.17.6"
+line-length = 120
+target-version = "py311"  # CI's interpreter (.github/workflows/build_and_test.yml)
+extend-exclude = ["build", "logs", "tests/e2e/.venv"]
+
+[lint]
+select = [
+    "E", "W",  # pycodestyle
+    "F",       # pyflakes: unused names, undefined names
+    "B",       # bugbear: loop-variable capture, mutable defaults
+    "UP",      # pyupgrade to 3.11 idioms
+    "SIM",     # simplifications
+    "I",       # import order
+    "RUF",     # ruff-specific correctness
+    "PL",      # pylint
+    "S",       # bandit security
+    "C4",      # comprehensions
+    "PIE",
+    "PT",      # pytest style
+    "RET",
+    "ARG",     # unused arguments
+]
+ignore = [
+    # subprocess with an argument list (no shell). S602/S604/S605 still catch shell use.
+    "S603",
+]
+
+# Same function-size limits as the C++ clang-tidy gate (.clang-tidy readability-function-size).
+[lint.pylint]
+max-branches = 15
+max-statements = 50
+max-returns = 6
+max-args = 8
+
+[lint.per-file-ignores]
+# Tests assert by design, and the expected values in assertions are the point of a test.
+"tests/**" = ["S101", "PLR2004"]
+# pytest fixtures are requested for their side effects (editor open, transport playing).
+"tests/e2e/**" = ["ARG001", "ARG002"]
+# The lint-script tests use unittest.TestCase, not pytest.
+"tests/lint/**" = ["PT"]

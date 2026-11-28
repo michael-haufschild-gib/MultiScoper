@@ -4,10 +4,12 @@
 
 enable_testing()
 
+# Third-party packages are SYSTEM: their headers are not ours to warn about or lint.
 CPMAddPackage(
     NAME googletest
     GITHUB_REPOSITORY google/googletest
-    GIT_TAG v1.17.0
+    GIT_TAG v1.18.0
+    SYSTEM YES
 )
 
 # rapidcheck — property-based testing, test-only dependency.
@@ -20,13 +22,14 @@ CPMAddPackage(
 # See docs/decisions/006-dependency-pinning.md (policy) and
 # docs/decisions/011-property-based-dsp-tests.md (scope and review cadence).
 #
-# Pin date: 2024-09 (emil-e/rapidcheck HEAD at time of introduction).
+# Pin date: 2026-10 (emil-e/rapidcheck HEAD, PR #348).
 # Review cadence: quarterly, per docs/decisions/006-dependency-pinning.md.
 CPMAddPackage(
     NAME rapidcheck
     GITHUB_REPOSITORY emil-e/rapidcheck
-    GIT_TAG ff6af6fc683159deb51c543b065eba14dfcf329b
+    GIT_TAG 2c3c4365aca21ef4e612768fdc95b1ce8b39a651
     OPTIONS "RC_ENABLE_GTEST ON"
+    SYSTEM YES
 )
 
 # Test source files
@@ -35,12 +38,25 @@ set(MULTISCOPER_TEST_SOURCES
     tests/test_signal_processor.cpp
     tests/test_signal_processor_edge.cpp
     tests/test_signal_processor_stereo_mode.cpp
+    tests/test_trigger_locator.cpp
+    tests/test_stereo_field.cpp
+    tests/test_goniometer_geometry.cpp
+    tests/test_color_space.cpp
+    tests/test_gpu_fallback.cpp
+    tests/test_editor_session_recall.cpp
+    tests/test_theme_editor_entry.cpp
+    tests/test_waveform_component_goniometer.cpp
+    tests/test_trigger_indicator.cpp
+    tests/test_waveform_lanes.cpp
+    tests/test_trace_band.cpp
+    tests/test_frame_pacer.cpp
+    tests/test_opengl_lifecycle_manager.cpp
+    tests/test_waveform_presenter_goniometer.cpp
+    tests/test_plugin_editor_trigger.cpp
 
     # Core entity tests - split for better isolation
     tests/test_source_id.cpp
-    tests/test_source_state.cpp
-    tests/test_source_ownership.cpp
-    tests/test_source_buffer.cpp
+    tests/test_source_activity.cpp
     tests/test_instance_registry_crud.cpp
     tests/test_instance_registry_sync.cpp
     tests/test_instance_registry_lifecycle.cpp
@@ -82,6 +98,7 @@ set(MULTISCOPER_TEST_SOURCES
     tests/test_timing_config_serialization.cpp
     tests/test_timing_config_validation.cpp
     tests/test_timing_engine.cpp
+    tests/test_timing_engine_trigger.cpp
     tests/test_timing_engine_host.cpp
     tests/test_timing_engine_host_edge.cpp
     tests/test_timing_engine_serialization.cpp
@@ -98,6 +115,7 @@ set(MULTISCOPER_TEST_SOURCES
     tests/test_capture_quality_config_edge.cpp
     tests/test_decimating_capture_buffer.cpp
     tests/test_decimating_capture_buffer_edge.cpp
+    tests/test_decimating_capture_buffer_reclamation.cpp
     tests/test_decimating_capture_buffer_concurrent.cpp
     tests/test_memory_budget_manager.cpp
     tests/test_memory_budget_manager_edge.cpp
@@ -107,14 +125,13 @@ set(MULTISCOPER_TEST_SOURCES
     tests/test_spring_interaction.cpp
     tests/test_spring_edge.cpp
     tests/test_animation_settings_validation.cpp
-    tests/test_animation_settings_presets.cpp
     tests/test_animation_settings_persistence.cpp
     tests/test_surface_style.cpp
     tests/test_spring_animation.cpp
+    tests/test_spring_wall_clock.cpp
     tests/test_ripple_manager.cpp
 
     # UI behavior tests
-    tests/test_ui_audio_feedback.cpp
     tests/test_timing_calculations.cpp
     tests/test_add_oscillator_dialog.cpp
     tests/test_accordion_sections_e2e.cpp
@@ -123,14 +140,22 @@ set(MULTISCOPER_TEST_SOURCES
     tests/test_status_bar_component.cpp
     tests/test_preset_manager.cpp
     tests/test_shaders.cpp
+    tests/test_trace_styles.cpp
+    tests/test_interface_preferences.cpp
+    tests/test_plugin_factory.cpp
     tests/test_effect_chain.cpp
     tests/test_single_shader_effects.cpp
+    tests/test_trails_effect.cpp
     tests/test_framebuffer_pool.cpp
     tests/test_waveform_presenter.cpp
+    tests/test_waveform_frames.cpp
+    tests/test_performance_metrics.cpp
     tests/test_timing_presenter.cpp
     tests/test_pane_layout.cpp
+    tests/test_pane_layout_edge_cases.cpp
     tests/test_pane_layout_edge.cpp
     tests/test_pane_body.cpp
+    tests/test_history_scrollback.cpp
     tests/test_pane_action_bar.cpp
     tests/test_pane_header.cpp
     tests/test_config_structs.cpp
@@ -151,15 +176,11 @@ set(MULTISCOPER_TEST_SOURCES
     tests/test_multiscoper_dropdown.cpp
     tests/test_multiscoper_dropdown_callbacks.cpp
     tests/test_multiscoper_accordion.cpp
-    tests/test_multiscoper_badge.cpp
     tests/test_multiscoper_checkbox.cpp
     tests/test_multiscoper_colorpicker.cpp
     tests/test_multiscoper_colorswatches.cpp
-    tests/test_multiscoper_meterbar.cpp
     tests/test_multiscoper_modal.cpp
-    tests/test_multiscoper_radiobutton.cpp
     tests/test_multiscoper_slider.cpp
-    tests/test_multiscoper_tabs.cpp
     tests/test_multiscoper_textfield.cpp
     tests/test_oscillator_list_component.cpp
     tests/test_oscillator_list_item.cpp
@@ -171,11 +192,13 @@ set(MULTISCOPER_TEST_SOURCES
     tests/test_pane_selector.cpp
     tests/test_select_pane_dialog.cpp
     tests/test_dialog_manager.cpp
+    tests/test_dialog_tab_order.cpp
     tests/test_oscillator_panel_controller.cpp
     tests/test_key_passthrough.cpp
 
     # Concurrency primitives
     tests/test_seqlock.cpp
+    tests/test_seqlock_try_read.cpp
     tests/test_mutex_annotations.cpp
 
     # UI logic controllers
@@ -229,8 +252,8 @@ target_include_directories(MultiScoperTests
         ${CMAKE_CURRENT_SOURCE_DIR}/src
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/helpers
         ${CMAKE_CURRENT_SOURCE_DIR}/test_harness/include
-        ${httplib_SOURCE_DIR}
 )
+target_include_directories(MultiScoperTests SYSTEM PRIVATE ${httplib_SOURCE_DIR})
 
 target_link_libraries(MultiScoperTests
     PRIVATE
@@ -251,6 +274,9 @@ target_link_libraries(MultiScoperTests
         juce::juce_dsp
         nlohmann_json::nlohmann_json
         $<$<BOOL:${MULTISCOPER_ENABLE_OPENGL}>:juce::juce_opengl>
+        # The plugin's warning set: the product sources compiled into this binary
+        # must fail here exactly as they fail in the plugin build.
+        juce::juce_recommended_warning_flags
         MultiScoperStrictWarnings
         MultiScoperWarningSuppressions
 )
@@ -268,6 +294,14 @@ endif()
 target_compile_definitions(MultiScoperTests
     PRIVATE
         JUCE_STANDALONE_APPLICATION=1
+        # The test runner owns the message thread, so tests pump it themselves
+        # (pumpMessageQueue -> MessageManager::runDispatchLoopUntil). Without this,
+        # timers and callAsync never run in unit tests. Product targets keep JUCE's
+        # default of 0; no product code uses modal loops.
+        JUCE_MODAL_LOOPS_PERMITTED=1
+        # Route failed jasserts through juce::Logger so tests/helpers/JuceAssertionGuard.h
+        # fails the running test instead of printing a line nobody reads.
+        JUCE_LOG_ASSERTIONS=1
         JUCE_USE_CURL=0
         JUCE_WEB_BROWSER=0
         MULTISCOPER_ENABLE_TEST_IDS=1
@@ -387,17 +421,50 @@ if(MULTISCOPER_ENABLE_FORMAT_LINT)
     set_tests_properties(FormatLint PROPERTIES LABELS "lint")
 endif()
 
-# clang-tidy check — opt-in because it is slow (~1 min on a dev box).
+# e2e test quality: no skip/xfail, no unexplained sleeps (scripts/e2e_test_lint.py).
+if(MULTISCOPER_ENABLE_PYTHON_LINT)
+    add_test(NAME E2ETestLint
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/e2e_test_lint.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(E2ETestLint PROPERTIES LABELS "lint")
+endif()
+
+# docs/test-element-ids.md: every documented ID is one the code registers (scripts/element_id_doc_lint.py).
+if(MULTISCOPER_ENABLE_PYTHON_LINT)
+    add_test(NAME ElementIdDocLint
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/element_id_doc_lint.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(ElementIdDocLint PROPERTIES LABELS "lint")
+endif()
+
+# Ruff — Python lint and formatting, both errors (see ruff.toml for the pin).
+if(MULTISCOPER_ENABLE_PYTHON_LINT)
+    add_test(NAME PythonLint
+        COMMAND ${MULTISCOPER_RUFF_COMMAND} check .
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    add_test(NAME PythonFormatLint
+        COMMAND ${MULTISCOPER_RUFF_COMMAND} format --check .
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(PythonLint PythonFormatLint PROPERTIES LABELS "lint")
+endif()
+
+# clang-tidy check — opt-in because it is slow (every translation unit is parsed
+# again: about 30 min for the whole tree on a laptop at 2 jobs).
 # Enable via `cmake --preset dev -DMULTISCOPER_ENABLE_CLANG_TIDY_LINT=ON`
-# then `ctest --preset dev -R ClangTidy`.
+# then `ctest --preset dev -R ClangTidy`. Same paths as the CI clang-tidy step.
 if(MULTISCOPER_ENABLE_CLANG_TIDY_LINT)
     add_test(NAME ClangTidyLint
         COMMAND ${Python3_EXECUTABLE} ${MULTISCOPER_CLANG_TIDY_LINT_SCRIPT}
             --root ${CMAKE_CURRENT_SOURCE_DIR}
             --build-dir ${CMAKE_CURRENT_BINARY_DIR}
-            --paths src
+            --paths include src tests test_harness
+            --jobs 2
     )
-    set_tests_properties(ClangTidyLint PROPERTIES LABELS "lint;slow" TIMEOUT 600)
+    set_tests_properties(ClangTidyLint PROPERTIES LABELS "lint;slow" TIMEOUT 3600)
 endif()
 
 # Unit tests for the lint scripts themselves. These seed a synthetic source

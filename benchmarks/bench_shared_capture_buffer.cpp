@@ -105,7 +105,7 @@ static void BM_SharedCaptureBuffer_Read(benchmark::State& state)
     {
         // readBlocking measures the UI-thread hot path (the read API split landed
         // post-baseline; readSnapshot is benched in a separate target if needed).
-        const int read = buffer.readBlocking(output, numSamples);
+        int read = buffer.readBlocking(output, numSamples);
         benchmark::DoNotOptimize(read);
         benchmark::ClobberMemory();
     }

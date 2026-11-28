@@ -7,8 +7,11 @@ missing/extra benchmarks gracefully.
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import math
 import os
+import random
 import subprocess
 import sys
 import tempfile
@@ -16,6 +19,12 @@ import unittest
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir, os.pardir))
 SCRIPT = os.path.join(REPO_ROOT, "scripts", "bench_compare.py")
+
+_spec = importlib.util.spec_from_file_location("bench_compare", SCRIPT)
+assert _spec is not None
+assert _spec.loader is not None
+bench_compare = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(bench_compare)
 
 
 def _make_bench_json(path: str, samples_by_name: dict[str, list[float]]) -> None:
@@ -41,9 +50,7 @@ def _make_bench_json(path: str, samples_by_name: dict[str, list[float]]) -> None
 
 
 def _run(*args):
-    return subprocess.run(
-        [sys.executable, SCRIPT, *args], capture_output=True, text=True, check=False
-    )
+    return subprocess.run([sys.executable, SCRIPT, *args], capture_output=True, text=True, check=False)
 
 
 class BenchCompareTests(unittest.TestCase):
@@ -155,7 +162,7 @@ class BenchCompareTests(unittest.TestCase):
     def test_bonferroni_correction_prevents_false_positive(self):
         # 24 benchmarks — all identical means no regression. Without Bonferroni,
         # an alpha=0.05 run over 24 independent tests has a family-wise
-        # false-positive rate ≈1 − 0.95^24 ≈ 71%. With Bonferroni this becomes
+        # false-positive rate ≈1 - 0.95^24 ≈ 71%. With Bonferroni this becomes
         # ≈0.05. Verify we don't flag on identical data regardless.
         with tempfile.TemporaryDirectory() as tmp:
             base = os.path.join(tmp, "base.json")
@@ -183,8 +190,6 @@ class BenchCompareTests(unittest.TestCase):
         # Pre-fix the normal-approximation fallback returned p ≈ 2e-3 (above
         # the Bonferroni cutoff of ~0.05); the exact path returns p ≈ 4e-5
         # and the gate correctly fires.
-        import random
-
         random.seed(1234)
         base_samples = [random.gauss(100.0, 5.0) for _ in range(50)]
         curr_samples = [random.gauss(112.0, 5.0) for _ in range(3)]
@@ -222,28 +227,23 @@ class BenchCompareTests(unittest.TestCase):
             self.assertIn("BM_A", result.stdout)
             self.assertIn("improvement(s) detected", result.stdout)
 
-    def test_exact_mw_matches_scipy_when_available(self):
-        # For the CI-typical 3v50 shape with clear separation, the pure-Python
-        # exact enumeration must agree with scipy's auto-method to within
-        # floating-point tolerance. This guards against the exact-enumeration
-        # implementation drifting from the reference.
-        try:
-            from scipy.stats import mannwhitneyu  # type: ignore
-        except ImportError:
-            self.skipTest("scipy not available")
-
-        import importlib.util
-
-        spec = importlib.util.spec_from_file_location("bench_compare", SCRIPT)
-        bench_compare = importlib.util.module_from_spec(spec)
-        assert spec.loader is not None
-        spec.loader.exec_module(bench_compare)
-
-        x = [110.0, 111.0, 114.5]
-        y = [100.0 + i * 0.1 for i in range(50)]
-        scipy_p = float(mannwhitneyu(x, y, alternative="greater").pvalue)
-        pure_p = bench_compare._exact_mannwhitneyu_greater(x, y)
-        self.assertAlmostEqual(scipy_p, pure_p, places=10)
+    def test_exact_p_values_match_hand_derived_values(self):
+        # Exact one-sided p = (rank subsets of size n1 whose rank sum is at
+        # least the observed one) / C(n, n1); each case is countable by hand.
+        cases = [
+            # 3 samples above all 50: only the top-3 subset is as extreme.
+            ([110.0, 111.0, 114.5], [100.0 + i * 0.1 for i in range(50)], 1 / math.comb(53, 3)),
+            # Complete separation, 3 vs 3: 1 subset of C(6,3) = 20.
+            ([4.0, 5.0, 6.0], [1.0, 2.0, 3.0], 1 / 20),
+            # A tie at 2 (mid-ranks 1, 2.5, 2.5, 4): observed rank sum 6.5,
+            # reached by {2.5, 4} twice out of C(4,2) = 6 subsets.
+            ([2.0, 3.0], [1.0, 2.0], 2 / 6),
+            # Identical samples: every subset ties the observed sum.
+            ([1.0, 1.0], [1.0, 1.0], 1.0),
+        ]
+        for x, y, expected in cases:
+            with self.subTest(x=x, y=y):
+                self.assertAlmostEqual(bench_compare._exact_mannwhitneyu_greater(x, y), expected, places=12)
 
 
 if __name__ == "__main__":

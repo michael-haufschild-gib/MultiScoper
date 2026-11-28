@@ -19,6 +19,7 @@ FAILED=0
 STAGED_CPP=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.(cpp|h|hpp|cc|cxx|hxx)$' || true)
 STAGED_TESTS=$(git diff --cached --name-only --diff-filter=ACM | grep -E '^tests/test_.*\.cpp$' || true)
 STAGED_E2E=$(git diff --cached --name-only --diff-filter=ACM | grep -E '^tests/e2e/.*\.py$' || true)
+STAGED_PY=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.py$' || true)
 
 echo "━━━ MultiScoper Pre-Commit Checks ━━━"
 
@@ -147,6 +148,36 @@ else
     echo "  e2e-test-lint... no E2E test files staged"
 fi
 
+# ─── 3c. Ruff (Python lint + format) ───
+# ruff.toml's required-version is the pin; uvx runs exactly that version.
+if [ -n "$STAGED_PY" ]; then
+    echo -n "  ruff... "
+    RUFF_VERSION=$(sed -n 's/^required-version = "==\(.*\)"/\1/p' "$REPO_ROOT/ruff.toml")
+    if command -v uvx &>/dev/null; then
+        RUFF=(uvx "ruff@$RUFF_VERSION")
+    elif command -v ruff &>/dev/null; then
+        RUFF=(ruff)
+    else
+        RUFF=()
+        echo -e "${RED}FAILED${NC} (ruff not installed — brew install uv, or pip install ruff==$RUFF_VERSION)"
+        FAILED=1
+    fi
+    if [ ${#RUFF[@]} -gt 0 ]; then
+        RUFF_EXIT=0
+        RUFF_OUTPUT=$("${RUFF[@]}" check --quiet $STAGED_PY 2>&1 && "${RUFF[@]}" format --check --quiet $STAGED_PY 2>&1) || RUFF_EXIT=$?
+        if [ $RUFF_EXIT -ne 0 ]; then
+            echo -e "${RED}FAILED${NC}"
+            echo "$RUFF_OUTPUT" | head -30
+            echo "    Fix: ${RUFF[*]} check --fix <files> && ${RUFF[*]} format <files>"
+            FAILED=1
+        else
+            echo -e "${GREEN}OK${NC}"
+        fi
+    fi
+else
+    echo "  ruff... no Python files staged"
+fi
+
 # ─── 4. Source registry lint ───
 if [ -n "$STAGED_CPP" ]; then
     echo -n "  source-registry... "
@@ -220,7 +251,7 @@ if [ -n "$STAGED_CPP" ]; then
     fi
 fi
 
-# ─── 8. Forbidden-patterns lint (ADR-014 + past-bug ratchets) ───
+# ─── 8. Forbidden-patterns lint (ADR-019 + past-bug ratchets) ───
 if [ -n "$STAGED_CPP" ]; then
     echo -n "  forbidden-patterns... "
     if require_tool "python3" "install python3" && require_script "$REPO_ROOT/scripts/forbidden_patterns_lint.py"; then
@@ -303,50 +334,19 @@ if [ -n "$STAGED_HEADERS" ]; then
     STAGED_SRC=$(printf '%s\n%s\n' "$STAGED_SRC" "$ALL_INCLUDERS" | sed '/^$/d' | sort -u)
 fi
 if [ -n "$STAGED_SRC" ]; then
-    # Look for clang-tidy in common locations
-    CLANG_TIDY=""
-    for candidate in \
-        "clang-tidy" \
-        "/opt/homebrew/opt/llvm/bin/clang-tidy" \
-        "/usr/local/opt/llvm/bin/clang-tidy"; do
-        if command -v "$candidate" &>/dev/null; then
-            CLANG_TIDY="$candidate"
-            break
-        fi
-    done
-
-    COMPILE_DB="$REPO_ROOT/build/dev/compile_commands.json"
+    # Same implementation as CI and the ClangTidyLint ctest: the script finds
+    # clang-tidy, adds the macOS SDK sysroot and runs 2 instances at a time.
     echo -n "  clang-tidy... "
-    if [ -z "$CLANG_TIDY" ]; then
-        echo -e "${RED}FAILED${NC} (clang-tidy not installed — brew install llvm)"
-        FAILED=1
-    elif [ ! -f "$COMPILE_DB" ]; then
-        echo -e "${RED}FAILED${NC} (compile_commands.json missing — run: cmake --preset dev)"
-        FAILED=1
+    CT_OUT=$(python3 "$REPO_ROOT/scripts/clang_tidy_lint.py" \
+        --root "$REPO_ROOT" \
+        --build-dir build/dev \
+        --files $STAGED_SRC 2>&1)
+    if [ $? -eq 0 ]; then
+        echo -e "${GREEN}OK${NC}"
     else
-        # Parallel clang-tidy: each invocation re-parses JUCE headers (~5s), so
-        # serial fan-out over many files bottlenecks the hook. Dispatch one job
-        # per core via xargs and collect per-file failures through a tempfile.
-        CT_JOBS=$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)
-        CT_ERR_FILE=$(mktemp -t multiscoper-clang-tidy-errs.XXXXXX)
-        CT_LOG_FILE=$(mktemp -t multiscoper-clang-tidy-log.XXXXXX)
-        printf '%s\n' $STAGED_SRC | xargs -P "$CT_JOBS" -I {} bash -c '
-            out=$("$1" -p "$2" "$3/$4" --quiet 2>&1)
-            status=$?
-            if [ $status -ne 0 ] || echo "$out" | grep -q "error:"; then
-                printf "%s\n" "$4" >> "$5"
-                printf "%s\n" "$out" >> "$6"
-            fi
-        ' _ "$CLANG_TIDY" "$REPO_ROOT/build/dev" "$REPO_ROOT" "{}" "$CT_ERR_FILE" "$CT_LOG_FILE"
-        CT_ERRORS=$(wc -l < "$CT_ERR_FILE" | tr -d ' ')
-        if [ "$CT_ERRORS" -gt 0 ]; then
-            echo -e "${RED}FAILED${NC} ($CT_ERRORS file(s) with clang-tidy errors, $CT_JOBS-way parallel)"
-            grep "error:" "$CT_LOG_FILE" | head -40
-            FAILED=1
-        else
-            echo -e "${GREEN}OK${NC} ($CT_JOBS-way parallel)"
-        fi
-        rm -f "$CT_ERR_FILE" "$CT_LOG_FILE"
+        echo -e "${RED}FAILED${NC}"
+        echo "$CT_OUT" | grep -E "error:|FAILED" | head -40
+        FAILED=1
     fi
 fi
 

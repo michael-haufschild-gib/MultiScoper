@@ -4,11 +4,11 @@
     <Oscillator id="osc-1" sourceId="src-a" name="Bad" paneId="pane-1" order="0"
                 processingMode="999" colour="ffff0000" opacity="2.0" visible="1"
                 schemaVersion="2" oscillatorState="1" lineWidth="-1.0"
-                timeWindow="-100.0" persistence="42.0" shaderId="basic"/>
+                timeWindow="-100.0" persistence="42.0" visualPresetId="no_such_preset"/>
     <Oscillator id="osc-2" sourceId="src-b" name="Inf" paneId="pane-1" order="-5"
                 processingMode="-1" colour="xxxxxxxx" opacity="nan" visible="1"
                 schemaVersion="2" oscillatorState="1" lineWidth="inf"
-                timeWindow="1e308" persistence="-1e308" shaderId=""/>
+                timeWindow="1e308" persistence="-1e308" visualPresetId=""/>
   </Oscillators>
   <Panes>
     <Pane id="pane-1" orderIndex="-99" collapsed="0" name="Pane"

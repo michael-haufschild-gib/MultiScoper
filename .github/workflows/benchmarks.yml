@@ -34,7 +34,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -42,7 +42,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ninja-build
 
       - name: Setup ccache
-        uses: hendrikmuhs/ccache-action@v1.2
+        uses: hendrikmuhs/ccache-action@v1.2.26
         with:
           key: bench-${{ github.ref_name }}
           restore-keys: |
@@ -67,6 +67,8 @@ jobs:
             libxinerama-dev \
             libxrandr-dev \
             libxrender-dev \
+            libxi-dev \
+            libegl-dev \
             libwebkit2gtk-4.1-dev \
             libglu1-mesa-dev \
             mesa-common-dev
@@ -106,7 +108,7 @@ jobs:
             --benchmark_min_time=1s
 
       - name: Upload benchmark JSON artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: bench-${{ github.sha }}
           path: build/bench/bench.json
@@ -120,7 +122,7 @@ jobs:
           github.event_name == 'workflow_dispatch'
           && github.event.inputs.capture_baseline == 'true'
           && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: bench-baseline
           path: build/bench/bench.json
@@ -138,7 +140,7 @@ jobs:
       # current run's ``build/bench/bench.json``.
       - name: Download baseline (latest main)
         id: baseline
-        uses: dawidd6/action-download-artifact@v6
+        uses: dawidd6/action-download-artifact@v28
         continue-on-error: true
         with:
           name: bench-baseline

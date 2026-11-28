@@ -1,0 +1,105 @@
+"""Unit tests for scripts/clang_tidy_lint.py.
+
+A stand-in clang-tidy (a small script) fails any file containing "BAD" and reports
+the LLVM version in FAKE_TIDY_VERSION, so the tests pin the lint's contract without
+a real LLVM install: exit codes, which files are scanned, the per-file report, the
+laptop-safe parallelism default and the pinned LLVM major.
+"""
+
+from __future__ import annotations
+
+import os
+import stat
+import subprocess
+import sys
+import tempfile
+import textwrap
+import unittest
+
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir, os.pardir))
+SCRIPT = os.path.join(REPO_ROOT, "scripts", "clang_tidy_lint.py")
+
+FAKE_TIDY = textwrap.dedent(
+    """\
+    #!/usr/bin/env python3
+    import os
+    import sys
+    if "--version" in sys.argv:
+        print("Homebrew LLVM version " + os.environ.get("FAKE_TIDY_VERSION", "23.1.6"))
+        sys.exit(0)
+    path = sys.argv[-1]
+    with open(path, encoding="utf-8") as f:
+        if "BAD" in f.read():
+            print(f"{path}:1:1: error: seeded finding [fake-check,-warnings-as-errors]")
+            sys.exit(1)
+    """
+)
+
+
+def write(path: str, content: str) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(content)
+
+
+class ClangTidyLintTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = self._tmp.name
+        write(os.path.join(self.root, "build", "compile_commands.json"), "[]\n")
+        write(os.path.join(self.root, "src", "good.cpp"), "int good() { return 0; }\n")
+        write(os.path.join(self.root, "src", "bad.cpp"), "int bad() { return 0; } // BAD\n")
+        self.tidy = os.path.join(self.root, "fake-clang-tidy")
+        write(self.tidy, FAKE_TIDY)
+        os.chmod(self.tidy, os.stat(self.tidy).st_mode | stat.S_IEXEC)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def run_lint(self, *scope: str, tidy_version: str = "23.1.6"):
+        cmd = [sys.executable, SCRIPT, "--root", self.root, "--build-dir", "build", "--clang-tidy", self.tidy, *scope]
+        env = {**os.environ, "FAKE_TIDY_VERSION": tidy_version}
+        return subprocess.run(cmd, capture_output=True, text=True, check=False, env=env)
+
+    def test_clean_listed_file_passes(self):
+        result = self.run_lint("--files", "src/good.cpp")
+        self.assertEqual(result.returncode, 0, msg=result.stdout + result.stderr)
+        self.assertIn("scanned files: 1", result.stdout)
+        self.assertIn("PASSED", result.stdout)
+
+    def test_listed_file_with_finding_fails_and_reports_it(self):
+        result = self.run_lint("--files", "src/good.cpp", "src/bad.cpp")
+        self.assertEqual(result.returncode, 1, msg=result.stdout + result.stderr)
+        self.assertIn("FAIL  src/bad.cpp", result.stdout)
+        self.assertIn("seeded finding", result.stdout)
+        self.assertIn("ok    src/good.cpp", result.stdout)
+
+    def test_directory_scan_finds_every_source(self):
+        result = self.run_lint("--paths", "src")
+        self.assertEqual(result.returncode, 1, msg=result.stdout + result.stderr)
+        self.assertIn("scanned files: 2", result.stdout)
+
+    def test_missing_listed_file_is_a_usage_error_not_a_pass(self):
+        result = self.run_lint("--files", "src/deleted.cpp")
+        self.assertEqual(result.returncode, 2, msg=result.stdout + result.stderr)
+        self.assertIn("src/deleted.cpp", result.stderr)
+
+    def test_runs_two_instances_unless_asked_for_more(self):
+        self.assertIn("parallelism: 2", self.run_lint("--files", "src/good.cpp").stdout)
+        self.assertIn("parallelism: 4", self.run_lint("--files", "src/good.cpp", "--jobs", "4").stdout)
+
+    def test_a_clang_tidy_of_another_llvm_major_is_a_usage_error_not_a_pass(self):
+        # A newer LLVM brings new checks into the wildcard families; running it would
+        # change the gate without a code change, so it must not run at all.
+        result = self.run_lint("--files", "src/bad.cpp", tidy_version="24.0.1")
+        self.assertEqual(result.returncode, 2, msg=result.stdout + result.stderr)
+        self.assertIn("pinned to LLVM 23", result.stderr)
+        self.assertIn("brew install llvm@23", result.stderr)
+        self.assertNotIn("seeded finding", result.stdout, "no file may be linted by the wrong clang-tidy")
+
+    def test_reports_the_llvm_major_it_ran(self):
+        self.assertIn("(LLVM 23)", self.run_lint("--files", "src/good.cpp").stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

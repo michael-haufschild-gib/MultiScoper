@@ -28,8 +28,8 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+from collections.abc import Iterator, Sequence
 from pathlib import Path
-from typing import Dict, Iterator, List, Sequence, Set, Tuple
 
 EXCLUDED_DIR_NAMES = {"build", ".git", ".serena", ".claude", "_deps"}
 EXTENSIONS = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".mm"}
@@ -43,14 +43,14 @@ QUOTED_INCLUDE_RE = re.compile(r'^\s*#\s*include\s+"([^"]+)"')
 
 # Map from module prefix to set of forbidden include prefixes.
 # A file in module X must NOT include files whose path starts with any forbidden prefix.
-FORBIDDEN_INCLUDES: Dict[str, List[str]] = {
+FORBIDDEN_INCLUDES: dict[str, list[str]] = {
     "core/": ["ui/", "rendering/", "plugin/", "tools/"],
     "rendering/": ["ui/", "plugin/", "tools/"],
     "ui/": ["plugin/", "tools/"],
 }
 
 # No allowlisted violations — all architecture boundaries are enforced.
-ALLOWLISTED_FILES: Set[str] = set()
+ALLOWLISTED_FILES: set[str] = set()
 
 
 def get_module(file_path: str) -> str:
@@ -64,9 +64,7 @@ def get_module(file_path: str) -> str:
     return ""
 
 
-def iter_source_files(
-    root: Path, scan_paths: Sequence[str]
-) -> Iterator[Tuple[Path, str]]:
+def iter_source_files(root: Path, scan_paths: Sequence[str]) -> Iterator[tuple[Path, str]]:
     """Yield (absolute_path, relative_path) for source files."""
     for relative in scan_paths:
         start = (root / relative).resolve()
@@ -82,16 +80,14 @@ def iter_source_files(
             yield path, str(path.relative_to(root))
 
 
-def check_file(
-    path: Path, rel_path: str
-) -> List[Tuple[int, str, str, str]]:
+def check_file(path: Path, rel_path: str) -> list[tuple[int, str, str, str]]:
     """Return list of (line_no, file_module, included_path, forbidden_prefix) violations."""
     module = get_module(rel_path)
     forbidden = FORBIDDEN_INCLUDES.get(module)
     if not forbidden:
         return []
 
-    violations: List[Tuple[int, str, str, str]] = []
+    violations: list[tuple[int, str, str, str]] = []
     content = path.read_text(encoding="utf-8", errors="ignore")
 
     for line_no, line in enumerate(content.splitlines(), start=1):
@@ -109,9 +105,7 @@ def check_file(
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Enforce include dependency boundaries between modules."
-    )
+    parser = argparse.ArgumentParser(description="Enforce include dependency boundaries between modules.")
     parser.add_argument(
         "--root",
         type=Path,
@@ -138,7 +132,7 @@ def main(argv: Sequence[str]) -> int:
     for module, forbidden in sorted(FORBIDDEN_INCLUDES.items()):
         print(f"    {module} must NOT include: {', '.join(forbidden)}")
 
-    all_violations: List[Tuple[str, int, str, str, str]] = []
+    all_violations: list[tuple[str, int, str, str, str]] = []
     allowlisted_count = 0
     scanned = 0
 
@@ -159,7 +153,7 @@ def main(argv: Sequence[str]) -> int:
         print(f"\nArchitecture violations ({len(all_violations)}):")
         for rel, line_no, module, included, prefix in sorted(all_violations):
             print(f"  {rel}:{line_no}")
-            print(f"    {module} must not include {prefix} → #include \"{included}\"")
+            print(f'    {module} must not include {prefix} → #include "{included}"')
         print(f"\nFAILED: {len(all_violations)} boundary violation(s).")
         return 1
 
