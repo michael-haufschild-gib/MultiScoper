@@ -47,7 +47,7 @@ int parseBlobAndGetOscillatorCount(const juce::MemoryBlock& block)
     if (block.getSize() == 0)
         return -1;
 
-    auto xml = juce::String::createStringFromData(block.getData(), static_cast<int>(block.getSize()));
+    auto const xml = juce::String::createStringFromData(block.getData(), static_cast<int>(block.getSize()));
     MultiScoperState parsed;
     if (!parsed.fromXmlString(xml))
         return -1;
@@ -86,7 +86,7 @@ protected:
         // Drain any callAsync()s queued by setStateInformation / deferRegistration
         // before tearing down the processor, otherwise WeakReferences fire post-dtor.
         pumpMessageQueue(100);
-        processor.reset();
+        processor = nullptr;
         pumpMessageQueue(50);
         memoryBudgetManager_.reset();
         presetManager_.reset();
@@ -131,7 +131,7 @@ TEST_F(PluginProcessorStateRaceTest, GetStateFromAudioThread_WhileProcessBlockRu
     std::atomic<int> processIters{0};
     std::atomic<int> getStateIters{0};
 
-    std::thread audio([this, &running, &processIters]() {
+    std::thread audio([this, &running, &processIters] {
         juce::AudioBuffer<float> buffer(2, 256);
         juce::MidiBuffer midi;
         while (running.load(std::memory_order_relaxed))
@@ -142,7 +142,7 @@ TEST_F(PluginProcessorStateRaceTest, GetStateFromAudioThread_WhileProcessBlockRu
         }
     });
 
-    std::thread autosave([this, &running, &getStateIters]() {
+    std::thread autosave([this, &running, &getStateIters] {
         // This thread is not the message thread, so getStateInformation takes
         // the real-time-safe tryLock branch in PluginProcessorState.cpp:22-31.
         while (running.load(std::memory_order_relaxed))
@@ -189,7 +189,7 @@ TEST_F(PluginProcessorStateRaceTest, GetStateFromAudioThread_TryLockContended_Si
     std::atomic<int> parseFailures{0};
     std::atomic<int> drops{0};
 
-    std::thread worker([this, &running, &calls, &parseFailures, &drops]() {
+    std::thread worker([this, &running, &calls, &parseFailures, &drops] {
         while (running.load(std::memory_order_relaxed))
         {
             juce::MemoryBlock block;
@@ -203,7 +203,7 @@ TEST_F(PluginProcessorStateRaceTest, GetStateFromAudioThread_TryLockContended_Si
                 continue;
             }
             // Non-empty → must parse as valid XML state. A torn read would fail here.
-            auto xml = juce::String::createStringFromData(block.getData(), static_cast<int>(block.getSize()));
+            auto const xml = juce::String::createStringFromData(block.getData(), static_cast<int>(block.getSize()));
             MultiScoperState parsed;
             if (!parsed.fromXmlString(xml))
                 parseFailures.fetch_add(1, std::memory_order_relaxed);
@@ -267,7 +267,7 @@ TEST_F(PluginProcessorStateRaceTest, ConcurrentGetStateFromMultipleAudioThreads_
     workers.reserve(kNumWorkers);
     for (int w = 0; w < kNumWorkers; ++w)
     {
-        workers.emplace_back([this, &running, &totalReads, &parseFailures, &oscMismatches]() {
+        workers.emplace_back([this, &running, &totalReads, &parseFailures, &oscMismatches] {
             while (running.load(std::memory_order_relaxed))
             {
                 juce::MemoryBlock block;
@@ -275,7 +275,7 @@ TEST_F(PluginProcessorStateRaceTest, ConcurrentGetStateFromMultipleAudioThreads_
                 totalReads.fetch_add(1, std::memory_order_relaxed);
                 if (block.getSize() == 0)
                     continue;
-                int count = parseBlobAndGetOscillatorCount(block);
+                int const count = parseBlobAndGetOscillatorCount(block);
                 if (count < 0)
                     parseFailures.fetch_add(1, std::memory_order_relaxed);
                 else if (count != kSeed)
@@ -392,8 +392,8 @@ TEST_F(PluginProcessorStateRaceTest, StateRoundTrip_SetThenGet_Deterministic)
     // Structural equivalence (stronger than "sizes match" — we actually parse).
     MultiScoperState parsed1;
     MultiScoperState parsed2;
-    auto xml1 = juce::String::createStringFromData(blob1.getData(), static_cast<int>(blob1.getSize()));
-    auto xml2 = juce::String::createStringFromData(blob2.getData(), static_cast<int>(blob2.getSize()));
+    auto const xml1 = juce::String::createStringFromData(blob1.getData(), static_cast<int>(blob1.getSize()));
+    auto const xml2 = juce::String::createStringFromData(blob2.getData(), static_cast<int>(blob2.getSize()));
     ASSERT_TRUE(parsed1.fromXmlString(xml1));
     ASSERT_TRUE(parsed2.fromXmlString(xml2));
 

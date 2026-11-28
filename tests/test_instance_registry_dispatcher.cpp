@@ -35,7 +35,7 @@ protected:
 
         // Synchronous dispatch for deterministic assertions.
         getRegistry().setDispatcher([this](std::function<void()> f) {
-            std::scoped_lock lock(dispatcherMutex);
+            std::scoped_lock const lock(dispatcherMutex);
             f();
         });
     }
@@ -46,9 +46,9 @@ protected:
 class CountingRegistryListener final : public InstanceRegistryListener
 {
 public:
-    void sourceAdded(const SourceId&) override { ++addedCount; }
-    void sourceRemoved(const SourceId&) override { ++removedCount; }
-    void sourceUpdated(const SourceId&) override { ++updatedCount; }
+    void sourceAdded(const SourceId& /*sourceId*/) override { ++addedCount; }
+    void sourceRemoved(const SourceId& /*sourceId*/) override { ++removedCount; }
+    void sourceUpdated(const SourceId& /*sourceId*/) override { ++updatedCount; }
 
     int addedCount = 0;
     int removedCount = 0;
@@ -66,8 +66,8 @@ TEST_F(InstanceRegistryDispatcherTest, RejectsEmptyCallable)
 
     getRegistry().setDispatcher({});
 
-    auto buffer = std::make_shared<SharedCaptureBuffer>();
-    auto id = getRegistry().registerInstance("dispatcher_guard", buffer, "Dispatcher Guard");
+    auto const buffer = std::make_shared<SharedCaptureBuffer>();
+    auto const id = getRegistry().registerInstance("dispatcher_guard", buffer, "Dispatcher Guard");
     EXPECT_TRUE(id.isValid());
 
     EXPECT_EQ(listener.addedCount, 1) << "setDispatcher({}) must leave the previously installed dispatcher in place";
@@ -98,12 +98,12 @@ TEST_F(InstanceRegistryDispatcherTest, IsThreadSafeAgainstConcurrentNotification
     std::atomic<int> dispatchCountA{0};
     std::atomic<int> dispatchCountB{0};
 
-    auto dispatcherA = [&dispatchCountA](std::function<void()> f) {
+    auto const dispatcherA = [&dispatchCountA](std::function<void()> f) {
         dispatchCountA.fetch_add(1, std::memory_order_relaxed);
         if (f)
             f();
     };
-    auto dispatcherB = [&dispatchCountB](std::function<void()> f) {
+    auto const dispatcherB = [&dispatchCountB](std::function<void()> f) {
         dispatchCountB.fetch_add(1, std::memory_order_relaxed);
         if (f)
             f();
@@ -112,15 +112,15 @@ TEST_F(InstanceRegistryDispatcherTest, IsThreadSafeAgainstConcurrentNotification
     getRegistry().setDispatcher(dispatcherA);
 
     std::atomic<int> registrationsDone{0};
-    std::thread worker([&]() {
+    std::thread worker([&] {
         // Reuse the same trackIdentifier so dedup treats each call as an
         // update (dispatchNotification path) rather than consuming a slot in
         // the bounded registry.
-        auto buffer = std::make_shared<SharedCaptureBuffer>();
+        auto const buffer = std::make_shared<SharedCaptureBuffer>();
         const juce::String stableTrackId = "dispatcher_race_stable";
         for (int i = 0; i < kIterations; ++i)
         {
-            auto id = getRegistry().registerInstance(stableTrackId, buffer, "Track " + juce::String(i));
+            auto const id = getRegistry().registerInstance(stableTrackId, buffer, "Track " + juce::String(i));
             EXPECT_TRUE(id.isValid());
             registrationsDone.fetch_add(1, std::memory_order_release);
         }

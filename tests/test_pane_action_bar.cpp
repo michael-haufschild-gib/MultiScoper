@@ -11,15 +11,14 @@ using namespace multiscoper;
 
 namespace
 {
-MultiScoperButton* findHoldButton(PaneActionBar& actionBar)
+MultiScoperButton* findHoldButton(PaneActionBar const& actionBar)
 {
     for (auto* child : actionBar.getChildren())
     {
-        if (auto* button = dynamic_cast<MultiScoperButton*>(child))
-        {
-            if (button->getTooltip().contains("Hold/Pause"))
-                return button;
-        }
+        if (auto* button = dynamic_cast<MultiScoperButton*>(child);
+            button && button->getTooltip().contains("Hold/Pause"))
+
+            return button;
     }
     return nullptr;
 }
@@ -75,8 +74,8 @@ TEST_F(PaneActionBarTest, UserAndProgrammaticHoldToggleHaveConsistentVisualState
     userButton->triggerClick();
     programmaticPathBar.setActionToggled(PaneAction::ToggleHold, true);
 
-    auto userSnapshot = userButton->createComponentSnapshot(userButton->getLocalBounds(), true, 1.0f);
-    auto programmaticSnapshot =
+    auto const userSnapshot = userButton->createComponentSnapshot(userButton->getLocalBounds(), true, 1.0f);
+    auto const programmaticSnapshot =
         programmaticButton->createComponentSnapshot(programmaticButton->getLocalBounds(), true, 1.0f);
 
     EXPECT_TRUE(imagesEqual(userSnapshot, programmaticSnapshot));

@@ -41,21 +41,21 @@ private:
 // Test: Import invalid XML
 TEST_F(ThemeManagerPersistenceTest, ImportInvalidXml)
 {
-    bool result = getThemeManager().importTheme("not valid xml");
+    bool const result = getThemeManager().importTheme("not valid xml");
     EXPECT_FALSE(result);
 }
 
 // Test: Import empty string
 TEST_F(ThemeManagerPersistenceTest, ImportEmptyString)
 {
-    bool result = getThemeManager().importTheme("");
+    bool const result = getThemeManager().importTheme("");
     EXPECT_FALSE(result);
 }
 
 // Test: Import non-XML content is rejected
 TEST_F(ThemeManagerPersistenceTest, ImportNonXmlContent)
 {
-    bool result = getThemeManager().importTheme("{}");
+    bool const result = getThemeManager().importTheme("{}");
     EXPECT_FALSE(result);
 }
 
@@ -65,7 +65,7 @@ TEST_F(ThemeManagerPersistenceTest, ImportSystemThemeNameRejected)
     ColorTheme t;
     t.name = "Dark Professional"; // built-in system theme
     t.backgroundPrimary = juce::Colour(0xFF123456);
-    auto xml = t.toXmlString();
+    auto const xml = t.toXmlString();
 
     EXPECT_FALSE(getThemeManager().importTheme(xml));
 }
@@ -76,7 +76,7 @@ TEST_F(ThemeManagerPersistenceTest, ImportTrimmedSystemThemeNameRejected)
     ColorTheme t;
     t.name = "  Dark Professional  "; // whitespace-padded system theme name
     t.backgroundPrimary = juce::Colour(0xFF123456);
-    auto xml = t.toXmlString();
+    auto const xml = t.toXmlString();
 
     EXPECT_FALSE(getThemeManager().importTheme(xml));
 }
@@ -97,7 +97,7 @@ TEST_F(ThemeManagerPersistenceTest, ImportUnsafeNameRejected)
 // Test: Export non-existent theme
 TEST_F(ThemeManagerPersistenceTest, ExportNonexistentTheme)
 {
-    juce::String exported = getThemeManager().exportTheme("NonExistentTheme");
+    juce::String const exported = getThemeManager().exportTheme("NonExistentTheme");
     EXPECT_TRUE(exported.isEmpty());
 }
 
@@ -106,17 +106,17 @@ TEST_F(ThemeManagerPersistenceTest, ExportNonexistentTheme)
 TEST_F(ThemeManagerPersistenceTest, ExportImportRoundtrip)
 {
     EXPECT_TRUE(getThemeManager().createTheme("RoundtripTest"));
-    juce::String exported = getThemeManager().exportTheme("RoundtripTest");
+    juce::String const exported = getThemeManager().exportTheme("RoundtripTest");
     EXPECT_FALSE(exported.isEmpty());
 
     EXPECT_TRUE(getThemeManager().deleteTheme("RoundtripTest"));
 
     // Import the exported theme — should succeed and theme should exist
-    bool imported = getThemeManager().importTheme(exported);
+    bool const imported = getThemeManager().importTheme(exported);
     EXPECT_TRUE(imported);
 
     // Verify the theme is accessible after import
-    juce::String exportedAgain = getThemeManager().exportTheme("RoundtripTest");
+    juce::String const exportedAgain = getThemeManager().exportTheme("RoundtripTest");
     EXPECT_FALSE(exportedAgain.isEmpty());
     EXPECT_TRUE(exportedAgain.contains("RoundtripTest"));
 
@@ -128,7 +128,7 @@ TEST_F(ThemeManagerPersistenceTest, ExportImportRoundtrip)
 TEST_F(ThemeManagerPersistenceTest, ImportRefusesExistingCustomThemeCollision)
 {
     EXPECT_TRUE(getThemeManager().createTheme("CollisionTarget"));
-    juce::String exported = getThemeManager().exportTheme("CollisionTarget");
+    juce::String const exported = getThemeManager().exportTheme("CollisionTarget");
     EXPECT_FALSE(exported.isEmpty());
 
     // Existing theme with same name must block the import.
@@ -149,10 +149,10 @@ TEST_F(ThemeManagerPersistenceTest, ColorThemeFromXmlStringValid)
     original.backgroundPrimary = juce::Colour(0xFF123456);
     original.textPrimary = juce::Colour(0xFFABCDEF);
 
-    juce::String xmlStr = original.toXmlString();
+    juce::String const xmlStr = original.toXmlString();
 
     ColorTheme restored;
-    bool result = restored.fromXmlString(xmlStr);
+    bool const result = restored.fromXmlString(xmlStr);
 
     EXPECT_TRUE(result);
     EXPECT_EQ(restored.name, "XmlTest");
@@ -163,7 +163,7 @@ TEST_F(ThemeManagerPersistenceTest, ColorThemeFromXmlStringValid)
 TEST_F(ThemeManagerPersistenceTest, ColorThemeFromXmlStringInvalid)
 {
     ColorTheme theme;
-    bool result = theme.fromXmlString("invalid xml data");
+    bool const result = theme.fromXmlString("invalid xml data");
 
     EXPECT_FALSE(result);
 }
@@ -176,7 +176,7 @@ TEST_F(ThemeManagerPersistenceTest, ColorThemeFromXmlStringInvalid)
 TEST_F(ThemeManagerPersistenceTest, ValueTreeEmpty)
 {
     ColorTheme theme;
-    juce::ValueTree emptyTree;
+    juce::ValueTree const emptyTree;
 
     theme.fromValueTree(emptyTree);
 
@@ -224,7 +224,7 @@ TEST_F(ThemeManagerPersistenceTest, CrosshairLineRoundtrip)
     original.name = "CrosshairTest";
     original.crosshairLine = juce::Colour(0xAABBCCDD);
 
-    auto valueTree = original.toValueTree();
+    auto const valueTree = original.toValueTree();
 
     ColorTheme restored;
     restored.fromValueTree(valueTree);
@@ -258,7 +258,7 @@ TEST_F(ThemeManagerPersistenceTest, AllColorFieldsRoundtrip)
     original.btnSecondaryBg = juce::Colour(0xFF505050);
     original.btnTertiaryBg = juce::Colour(0xFF606060);
 
-    auto valueTree = original.toValueTree();
+    auto const valueTree = original.toValueTree();
 
     ColorTheme restored;
     restored.fromValueTree(valueTree);
@@ -303,7 +303,7 @@ TEST_F(ThemeManagerPersistenceTest, AccentAndSurfaceFieldsRoundtrip)
     original.shadowIntensity = 0.5f;
     original.shadowSpread = 16.0f;
 
-    auto valueTree = original.toValueTree();
+    auto const valueTree = original.toValueTree();
     ColorTheme restored;
     restored.fromValueTree(valueTree);
 
@@ -326,7 +326,7 @@ TEST_F(ThemeManagerPersistenceTest, AccentFieldsXmlRoundtrip)
     original.accentLightness = 0.6f;
     original.shadowIntensity = 0.6f;
 
-    juce::String xml = original.toXmlString();
+    juce::String const xml = original.toXmlString();
     ASSERT_FALSE(xml.isEmpty());
 
     ColorTheme restored;
@@ -350,7 +350,7 @@ TEST_F(ThemeManagerPersistenceTest, ThemeWithoutAccentFieldsGetsDefaults)
     ColorTheme theme;
     theme.fromValueTree(state);
 
-    ColorTheme defaults;
+    ColorTheme const defaults;
     EXPECT_NEAR(theme.accentHue, defaults.accentHue, 0.01f);
     EXPECT_NEAR(theme.accentSaturation, defaults.accentSaturation, 0.001f);
     EXPECT_NEAR(theme.accentLightness, defaults.accentLightness, 0.001f);
@@ -378,7 +378,7 @@ TEST_F(ThemeManagerPersistenceTest, LegacyThemeWithoutButtonHoverActiveTextKeysK
     ColorTheme theme;
     theme.fromValueTree(state);
 
-    ColorTheme defaults;
+    ColorTheme const defaults;
     EXPECT_EQ(theme.btnPrimaryTextHover.getARGB(), defaults.btnPrimaryTextHover.getARGB());
     EXPECT_EQ(theme.btnPrimaryTextActive.getARGB(), defaults.btnPrimaryTextActive.getARGB());
     EXPECT_EQ(theme.btnSecondaryTextHover.getARGB(), defaults.btnSecondaryTextHover.getARGB());
@@ -392,7 +392,7 @@ TEST_F(ThemeManagerPersistenceTest, GlassSystemThemesAvailable)
 {
     auto themes = getThemeManager().getAvailableThemes();
 
-    auto contains = [&](const juce::String& name) {
+    auto const contains = [&](const juce::String& name) {
         for (const auto& t : themes)
             if (t == name)
                 return true;

@@ -5,6 +5,7 @@
 
 #include "core/dsp/CaptureQualityConfig.h"
 
+#include <cstddef>
 #include <gtest/gtest.h>
 
 using namespace multiscoper;
@@ -35,7 +36,7 @@ TEST_F(MemoryBudgetConfigEdgeTest, PerTrackBudgetWithFewTracks)
 TEST_F(MemoryBudgetConfigEdgeTest, PerTrackBudgetWithManyTracks)
 {
     // With 100 tracks: 50MB / 100 = 500KB, within limits
-    size_t expected = budget.totalBudgetBytes / 100;
+    size_t const expected = budget.totalBudgetBytes / 100;
     EXPECT_EQ(budget.calculatePerTrackBudget(100), expected);
 }
 
@@ -53,7 +54,7 @@ TEST_F(MemoryBudgetConfigEdgeTest, PerTrackBudgetWithZeroTracksReturnsMax)
 TEST_F(MemoryBudgetConfigEdgeTest, RecommendedPresetForFewTracks)
 {
     // With few tracks and high budget per track, should recommend High
-    QualityPreset recommended = budget.calculateRecommendedPreset(4, 4.0f);
+    QualityPreset const recommended = budget.calculateRecommendedPreset(4, 4.0f);
     EXPECT_EQ(recommended, QualityPreset::High);
 }
 
@@ -63,7 +64,7 @@ TEST_F(MemoryBudgetConfigEdgeTest, RecommendedPresetForManyTracks)
     // High requires: 44100 * 4 * 2 * 4 = 1,411,200 bytes ~ 1.35MB - too much
     // Standard requires: 22050 * 4 * 2 * 4 = 705,600 bytes ~ 689KB - too much
     // Eco requires: 11025 * 4 * 2 * 4 = 352,800 bytes ~ 345KB - fits!
-    QualityPreset recommended = budget.calculateRecommendedPreset(100, 4.0f);
+    QualityPreset const recommended = budget.calculateRecommendedPreset(100, 4.0f);
     EXPECT_EQ(recommended, QualityPreset::Eco);
 }
 
@@ -87,10 +88,10 @@ TEST_F(BufferDurationEdgeTest, DurationToSecondsConversion)
 
 TEST_F(BufferDurationEdgeTest, StringConversionRoundTrip)
 {
-    for (auto duration :
+    for (auto const duration :
          {BufferDuration::Short, BufferDuration::Medium, BufferDuration::Long, BufferDuration::VeryLong})
     {
-        juce::String str = bufferDurationToString(duration);
+        juce::String const str = bufferDurationToString(duration);
         EXPECT_EQ(stringToBufferDuration(str), duration);
     }
 }
@@ -128,7 +129,7 @@ TEST_F(EffectiveQualityEdgeTest, WithAutoAdjustEnabledReducesQualityForManyTrack
 
     // With 100 tracks, budget recommends Eco, but configured is High
     // Should return Eco (the lower of the two)
-    QualityPreset effective = config.getEffectiveQuality(100, 44100);
+    QualityPreset const effective = config.getEffectiveQuality(100, 44100);
     EXPECT_EQ(effective, QualityPreset::Eco);
 }
 
@@ -140,7 +141,7 @@ TEST_F(EffectiveQualityEdgeTest, WithAutoAdjustEnabledKeepsQualityForFewTracks)
 
     // With 4 tracks, budget allows High, but configured is Standard
     // Should return Standard (the lower of configured and recommended)
-    QualityPreset effective = config.getEffectiveQuality(4, 44100);
+    QualityPreset const effective = config.getEffectiveQuality(4, 44100);
     EXPECT_EQ(effective, QualityPreset::Standard);
 }
 
@@ -159,11 +160,11 @@ TEST_F(CaptureQualitySerializationEdgeTest, RoundTripPreservesValues)
     CaptureQualityConfig original;
     original.qualityPreset = QualityPreset::High;
     original.bufferDuration = BufferDuration::Long;
-    original.memoryBudget.totalBudgetBytes = 100 * 1024 * 1024; // 100 MB
+    original.memoryBudget.totalBudgetBytes = static_cast<size_t>(100 * 1024 * 1024); // 100 MB
     original.autoAdjustQuality = false;
 
-    juce::ValueTree tree = original.toValueTree();
-    CaptureQualityConfig restored = CaptureQualityConfig::fromValueTree(tree);
+    juce::ValueTree const tree = original.toValueTree();
+    CaptureQualityConfig const restored = CaptureQualityConfig::fromValueTree(tree);
 
     EXPECT_EQ(restored.qualityPreset, original.qualityPreset);
     EXPECT_EQ(restored.bufferDuration, original.bufferDuration);
@@ -173,8 +174,8 @@ TEST_F(CaptureQualitySerializationEdgeTest, RoundTripPreservesValues)
 
 TEST_F(CaptureQualitySerializationEdgeTest, InvalidTreeReturnsDefaults)
 {
-    juce::ValueTree invalidTree;
-    CaptureQualityConfig config = CaptureQualityConfig::fromValueTree(invalidTree);
+    juce::ValueTree const invalidTree;
+    CaptureQualityConfig const config = CaptureQualityConfig::fromValueTree(invalidTree);
 
     EXPECT_EQ(config.qualityPreset, QualityPreset::Standard);
     EXPECT_EQ(config.bufferDuration, BufferDuration::Medium);
@@ -186,14 +187,15 @@ TEST_F(CaptureQualitySerializationEdgeTest, NegativeTotalBudgetUsesDefault)
     juce::ValueTree tree("CaptureQuality");
     tree.setProperty("totalBudgetMB", -1, nullptr);
 
-    CaptureQualityConfig config = CaptureQualityConfig::fromValueTree(tree);
+    CaptureQualityConfig const config = CaptureQualityConfig::fromValueTree(tree);
 
     EXPECT_EQ(config.memoryBudget.totalBudgetBytes, 50u * 1024 * 1024);
 }
 
 TEST_F(CaptureQualitySerializationEdgeTest, EqualityOperatorWorks)
 {
-    CaptureQualityConfig a, b;
+    CaptureQualityConfig a;
+    CaptureQualityConfig b;
     EXPECT_EQ(a, b);
 
     a.qualityPreset = QualityPreset::High;
@@ -227,10 +229,10 @@ TEST_F(QualityOverrideEdgeTest, ExplicitOverrideIgnoresGlobal)
 
 TEST_F(QualityOverrideEdgeTest, StringConversionRoundTrip)
 {
-    for (auto override : {QualityOverride::UseGlobal, QualityOverride::Eco, QualityOverride::Standard,
-                          QualityOverride::High, QualityOverride::Ultra})
+    for (auto const override : {QualityOverride::UseGlobal, QualityOverride::Eco, QualityOverride::Standard,
+                                QualityOverride::High, QualityOverride::Ultra})
     {
-        juce::String str = qualityOverrideToString(override);
+        juce::String const str = qualityOverrideToString(override);
         EXPECT_EQ(stringToQualityOverride(str), override);
     }
 }

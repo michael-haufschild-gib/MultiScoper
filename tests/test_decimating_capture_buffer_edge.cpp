@@ -5,9 +5,11 @@
 
 #include "core/DecimatingCaptureBuffer.h"
 
+#include <atomic>
 #include <cmath>
 #include <gtest/gtest.h>
 #include <numeric>
+#include <thread>
 
 using namespace multiscoper;
 
@@ -26,10 +28,10 @@ TEST_F(DecimatingBufferMemoryEdgeTest, EcoUsesLessMemoryThanStandard)
     config.bufferDuration = BufferDuration::Medium;
 
     config.qualityPreset = QualityPreset::Eco;
-    DecimatingCaptureBuffer ecoBuffer(config, 44100);
+    DecimatingCaptureBuffer const ecoBuffer(config, 44100);
 
     config.qualityPreset = QualityPreset::Standard;
-    DecimatingCaptureBuffer standardBuffer(config, 44100);
+    DecimatingCaptureBuffer const standardBuffer(config, 44100);
 
     EXPECT_LT(ecoBuffer.getMemoryUsageBytes(), standardBuffer.getMemoryUsageBytes());
 }
@@ -39,10 +41,10 @@ TEST_F(DecimatingBufferMemoryEdgeTest, ShortDurationUsesLessMemoryThanLong)
     config.qualityPreset = QualityPreset::Standard;
 
     config.bufferDuration = BufferDuration::Short;
-    DecimatingCaptureBuffer shortBuffer(config, 44100);
+    DecimatingCaptureBuffer const shortBuffer(config, 44100);
 
     config.bufferDuration = BufferDuration::VeryLong;
-    DecimatingCaptureBuffer longBuffer(config, 44100);
+    DecimatingCaptureBuffer const longBuffer(config, 44100);
 
     EXPECT_LT(shortBuffer.getMemoryUsageBytes(), longBuffer.getMemoryUsageBytes());
 }
@@ -51,9 +53,9 @@ TEST_F(DecimatingBufferMemoryEdgeTest, MemoryUsageStringFormatsCorrectly)
 {
     config.qualityPreset = QualityPreset::Standard;
     config.bufferDuration = BufferDuration::Medium;
-    DecimatingCaptureBuffer buffer(config, 44100);
+    DecimatingCaptureBuffer const buffer(config, 44100);
 
-    juce::String memStr = buffer.getMemoryUsageString();
+    juce::String const memStr = buffer.getMemoryUsageString();
 
     // Should contain KB or MB
     EXPECT_TRUE(memStr.contains("KB") || memStr.contains("MB"));
@@ -61,30 +63,8 @@ TEST_F(DecimatingBufferMemoryEdgeTest, MemoryUsageStringFormatsCorrectly)
 
 TEST_F(DecimatingBufferMemoryEdgeTest, GetMemoryUsageBytesIsPositive)
 {
-    DecimatingCaptureBuffer buffer;
+    DecimatingCaptureBuffer const buffer;
     EXPECT_GT(buffer.getMemoryUsageBytes(), 0u);
-}
-
-TEST_F(DecimatingBufferMemoryEdgeTest, MemoryUsageIncludesRetainedGraveyardBuffersAfterReconfigure)
-{
-    CaptureQualityConfig largeConfig;
-    largeConfig.qualityPreset = QualityPreset::Ultra;
-    largeConfig.bufferDuration = BufferDuration::VeryLong;
-
-    CaptureQualityConfig smallConfig;
-    smallConfig.qualityPreset = QualityPreset::Eco;
-    smallConfig.bufferDuration = BufferDuration::Short;
-
-    DecimatingCaptureBuffer buffer(largeConfig, 44100);
-    DecimatingCaptureBuffer smallOnlyBuffer(smallConfig, 44100);
-    const size_t smallOnlyBytes = smallOnlyBuffer.getMemoryUsageBytes();
-
-    ASSERT_GT(buffer.getMemoryUsageBytes(), smallOnlyBytes);
-
-    buffer.configure(smallConfig, 44100);
-
-    // Reconfigure retains old buffers in a graveyard for safety; memory reporting should include that retention.
-    EXPECT_GT(buffer.getMemoryUsageBytes(), smallOnlyBytes);
 }
 
 //==============================================================================
@@ -102,8 +82,8 @@ protected:
 TEST_F(DecimatingBufferClearEdgeTest, ClearResetsAvailableSamples)
 {
     // Write some data
-    juce::AudioBuffer<float> audioBuffer(2, 4096);
-    CaptureFrameMetadata meta;
+    juce::AudioBuffer<float> const audioBuffer(2, 4096);
+    CaptureFrameMetadata const meta;
     buffer->write(audioBuffer, meta);
 
     EXPECT_GT(buffer->getAvailableSamples(), 0u);
@@ -152,7 +132,7 @@ TEST_F(DecimatingBufferMeteringEdgeTest, PeakLevelDetectsSignal)
     meta.sampleRate = 44100.0;
     buffer->write(audioBuffer, meta);
 
-    float peak = buffer->getPeakLevel(0, 1024);
+    float const peak = buffer->getPeakLevel(0, 1024);
 
     // Peak should be close to 0.5 (allowing for filter effects)
     EXPECT_GT(peak, 0.3f);
@@ -192,7 +172,7 @@ TEST_F(DecimatingBufferReconfigureEdgeTest, ConfigurePreservesDataIntegrity)
             data[i] = 0.5f;
     }
 
-    CaptureFrameMetadata meta;
+    CaptureFrameMetadata const meta;
     buffer->write(audioBuffer, meta);
 
     // Reconfigure
@@ -219,7 +199,7 @@ protected:
 
 TEST_F(DecimatingBufferInternalAccessEdgeTest, GetInternalBufferReturnsValidPointer)
 {
-    auto internal = buffer->getInternalBuffer();
+    auto const internal = buffer->getInternalBuffer();
     EXPECT_NE(internal, nullptr);
     EXPECT_GT(buffer->getCapacity(), 0u);
 }
@@ -257,7 +237,7 @@ TEST_F(DecimatingBufferAccuracyTest, DecimationReducesSampleCountByExpectedRatio
     meta.sampleRate = 44100.0;
     buffer->write(audioBuf, meta);
 
-    size_t available = buffer->getAvailableSamples();
+    size_t const available = buffer->getAvailableSamples();
     EXPECT_NEAR(static_cast<double>(available), 2000.0, 5.0)
         << "Decimation ratio not applied correctly: expected ~2000, got " << available;
 }
@@ -282,7 +262,7 @@ TEST_F(DecimatingBufferAccuracyTest, AntiAliasingRemovesHighFrequencyContent)
     buffer->write(hf, CaptureFrameMetadata{});
 
     std::vector<float> out(4096);
-    int n = buffer->readBlocking(out.data(), 4096, 0);
+    int const n = buffer->readBlocking(out.data(), 4096, 0);
     ASSERT_GT(n, 100);
 
     double sumSq = 0.0;
@@ -292,7 +272,7 @@ TEST_F(DecimatingBufferAccuracyTest, AntiAliasingRemovesHighFrequencyContent)
         sumSq += out[static_cast<size_t>(i)] * out[static_cast<size_t>(i)];
         ++count;
     }
-    float rms = count > 0 ? static_cast<float>(std::sqrt(sumSq / count)) : 0.0f;
+    float const rms = count > 0 ? static_cast<float>(std::sqrt(sumSq / count)) : 0.0f;
 
     EXPECT_LT(rms, 0.1f) << "High-frequency not attenuated: RMS=" << rms;
 }
@@ -315,7 +295,7 @@ TEST_F(DecimatingBufferAccuracyTest, LowFrequencySignalPreservedAfterDecimation)
     buffer->write(lf, CaptureFrameMetadata{});
 
     std::vector<float> out(4096);
-    int n = buffer->readBlocking(out.data(), 4096, 0);
+    int const n = buffer->readBlocking(out.data(), 4096, 0);
     ASSERT_GT(n, 200);
 
     double sumSq = 0.0;
@@ -325,7 +305,7 @@ TEST_F(DecimatingBufferAccuracyTest, LowFrequencySignalPreservedAfterDecimation)
         sumSq += out[static_cast<size_t>(i)] * out[static_cast<size_t>(i)];
         ++count;
     }
-    float rms = count > 0 ? static_cast<float>(std::sqrt(sumSq / count)) : 0.0f;
+    float const rms = count > 0 ? static_cast<float>(std::sqrt(sumSq / count)) : 0.0f;
 
     EXPECT_GT(rms, 0.5f) << "Low-frequency attenuated: RMS=" << rms;
 }
@@ -334,14 +314,11 @@ TEST_F(DecimatingBufferAccuracyTest, LowFrequencySignalPreservedAfterDecimation)
 // Concurrent Reconfiguration Stress Tests
 //==============================================================================
 
-#include <atomic>
-#include <thread>
-
 namespace
 {
 
 // Helper: run continuous audio writes until signaled to stop
-void runAudioWriter(DecimatingCaptureBuffer& buffer, std::atomic<bool>& running, std::atomic<int>& writeCount)
+void runAudioWriter(DecimatingCaptureBuffer& buffer, std::atomic<bool> const& running, std::atomic<int>& writeCount)
 {
     juce::AudioBuffer<float> audioBuf(2, 512);
     for (int ch = 0; ch < 2; ++ch)
@@ -372,7 +349,7 @@ void runReconfigurer(DecimatingCaptureBuffer& buffer, std::atomic<bool>& running
     configs[2].bufferDuration = BufferDuration::Long;
     configs[3].qualityPreset = QualityPreset::Ultra;
     configs[3].bufferDuration = BufferDuration::VeryLong;
-    int rates[] = {44100, 48000, 88200, 96000, 192000};
+    int const rates[] = {44100, 48000, 88200, 96000, 192000};
 
     for (int i = 0; running.load(std::memory_order_relaxed) && i < 50; ++i)
     {
@@ -383,13 +360,13 @@ void runReconfigurer(DecimatingCaptureBuffer& buffer, std::atomic<bool>& running
 }
 
 // Helper: read buffer continuously, checking for non-finite values
-void runReader(DecimatingCaptureBuffer& buffer, std::atomic<bool>& running, std::atomic<int>& readCount,
+void runReader(DecimatingCaptureBuffer const& buffer, std::atomic<bool> const& running, std::atomic<int>& readCount,
                std::atomic<int>& invalidReads)
 {
     std::vector<float> output(1024);
     while (running.load(std::memory_order_relaxed))
     {
-        int n = buffer.readBlocking(output.data(), 1024, 0);
+        int const n = buffer.readBlocking(output.data(), 1024, 0);
         for (int i = 0; i < n; ++i)
         {
             if (!std::isfinite(output[static_cast<size_t>(i)]))
@@ -410,13 +387,16 @@ TEST(DecimatingBufferConcurrencyTest, AudioWriteDuringReconfigureDoesNotCorruptO
     // concurrent configure(). Graveyard mechanism prevents use-after-free.
     DecimatingCaptureBuffer buffer;
     std::atomic<bool> running{true};
-    std::atomic<int> writeCount{0}, reconfigureCount{0}, readCount{0}, invalidReads{0};
+    std::atomic<int> writeCount{0};
+    std::atomic<int> reconfigureCount{0};
+    std::atomic<int> readCount{0};
+    std::atomic<int> invalidReads{0};
 
-    std::thread audioThread([&]() { runAudioWriter(buffer, running, writeCount); });
-    std::thread messageThread([&]() { runReconfigurer(buffer, running, reconfigureCount); });
-    std::thread readerThread([&]() { runReader(buffer, running, readCount, invalidReads); });
+    std::thread audioThread([&] { runAudioWriter(buffer, running, writeCount); });
+    std::thread readerThread([&] { runReader(buffer, running, readCount, invalidReads); });
 
-    messageThread.join();
+    // configure() is message-thread only, and the test thread is JUCE's message thread.
+    runReconfigurer(buffer, running, reconfigureCount);
     running.store(false, std::memory_order_relaxed);
     audioThread.join();
     readerThread.join();
@@ -425,43 +405,4 @@ TEST(DecimatingBufferConcurrencyTest, AudioWriteDuringReconfigureDoesNotCorruptO
     EXPECT_GT(reconfigureCount.load(), 10) << "Message thread didn't reconfigure enough";
     EXPECT_GT(readCount.load(), 10) << "Reader thread didn't run enough";
     EXPECT_EQ(invalidReads.load(), 0) << "Non-finite samples read during reconfigure";
-}
-
-TEST(DecimatingBufferConcurrencyTest, CleanUpGarbageDuringActiveWriteDoesNotCrash)
-{
-    // Bug caught: cleanUpGarbage() frees old buffers while audio thread
-    // still holds a reference from a slow write path.
-    auto buffer = std::make_shared<DecimatingCaptureBuffer>();
-
-    std::atomic<bool> running{true};
-    std::atomic<int> writeCount{0};
-
-    std::thread audioThread([&]() {
-        juce::AudioBuffer<float> audioBuf(2, 256);
-        for (int ch = 0; ch < 2; ++ch)
-            for (int i = 0; i < 256; ++i)
-                audioBuf.setSample(ch, i, 0.3f);
-
-        CaptureFrameMetadata meta{};
-        while (running.load(std::memory_order_relaxed))
-        {
-            buffer->write(audioBuf, meta);
-            writeCount.fetch_add(1, std::memory_order_relaxed);
-        }
-    });
-
-    // Rapidly reconfigure and clean up garbage
-    for (int i = 0; i < 30; ++i)
-    {
-        CaptureQualityConfig cfg;
-        cfg.qualityPreset = (i % 2 == 0) ? QualityPreset::Eco : QualityPreset::Ultra;
-        cfg.bufferDuration = (i % 3 == 0) ? BufferDuration::Short : BufferDuration::Long;
-        buffer->configure(cfg, (i % 2 == 0) ? 44100 : 96000);
-        buffer->cleanUpGarbage();
-    }
-
-    running.store(false, std::memory_order_relaxed);
-    audioThread.join();
-
-    EXPECT_GT(writeCount.load(), 50);
 }

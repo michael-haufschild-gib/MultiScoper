@@ -33,7 +33,6 @@ public:
         , columnLayout_(ColumnLayout::Single)
         , sidebarWidth_(300)
         , sidebarCollapsed_(false)
-        , statusBarVisible_(true)
         , showGrid_(true)
         , autoScale_(true)
         , gainDb_(0.0f)
@@ -141,33 +140,6 @@ public:
     }
 
     /**
-     * Set status bar visibility
-     */
-    StateBuilder& withStatusBarVisible(bool visible)
-    {
-        statusBarVisible_ = visible;
-        return *this;
-    }
-
-    /**
-     * Show status bar
-     */
-    StateBuilder& withStatusBar()
-    {
-        statusBarVisible_ = true;
-        return *this;
-    }
-
-    /**
-     * Hide status bar
-     */
-    StateBuilder& withoutStatusBar()
-    {
-        statusBarVisible_ = false;
-        return *this;
-    }
-
-    /**
      * Set show grid option
      */
     StateBuilder& withShowGrid(bool show)
@@ -269,7 +241,6 @@ public:
         state->setColumnLayout(columnLayout_);
         state->setSidebarWidth(sidebarWidth_);
         state->setSidebarCollapsed(sidebarCollapsed_);
-        state->setStatusBarVisible(statusBarVisible_);
         state->setShowGridEnabled(showGrid_);
         state->setAutoScaleEnabled(autoScale_);
         state->setGainDb(gainDb_);
@@ -317,7 +288,6 @@ private:
     std::vector<Oscillator> oscillators_;
     int sidebarWidth_;
     bool sidebarCollapsed_;
-    bool statusBarVisible_;
     bool showGrid_;
     bool autoScale_;
     float gainDb_;

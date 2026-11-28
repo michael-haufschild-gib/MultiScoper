@@ -2,6 +2,8 @@
 #include "ui/panels/TimingPresenter.h"
 
 #include <gtest/gtest.h>
+#include <limits>
+#include <vector>
 
 using namespace multiscoper;
 
@@ -28,7 +30,7 @@ TEST_F(TimingPresenterTest, SetTimingModeUpdatesStateAndNotifies)
         notified = true;
         EXPECT_EQ(mode, TimingMode::MELODIC);
     });
-    presenter.setOnStateChanged([&]() { stateChanged = true; });
+    presenter.setOnStateChanged([&] { stateChanged = true; });
 
     presenter.setTimingMode(TimingMode::MELODIC);
 
@@ -84,7 +86,7 @@ TEST_F(TimingPresenterTest, SyncBadgeVisibility)
 TEST_F(TimingPresenterTest, HostBpmUpdateDoesNotNotifyStateWhenHostBpmIsHidden)
 {
     int stateChangedCount = 0;
-    presenter.setOnStateChanged([&]() { ++stateChangedCount; });
+    presenter.setOnStateChanged([&] { ++stateChangedCount; });
 
     // Default mode is TIME and host sync is disabled, so host BPM is not visible.
     presenter.setHostBPM(132.0f);
@@ -96,7 +98,7 @@ TEST_F(TimingPresenterTest, HostBpmUpdateDoesNotNotifyStateWhenHostBpmIsHidden)
 TEST_F(TimingPresenterTest, HostBpmUpdateNotifiesStateWhenHostBpmIsVisible)
 {
     int stateChangedCount = 0;
-    presenter.setOnStateChanged([&]() { ++stateChangedCount; });
+    presenter.setOnStateChanged([&] { ++stateChangedCount; });
 
     presenter.setTimingMode(TimingMode::MELODIC);
     presenter.setHostSyncEnabled(true);
@@ -106,4 +108,56 @@ TEST_F(TimingPresenterTest, HostBpmUpdateNotifiesStateWhenHostBpmIsVisible)
 
     EXPECT_EQ(stateChangedCount, 1);
     EXPECT_FLOAT_EQ(presenter.getHostBPM(), 132.0f);
+}
+
+TEST_F(TimingPresenterTest, WaveformModeChangeRefreshesViewState)
+{
+    // The view re-reads the dropdown and shows/hides trigger controls on state change,
+    // so programmatic mode changes (state restore) must notify it.
+    int stateChanges = 0;
+    WaveformMode reported = WaveformMode::FreeRunning;
+    presenter.setOnStateChanged([&] { ++stateChanges; });
+    presenter.setOnWaveformModeChanged([&](WaveformMode mode) { reported = mode; });
+
+    presenter.setWaveformMode(WaveformMode::Triggered);
+    EXPECT_EQ(reported, WaveformMode::Triggered);
+    EXPECT_EQ(stateChanges, 1);
+    EXPECT_TRUE(presenter.isTriggeredMode());
+
+    presenter.setWaveformMode(WaveformMode::Triggered);
+    EXPECT_EQ(stateChanges, 1); // No-op set does not re-layout
+
+    presenter.setWaveformMode(WaveformMode::RestartOnNote);
+    EXPECT_FALSE(presenter.isTriggeredMode());
+}
+
+TEST_F(TimingPresenterTest, TriggerEdgeAndLevelNotifyOnChangeOnly)
+{
+    std::vector<TriggerEdge> edges;
+    std::vector<float> levels;
+    presenter.setOnTriggerEdgeChanged([&](TriggerEdge edge) { edges.push_back(edge); });
+    presenter.setOnTriggerLevelChanged([&](float level) { levels.push_back(level); });
+
+    EXPECT_EQ(presenter.getTriggerEdge(), TriggerEdge::Rising);
+    EXPECT_FLOAT_EQ(presenter.getTriggerLevel(), 0.0f);
+
+    presenter.setTriggerEdge(TriggerEdge::Falling);
+    presenter.setTriggerEdge(TriggerEdge::Falling);
+    presenter.setTriggerLevel(-0.25f);
+    presenter.setTriggerLevel(-0.25f);
+
+    EXPECT_EQ(edges, std::vector<TriggerEdge>{TriggerEdge::Falling});
+    EXPECT_EQ(levels, std::vector<float>{-0.25f});
+}
+
+TEST_F(TimingPresenterTest, TriggerLevelIsClampedToFullScaleAndRejectsNaN)
+{
+    presenter.setTriggerLevel(3.0f);
+    EXPECT_FLOAT_EQ(presenter.getTriggerLevel(), 1.0f);
+
+    presenter.setTriggerLevel(-7.0f);
+    EXPECT_FLOAT_EQ(presenter.getTriggerLevel(), -1.0f);
+
+    presenter.setTriggerLevel(std::numeric_limits<float>::quiet_NaN());
+    EXPECT_FLOAT_EQ(presenter.getTriggerLevel(), 0.0f);
 }

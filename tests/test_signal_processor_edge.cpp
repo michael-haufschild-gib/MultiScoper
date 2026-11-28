@@ -7,6 +7,7 @@
 #include <cmath>
 #include <gtest/gtest.h>
 #include <limits>
+#include <numbers>
 #include <span>
 
 using namespace multiscoper;
@@ -43,7 +44,7 @@ TEST_F(SignalProcessorEdgeTest, PeakNegativeValues)
 {
     std::vector<float> samples = {-0.9f, -0.5f, -0.1f};
 
-    float peak = SignalProcessor::calculatePeak(samples);
+    float const peak = SignalProcessor::calculatePeak(samples);
 
     // Peak should be the maximum absolute value
     EXPECT_FLOAT_EQ(peak, 0.9f);
@@ -61,7 +62,7 @@ TEST_F(SignalProcessorEdgeTest, MidSideExtremeValues)
     // Mid = (100 + (-100)) / 2 = 0
     for (int i = 0; i < numSamples; ++i)
     {
-        EXPECT_NEAR(output.channel1[i], 0.0f, 0.001f);
+        EXPECT_NEAR(output.channel1[static_cast<size_t>(i)], 0.0f, 0.001f);
     }
 
     processor.process(left, right, ProcessingMode::Side, output);
@@ -69,7 +70,7 @@ TEST_F(SignalProcessorEdgeTest, MidSideExtremeValues)
     // Side = (100 - (-100)) / 2 = 100
     for (int i = 0; i < numSamples; ++i)
     {
-        EXPECT_NEAR(output.channel1[i], 100.0f, 0.001f);
+        EXPECT_NEAR(output.channel1[static_cast<size_t>(i)], 100.0f, 0.001f);
     }
 }
 
@@ -81,15 +82,16 @@ TEST_F(SignalProcessorEdgeTest, MidSideExtremeValues)
 TEST_F(SignalProcessorEdgeTest, DCOffsetMono)
 {
     const int numSamples = 1024;
-    float dcOffset = 0.3f;
+    float const dcOffset = 0.3f;
     std::vector<float> left(numSamples);
     std::vector<float> right(numSamples);
 
     // Sine with DC offset
     for (int i = 0; i < numSamples; ++i)
     {
-        left[i] = dcOffset + 0.5f * std::sin(2.0f * M_PI * 440.0f * i / 44100.0f);
-        right[i] = dcOffset + 0.5f * std::sin(2.0f * M_PI * 440.0f * i / 44100.0f);
+        auto const sine = 0.5f * std::sin(2.0f * std::numbers::pi_v<float> * 440.0f * static_cast<float>(i) / 44100.0f);
+        left[static_cast<size_t>(i)] = dcOffset + sine;
+        right[static_cast<size_t>(i)] = dcOffset + sine;
     }
 
     processor.process(left, right, ProcessingMode::Mono, output);
@@ -98,9 +100,9 @@ TEST_F(SignalProcessorEdgeTest, DCOffsetMono)
     float sum = 0.0f;
     for (int i = 0; i < numSamples; ++i)
     {
-        sum += output.channel1[i];
+        sum += output.channel1[static_cast<size_t>(i)];
     }
-    float avg = sum / numSamples;
+    float const avg = sum / numSamples;
 
     EXPECT_NEAR(avg, dcOffset, 0.01f);
 }
@@ -118,7 +120,7 @@ TEST_F(SignalProcessorEdgeTest, DecimateSameLength)
 
     for (int i = 0; i < length; ++i)
     {
-        input[i] = static_cast<float>(i) / length;
+        input[static_cast<size_t>(i)] = static_cast<float>(i) / static_cast<float>(length);
     }
 
     SignalProcessor::decimate(input, output, true);
@@ -126,7 +128,7 @@ TEST_F(SignalProcessorEdgeTest, DecimateSameLength)
     // Should be roughly the same
     for (int i = 0; i < length; ++i)
     {
-        EXPECT_NEAR(output[i], input[i], 0.01f);
+        EXPECT_NEAR(output[static_cast<size_t>(i)], input[static_cast<size_t>(i)], 0.01f);
     }
 }
 
@@ -138,7 +140,7 @@ TEST_F(SignalProcessorEdgeTest, DecimateToOneSample)
 
     for (int i = 0; i < inputLength; ++i)
     {
-        input[i] = 0.5f;
+        input[static_cast<size_t>(i)] = 0.5f;
     }
     input[500] = 1.0f; // Peak
 
@@ -161,7 +163,7 @@ TEST_F(SignalProcessorEdgeTest, DecimateFromOneSample)
     // All output samples should be filled with the input value (sample-and-hold)
     for (int i = 0; i < 10; ++i)
     {
-        EXPECT_FLOAT_EQ(output[i], 0.75f);
+        EXPECT_FLOAT_EQ(output[static_cast<size_t>(i)], 0.75f);
     }
 }
 
@@ -205,11 +207,9 @@ TEST_F(SignalProcessorEdgeTest, AllModesMinimalBuffer)
     std::vector<float> left = {0.5f, -0.5f};
     std::vector<float> right = {0.3f, -0.3f};
 
-    std::vector<ProcessingMode> modes = {ProcessingMode::FullStereo, ProcessingMode::Mono, ProcessingMode::Mid,
-                                         ProcessingMode::Side,       ProcessingMode::Left, ProcessingMode::Right};
-
-    for (auto mode : modes)
+    for (int modeIndex = 0; modeIndex < NUM_PROCESSING_MODES; ++modeIndex)
     {
+        const auto mode = static_cast<ProcessingMode>(modeIndex);
         processor.process(left, right, mode, output);
         EXPECT_EQ(output.numSamples, 2) << "Mode failed: " << static_cast<int>(mode);
     }
@@ -237,7 +237,7 @@ TEST_F(SignalProcessorEdgeTest, ProcessNullRightChannelRightModeFallsBackToMonoI
     ASSERT_EQ(output.numSamples, numSamples);
     EXPECT_FALSE(output.isStereo);
     ASSERT_EQ(output.channel1.size(), static_cast<size_t>(numSamples));
-    for (float sample : output.channel1)
+    for (float const sample : output.channel1)
         EXPECT_FLOAT_EQ(sample, 0.25f);
 }
 
@@ -283,7 +283,7 @@ TEST_F(SignalProcessorEdgeTest, MismatchedChannelLengthsLeftLonger)
     // However many samples we get, they must all be finite
     for (int i = 0; i < output.numSamples; ++i)
     {
-        EXPECT_TRUE(std::isfinite(output.channel1[i])) << "channel1[" << i << "] is not finite";
+        EXPECT_TRUE(std::isfinite(output.channel1[static_cast<size_t>(i)])) << "channel1[" << i << "] is not finite";
     }
 }
 
@@ -303,7 +303,7 @@ TEST_F(SignalProcessorEdgeTest, MismatchedChannelLengthsRightLonger)
 TEST_F(SignalProcessorEdgeTest, DenormalValuesDoNotCauseIssues)
 {
     const int numSamples = 100;
-    float denormal = std::numeric_limits<float>::denorm_min();
+    float const denormal = std::numeric_limits<float>::denorm_min();
 
     std::vector<float> left(numSamples, denormal);
     std::vector<float> right(numSamples, -denormal);
@@ -313,12 +313,12 @@ TEST_F(SignalProcessorEdgeTest, DenormalValuesDoNotCauseIssues)
     ASSERT_EQ(output.numSamples, numSamples);
     for (int i = 0; i < numSamples; ++i)
     {
-        EXPECT_TRUE(std::isfinite(output.channel1[i]));
-        EXPECT_TRUE(std::isfinite(output.channel2[i]));
+        EXPECT_TRUE(std::isfinite(output.channel1[static_cast<size_t>(i)]));
+        EXPECT_TRUE(std::isfinite(output.channel2[static_cast<size_t>(i)]));
     }
 
     // Peak of denormals should be very small but non-negative
-    float peak = SignalProcessor::calculatePeak(left);
+    float const peak = SignalProcessor::calculatePeak(left);
     EXPECT_GE(peak, 0.0f);
 }
 
@@ -328,7 +328,7 @@ TEST_F(SignalProcessorEdgeTest, CorrelationMismatchedLengths)
     std::vector<float> left = {0.5f, 0.5f, 0.5f};
     std::vector<float> right = {0.5f};
 
-    float correlation = SignalProcessor::calculateCorrelation(left, right);
+    float const correlation = SignalProcessor::calculateCorrelation(left, right);
 
     // Result should be finite regardless of length mismatch
     EXPECT_TRUE(std::isfinite(correlation) || std::isnan(correlation));
@@ -343,15 +343,15 @@ TEST_F(SignalProcessorEdgeTest, ProcessedSignalClear)
     // Fill with values
     for (int i = 0; i < 10; ++i)
     {
-        signal.channel1[i] = 1.0f;
-        signal.channel2[i] = 2.0f;
+        signal.channel1[static_cast<size_t>(i)] = 1.0f;
+        signal.channel2[static_cast<size_t>(i)] = 2.0f;
     }
 
     signal.clear();
 
     for (int i = 0; i < 10; ++i)
     {
-        EXPECT_FLOAT_EQ(signal.channel1[i], 0.0f);
-        EXPECT_FLOAT_EQ(signal.channel2[i], 0.0f);
+        EXPECT_FLOAT_EQ(signal.channel1[static_cast<size_t>(i)], 0.0f);
+        EXPECT_FLOAT_EQ(signal.channel2[static_cast<size_t>(i)], 0.0f);
     }
 }

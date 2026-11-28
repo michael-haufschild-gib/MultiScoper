@@ -55,7 +55,7 @@ juce::Colour modalTitlebarSteadyStateFill(const ColorTheme& theme)
 {
     SurfaceStyle glass;
     glass.computeFrom(theme);
-    auto panel = ColorTheme::compositeOnBackground(theme.backgroundPane, theme.backgroundPrimary);
+    auto const panel = ColorTheme::compositeOnBackground(theme.backgroundPane, theme.backgroundPrimary);
     return ColorTheme::compositeOnBackground(glass.bgHover, panel);
 }
 } // namespace
@@ -87,14 +87,15 @@ TEST_F(ContrastRegressionTest, PrimaryButtonTextMeetsAA_AllSystemThemes)
 
     for (const auto& themeName : themes().getAvailableThemes())
     {
-        auto* theme = themes().getTheme(themeName);
+        const auto* theme = themes().getTheme(themeName);
         ASSERT_NE(theme, nullptr) << themeName.toStdString();
 
-        if (std::find(knownBorderline.begin(), knownBorderline.end(), themeName) != knownBorderline.end())
+        if (std::ranges::find(knownBorderline, themeName) != knownBorderline.end())
             continue;
 
         themes().setCurrentTheme(themeName);
-        juce::Colour bg, text;
+        juce::Colour bg;
+        juce::Colour text;
         primaryButtonColours(themes(), bg, text);
         auto const ratio = ColorTheme::calculateContrastRatio(text, bg);
 
@@ -109,13 +110,14 @@ TEST_F(ContrastRegressionTest, PrimaryButtonTextMeetsAA_AllSystemThemes)
 // code path is gone).
 TEST_F(ContrastRegressionTest, PrimaryButtonTextIsNotAccentHue_GlassDarkBlue)
 {
-    auto* theme = themes().getTheme("Glass Dark Blue");
+    const auto* theme = themes().getTheme("Glass Dark Blue");
     ASSERT_NE(theme, nullptr);
 
     themes().setCurrentTheme("Glass Dark Blue");
     SurfaceStyle glass;
     glass.computeFrom(*theme);
-    juce::Colour bg, text;
+    juce::Colour bg;
+    juce::Colour text;
     primaryButtonColours(themes(), bg, text);
     (void) bg;
 
@@ -141,12 +143,12 @@ TEST_F(ContrastRegressionTest, ModalTitlebar_NotSolidTextPrimary_AllDarkThemes)
 {
     // Skip explicitly-light themes where textPrimary is dark; for dark
     // themes the bug produced a near-white bar, which is what we guard.
-    std::vector<juce::String> darkThemes{"Dark Professional", "Classic Green", "Classic Amber", "Glass Dark Blue",
-                                         "Glass Dark Purple"};
+    std::vector<juce::String> const darkThemes{"Dark Professional", "Classic Green", "Classic Amber", "Glass Dark Blue",
+                                               "Glass Dark Purple"};
 
     for (const auto& themeName : darkThemes)
     {
-        auto* theme = themes().getTheme(themeName);
+        const auto* theme = themes().getTheme(themeName);
         if (theme == nullptr)
             continue;
 

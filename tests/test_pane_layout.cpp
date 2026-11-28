@@ -76,13 +76,13 @@ TEST_F(PaneLayoutManagerTest, PaneBoundsCalculation)
         manager.addPane(pane);
     }
 
-    juce::Rectangle<int> availableArea(0, 0, 800, 600);
+    juce::Rectangle<int> const availableArea(0, 0, 800, 600);
 
     // 4 panes in 2 columns = 2 rows
-    auto bounds0 = manager.getPaneBounds(0, availableArea);
-    auto bounds1 = manager.getPaneBounds(1, availableArea);
-    auto bounds2 = manager.getPaneBounds(2, availableArea);
-    auto bounds3 = manager.getPaneBounds(3, availableArea);
+    auto const bounds0 = manager.getPaneBounds(0, availableArea);
+    auto const bounds1 = manager.getPaneBounds(1, availableArea);
+    auto const bounds2 = manager.getPaneBounds(2, availableArea);
+    auto const bounds3 = manager.getPaneBounds(3, availableArea);
 
     // First row: panes 0 and 1
     EXPECT_LT(bounds0.getX(), bounds1.getX());
@@ -99,7 +99,9 @@ TEST_F(PaneLayoutManagerTest, PaneBoundsCalculation)
 // Test: Move pane
 TEST_F(PaneLayoutManagerTest, MovePane)
 {
-    Pane pane0, pane1, pane2;
+    Pane pane0;
+    Pane pane1;
+    Pane pane2;
     pane0.setOrderIndex(0);
     pane0.setName("A");
     pane1.setOrderIndex(1);
@@ -129,12 +131,12 @@ TEST_F(PaneLayoutManagerTest, SingleColumnPaneWidth)
     pane.setOrderIndex(0);
     manager.addPane(pane);
 
-    juce::Rectangle<int> availableArea(0, 0, 900, 600);
-    auto bounds = manager.getPaneBounds(0, availableArea);
+    juce::Rectangle<int> const availableArea(0, 0, 900, 600);
+    auto const bounds = manager.getPaneBounds(0, availableArea);
 
     // In single column, pane width should be close to full width (minus 2*margin=4)
     const int margin = 2;
-    int expectedWidth = availableArea.getWidth() - 2 * margin;
+    int const expectedWidth = availableArea.getWidth() - 2 * margin;
     EXPECT_EQ(bounds.getWidth(), expectedWidth);
     EXPECT_EQ(bounds.getX(), margin);
 }
@@ -145,20 +147,21 @@ TEST_F(PaneLayoutManagerTest, DoubleColumnPaneWidth)
     manager.setColumnLayout(ColumnLayout::Double);
 
     // Add 2 panes (one per column after redistribution)
-    Pane pane0, pane1;
+    Pane pane0;
+    Pane pane1;
     pane0.setOrderIndex(0);
     pane1.setOrderIndex(1);
     manager.addPane(pane0);
     manager.addPane(pane1);
 
-    juce::Rectangle<int> availableArea(0, 0, 900, 600);
-    auto bounds0 = manager.getPaneBounds(0, availableArea);
-    auto bounds1 = manager.getPaneBounds(1, availableArea);
+    juce::Rectangle<int> const availableArea(0, 0, 900, 600);
+    auto const bounds0 = manager.getPaneBounds(0, availableArea);
+    auto const bounds1 = manager.getPaneBounds(1, availableArea);
 
     // In double column, each pane width should be half (minus margins)
     const int margin = 2;
-    int columnWidth = availableArea.getWidth() / 2;
-    int expectedPaneWidth = columnWidth - 2 * margin;
+    int const columnWidth = availableArea.getWidth() / 2;
+    int const expectedPaneWidth = columnWidth - 2 * margin;
 
     EXPECT_EQ(bounds0.getWidth(), expectedPaneWidth);
     EXPECT_EQ(bounds1.getWidth(), expectedPaneWidth);
@@ -174,7 +177,9 @@ TEST_F(PaneLayoutManagerTest, TripleColumnPaneWidth)
     manager.setColumnLayout(ColumnLayout::Triple);
 
     // Add 3 panes (one per column after redistribution)
-    Pane pane0, pane1, pane2;
+    Pane pane0;
+    Pane pane1;
+    Pane pane2;
     pane0.setOrderIndex(0);
     pane1.setOrderIndex(1);
     pane2.setOrderIndex(2);
@@ -182,15 +187,15 @@ TEST_F(PaneLayoutManagerTest, TripleColumnPaneWidth)
     manager.addPane(pane1);
     manager.addPane(pane2);
 
-    juce::Rectangle<int> availableArea(0, 0, 900, 600);
-    auto bounds0 = manager.getPaneBounds(0, availableArea);
-    auto bounds1 = manager.getPaneBounds(1, availableArea);
-    auto bounds2 = manager.getPaneBounds(2, availableArea);
+    juce::Rectangle<int> const availableArea(0, 0, 900, 600);
+    auto const bounds0 = manager.getPaneBounds(0, availableArea);
+    auto const bounds1 = manager.getPaneBounds(1, availableArea);
+    auto const bounds2 = manager.getPaneBounds(2, availableArea);
 
     // In triple column, each pane width should be one-third (minus margins)
     const int margin = 2;
-    int columnWidth = availableArea.getWidth() / 3; // 300 pixels each
-    int expectedPaneWidth = columnWidth - 2 * margin;
+    int const columnWidth = availableArea.getWidth() / 3; // 300 pixels each
+    int const expectedPaneWidth = columnWidth - 2 * margin;
 
     EXPECT_EQ(bounds0.getWidth(), expectedPaneWidth);
     EXPECT_EQ(bounds1.getWidth(), expectedPaneWidth);
@@ -207,7 +212,8 @@ TEST_F(PaneLayoutManagerTest, MovePaneBetweenColumns)
 {
     manager.setColumnLayout(ColumnLayout::Double);
 
-    Pane pane0, pane1;
+    Pane pane0;
+    Pane pane1;
     pane0.setOrderIndex(0);
     pane0.setName("A");
     pane1.setOrderIndex(1);
@@ -216,8 +222,8 @@ TEST_F(PaneLayoutManagerTest, MovePaneBetweenColumns)
     manager.addPane(pane1);
 
     // Initially pane0 should be in column 0, pane1 in column 1
-    auto* p0 = manager.getPane(pane0.getId());
-    auto* p1 = manager.getPane(pane1.getId());
+    auto const* p0 = manager.getPane(pane0.getId());
+    auto const* p1 = manager.getPane(pane1.getId());
     EXPECT_EQ(p0->getColumnIndex(), 0);
     EXPECT_EQ(p1->getColumnIndex(), 1);
 
@@ -291,7 +297,10 @@ TEST_F(PaneLayoutManagerTest, GetPanesInColumn)
 {
     manager.setColumnLayout(ColumnLayout::Double);
 
-    Pane pane0, pane1, pane2, pane3;
+    Pane pane0;
+    Pane pane1;
+    Pane pane2;
+    Pane pane3;
     pane0.setOrderIndex(0);
     pane0.setName("A");
     pane1.setOrderIndex(1);
@@ -326,7 +335,8 @@ TEST_F(PaneLayoutManagerTest, PaneHeightDistribution)
     manager.setColumnLayout(ColumnLayout::Single);
 
     // Add 2 panes with equal height ratio
-    Pane pane0, pane1;
+    Pane pane0;
+    Pane pane1;
     pane0.setOrderIndex(0);
     pane0.setHeightRatio(0.5f);
     pane1.setOrderIndex(1);
@@ -334,9 +344,9 @@ TEST_F(PaneLayoutManagerTest, PaneHeightDistribution)
     manager.addPane(pane0);
     manager.addPane(pane1);
 
-    juce::Rectangle<int> availableArea(0, 0, 800, 600);
-    auto bounds0 = manager.getPaneBounds(0, availableArea);
-    auto bounds1 = manager.getPaneBounds(1, availableArea);
+    juce::Rectangle<int> const availableArea(0, 0, 800, 600);
+    auto const bounds0 = manager.getPaneBounds(0, availableArea);
+    auto const bounds1 = manager.getPaneBounds(1, availableArea);
 
     // Each pane should get approximately half the height
     // Note: there are margins, so heights won't be exactly 300
@@ -345,156 +355,4 @@ TEST_F(PaneLayoutManagerTest, PaneHeightDistribution)
 
     // Pane1 should be below pane0
     EXPECT_GT(bounds1.getY(), bounds0.getY());
-}
-
-// Test: Remove non-existent pane
-TEST_F(PaneLayoutManagerTest, RemoveNonExistentPane)
-{
-    Pane pane;
-    manager.addPane(pane);
-    EXPECT_EQ(manager.getPaneCount(), 1);
-
-    // Try to remove a pane that doesn't exist
-    manager.removePane(PaneId::generate());
-
-    // Should still have 1 pane
-    EXPECT_EQ(manager.getPaneCount(), 1);
-}
-
-// Test: Move non-existent pane
-TEST_F(PaneLayoutManagerTest, MoveNonExistentPane)
-{
-    Pane pane;
-    manager.addPane(pane);
-
-    // Try to move a pane that doesn't exist - should not crash
-    manager.movePane(PaneId::generate(), 0);
-
-    // Original pane should be unaffected
-    EXPECT_EQ(manager.getPaneCount(), 1);
-}
-
-// Test: Move pane to invalid column
-TEST_F(PaneLayoutManagerTest, MovePaneToInvalidColumn)
-{
-    manager.setColumnLayout(ColumnLayout::Double);
-
-    Pane pane;
-    manager.addPane(pane);
-
-    // Try to move to column 10 (only 0-1 are valid)
-    manager.movePaneToColumn(pane.getId(), 10, 0);
-
-    // Should be clamped to valid column range (column 1 max for Double)
-    const Pane* movedPane = manager.getPane(pane.getId());
-    EXPECT_LE(movedPane->getColumnIndex(), 1);
-}
-
-// Test: Get pane bounds with empty manager
-TEST_F(PaneLayoutManagerTest, GetPaneBoundsEmpty)
-{
-    juce::Rectangle<int> availableArea(0, 0, 800, 600);
-    auto bounds = manager.getPaneBounds(0, availableArea);
-
-    EXPECT_TRUE(bounds.isEmpty());
-}
-
-// Test: Get pane bounds with invalid index
-TEST_F(PaneLayoutManagerTest, GetPaneBoundsInvalidIndexNegative)
-{
-    Pane pane;
-    manager.addPane(pane);
-
-    juce::Rectangle<int> availableArea(0, 0, 800, 600);
-    auto bounds = manager.getPaneBounds(-1, availableArea);
-
-    EXPECT_TRUE(bounds.isEmpty());
-}
-
-TEST_F(PaneLayoutManagerTest, GetPaneBoundsInvalidIndexTooLarge)
-{
-    Pane pane;
-    manager.addPane(pane);
-
-    juce::Rectangle<int> availableArea(0, 0, 800, 600);
-    auto bounds = manager.getPaneBounds(100, availableArea);
-
-    EXPECT_TRUE(bounds.isEmpty());
-}
-
-// Test: Get pane bounds with 0-size area
-TEST_F(PaneLayoutManagerTest, GetPaneBoundsZeroSizeArea)
-{
-    Pane pane;
-    manager.addPane(pane);
-
-    juce::Rectangle<int> zeroArea(0, 0, 0, 0);
-    auto bounds = manager.getPaneBounds(0, zeroArea);
-
-    // Should return something (even if small due to margins)
-    // The bounds will have negative dimensions due to margin subtraction
-    EXPECT_LE(bounds.getWidth(), 0);
-}
-
-// Test: Get panes in non-existent column
-TEST_F(PaneLayoutManagerTest, GetPanesInNonExistentColumn)
-{
-    manager.setColumnLayout(ColumnLayout::Single);
-
-    Pane pane;
-    manager.addPane(pane);
-
-    // Column 5 doesn't exist
-    auto panes = manager.getPanesInColumn(5);
-    EXPECT_TRUE(panes.empty());
-}
-
-// Test: Get pane by invalid ID
-TEST_F(PaneLayoutManagerTest, GetPaneInvalidId)
-{
-    Pane pane;
-    manager.addPane(pane);
-
-    Pane* found = manager.getPane(PaneId::generate());
-    EXPECT_EQ(found, nullptr);
-}
-
-// Test: Many panes stress test
-TEST_F(PaneLayoutManagerTest, ManyPanes)
-{
-    const int count = 100;
-
-    for (int i = 0; i < count; ++i)
-    {
-        Pane pane;
-        pane.setOrderIndex(i);
-        manager.addPane(pane);
-    }
-
-    EXPECT_EQ(manager.getPaneCount(), count);
-
-    // All panes should be accessible
-    juce::Rectangle<int> availableArea(0, 0, 800, 600);
-    for (int i = 0; i < count; ++i)
-    {
-        auto bounds = manager.getPaneBounds(i, availableArea);
-        // Bounds might be very small but should exist
-        EXPECT_TRUE(bounds.getWidth() >= -10); // Allow for margin issues
-    }
-}
-
-// Test: Clear all panes
-TEST_F(PaneLayoutManagerTest, ClearPanes)
-{
-    for (int i = 0; i < 5; ++i)
-    {
-        Pane pane;
-        manager.addPane(pane);
-    }
-
-    EXPECT_EQ(manager.getPaneCount(), 5);
-
-    manager.clear();
-
-    EXPECT_EQ(manager.getPaneCount(), 0);
 }

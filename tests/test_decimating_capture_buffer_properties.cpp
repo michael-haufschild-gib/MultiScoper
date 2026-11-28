@@ -58,7 +58,7 @@ RC_GTEST_PROP(DecimatingCaptureBufferProperties, DecimationRatioMatchesConfig, (
     cfg.bufferDuration = duration;
     cfg.autoAdjustQuality = false; // isolate the preset's ratio, don't let auto-adjust retune it
 
-    DecimatingCaptureBuffer buffer(cfg, sourceRate);
+    DecimatingCaptureBuffer const buffer(cfg, sourceRate);
     int const expectedRatio = cfg.getDecimationRatio(sourceRate);
 
     RC_ASSERT(buffer.getDecimationRatio() == expectedRatio);

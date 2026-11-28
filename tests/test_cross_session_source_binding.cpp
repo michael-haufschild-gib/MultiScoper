@@ -61,7 +61,7 @@ protected:
         registry = std::make_unique<InstanceRegistry>();
         // Synchronous dispatch so listener notifications fire deterministically.
         registry->setDispatcher([this](std::function<void()> f) {
-            std::scoped_lock lock(dispatcherMutex);
+            std::scoped_lock const lock(dispatcherMutex);
             f();
         });
     }
@@ -79,7 +79,7 @@ TEST_F(CrossSessionFixture, RegisterInstanceYieldsSourceIdEqualToTrackIdentifier
     // to that SourceId will continue to resolve it after reload.
     const juce::String trackId = juce::Uuid().toString();
 
-    auto inst = registerInstanceInRegistry(*registry, trackId, "Track A");
+    auto const inst = registerInstanceInRegistry(*registry, trackId, "Track A");
 
     EXPECT_TRUE(inst.sourceId.isValid());
     EXPECT_EQ(inst.sourceId.id, trackId);
@@ -92,13 +92,13 @@ TEST_F(CrossSessionFixture, SameTrackIdentifierAcrossTwoSessionsYieldsSameSource
     // Session 1: plugin registers, captures its SourceId.
     SourceId firstSessionSourceId;
     {
-        auto buffer = std::make_shared<SharedCaptureBuffer>();
+        auto const buffer = std::make_shared<SharedCaptureBuffer>();
         firstSessionSourceId = registry->registerInstance(trackId, buffer, "Track A", 2, 44100.0);
         registry->unregisterInstance(firstSessionSourceId);
     }
 
     // Session 2: fresh registration under the same trackIdentifier.
-    auto buffer = std::make_shared<SharedCaptureBuffer>();
+    auto const buffer = std::make_shared<SharedCaptureBuffer>();
     const SourceId secondSessionSourceId = registry->registerInstance(trackId, buffer, "Track A", 2, 44100.0);
 
     EXPECT_EQ(firstSessionSourceId, secondSessionSourceId);
@@ -116,15 +116,15 @@ TEST_F(CrossSessionFixture, OscillatorBindingSurvivesSaveLoadAcrossTwoInstances)
     const juce::String trackIdB = juce::Uuid().toString();
 
     // --- Session 1: both plugins registered, oscillator cross-bound ---
-    auto instA = registerInstanceInRegistry(*registry, trackIdA, "Track A");
-    auto instB = registerInstanceInRegistry(*registry, trackIdB, "Track B");
+    auto const instA = registerInstanceInRegistry(*registry, trackIdA, "Track A");
+    auto const instB = registerInstanceInRegistry(*registry, trackIdB, "Track B");
 
     MultiScoperState stateA;
     stateA.setTrackIdentifier(trackIdA);
-    auto oscOnA = OscillatorBuilder()
-                      .withName("Scope of Track B")
-                      .withSourceId(instB.sourceId) // cross-instance binding
-                      .build();
+    auto const oscOnA = OscillatorBuilder()
+                            .withName("Scope of Track B")
+                            .withSourceId(instB.sourceId) // cross-instance binding
+                            .build();
     stateA.addOscillator(oscOnA);
 
     const juce::String savedXml = stateA.toXmlString();
@@ -145,9 +145,9 @@ TEST_F(CrossSessionFixture, OscillatorBindingSurvivesSaveLoadAcrossTwoInstances)
     EXPECT_EQ(restoredStateA.getTrackIdentifier(), trackIdA);
 
     // The plugin restores its trackIdentifier and registers with it.
-    auto instA2 = registerInstanceInRegistry(*registry, restoredStateA.getTrackIdentifier(), "Track A");
+    auto const instA2 = registerInstanceInRegistry(*registry, restoredStateA.getTrackIdentifier(), "Track A");
     // Plugin B's instance also returns with its original trackIdentifier.
-    auto instB2 = registerInstanceInRegistry(*registry, trackIdB, "Track B");
+    auto const instB2 = registerInstanceInRegistry(*registry, trackIdB, "Track B");
 
     // Same trackIdentifier across sessions => same SourceId.
     EXPECT_EQ(instA2.sourceId, instA.sourceId);

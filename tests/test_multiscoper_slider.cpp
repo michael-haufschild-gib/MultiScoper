@@ -16,10 +16,13 @@
 #include "ui/components/MultiScoperSlider.h"
 #include "ui/theme/ThemeManager.h"
 
+#include "helpers/JuceAssertionGuard.h"
+
 #include <cmath>
 #include <gtest/gtest.h>
 
 using namespace multiscoper;
+using multiscoper::test::expectJuceAssertion;
 
 class MultiScoperSliderTest : public ::testing::Test
 {
@@ -196,7 +199,8 @@ TEST_F(MultiScoperSliderTest, RangeCallbackReceivesNormalizedValues)
     MultiScoperSlider slider(getThemeManager(), SliderVariant::Range);
     slider.setRange(0.0, 100.0);
 
-    double cbStart = -1, cbEnd = -1;
+    double cbStart = -1;
+    double cbEnd = -1;
     slider.onRangeChanged = [&](double s, double e) {
         cbStart = s;
         cbEnd = e;
@@ -236,8 +240,8 @@ TEST_F(MultiScoperSliderTest, RangeValuesClampedToSliderRange)
 
 TEST_F(MultiScoperSliderTest, VerticalVariantHasTallPreferredSize)
 {
-    MultiScoperSlider vertical(getThemeManager(), SliderVariant::Vertical);
-    MultiScoperSlider horizontal(getThemeManager(), SliderVariant::Single);
+    MultiScoperSlider const vertical(getThemeManager(), SliderVariant::Vertical);
+    MultiScoperSlider const horizontal(getThemeManager(), SliderVariant::Single);
 
     EXPECT_GT(vertical.getPreferredHeight(), horizontal.getPreferredHeight());
     EXPECT_LT(vertical.getPreferredWidth(), horizontal.getPreferredWidth());
@@ -311,8 +315,9 @@ TEST_F(MultiScoperSliderTest, ThemeChangePreservesValueAndConfiguration)
 
 TEST_F(MultiScoperSliderTest, ZeroWidthRangeDoesNotCrash)
 {
-    // Bug: division by zero in valueToProportionOfLength
-    auto& slider = makeSlider(50.0, 50.0);
+    // Bug: division by zero in valueToProportionOfLength. A zero-width range is a
+    // programming error (JUCE asserts), but the slider must stay usable.
+    auto& slider = expectJuceAssertion([&]() -> MultiScoperSlider& { return makeSlider(50.0, 50.0); });
     slider.setValue(50.0, false);
     EXPECT_DOUBLE_EQ(slider.getValue(), 50.0);
 }
@@ -333,9 +338,9 @@ TEST_F(MultiScoperSliderTest, VerySmallStepDoesNotInfiniteLoop)
     slider.setStep(0.0001);
 
     slider.setValue(0.33333, false);
-    double result = slider.getValue();
+    double const result = slider.getValue();
     // Should be quantized to nearest 0.0001
-    double remainder = std::fmod(result - 0.0, 0.0001);
+    double const remainder = std::fmod(result - 0.0, 0.0001);
     EXPECT_NEAR(remainder, 0.0, 0.00005);
 }
 
@@ -349,4 +354,68 @@ TEST_F(MultiScoperSliderTest, SetRangeUpdatesDefaultMagneticPoints)
     // Should not crash or leave stale points
     EXPECT_DOUBLE_EQ(slider.getMinimum(), 0.0);
     EXPECT_DOUBLE_EQ(slider.getMaximum(), 1000.0);
+}
+
+// =============================================================================
+// Value Readout
+// =============================================================================
+
+namespace
+{
+int inkedPixels(const juce::Image& image)
+{
+    int count = 0;
+    for (int y = 0; y < image.getHeight(); ++y)
+        for (int x = 0; x < image.getWidth(); ++x)
+            count += image.getPixelAt(x, y).getAlpha() > 128 ? 1 : 0;
+    return count;
+}
+
+bool sameImage(const juce::Image& a, const juce::Image& b)
+{
+    for (int y = 0; y < a.getHeight(); ++y)
+        for (int x = 0; x < a.getWidth(); ++x)
+            if (a.getPixelAt(x, y) != b.getPixelAt(x, y))
+                return false;
+    return true;
+}
+} // namespace
+
+// Bug caught: the config popup's Line Width and Opacity and the sidebar's Gain showed no value
+// unless the pointer hovered the thumb, so a setting could not be read off the screen.
+TEST_F(MultiScoperSliderTest, ALabelledSliderShowsItsValueBesideTheLabelWithoutHovering)
+{
+    auto& slider = makeSlider(0.0, 100.0);
+    slider.setLabel("Opacity");
+    slider.setDecimalPlaces(0);
+    slider.setSuffix("%");
+    slider.setBounds(0, 0, 240, 40);
+    slider.setValue(40.0, false);
+    EXPECT_EQ(slider.getValueText(), "40%");
+
+    juce::Rectangle<int> const valueCorner(180, 0, 60, 14); // right end of the label row
+    auto const at40 = slider.createComponentSnapshot(valueCorner, true, 1.0f);
+    EXPECT_GT(inkedPixels(at40), 10) << "the value is drawn at the right of the label row";
+
+    slider.setValue(100.0, false);
+    auto const at100 = slider.createComponentSnapshot(valueCorner, true, 1.0f);
+    EXPECT_FALSE(sameImage(at40, at100)) << "the readout follows the value";
+}
+
+// Bug caught: the suffix was always preceded by a space, so " px" read "1.5  px" and "%" read "40 %".
+TEST_F(MultiScoperSliderTest, TheSuffixIsAppendedExactlyAsGiven)
+{
+    auto& slider = makeSlider(0.5, 5.0);
+    slider.setValue(1.5, false);
+    slider.setSuffix(" px");
+    EXPECT_EQ(slider.getValueText(), "1.5 px");
+}
+
+TEST_F(MultiScoperSliderTest, AValueFormatterDecidesTheShownText)
+{
+    auto& slider = makeSlider(-60.0, 12.0);
+    slider.setSuffix(" dB");
+    slider.setValueFormatter([](double v) { return "gain " + juce::String(v, 0); });
+    slider.setValue(-6.0, false);
+    EXPECT_EQ(slider.getValueText(), "gain -6");
 }

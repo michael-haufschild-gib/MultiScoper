@@ -53,7 +53,7 @@ protected:
 
     void TearDown() override
     {
-        processor.reset();
+        processor = nullptr;
         pumpMessageQueue(50);
         memoryBudgetManager_.reset();
         presetManager_.reset();
@@ -123,7 +123,7 @@ TEST_F(PluginProcessorEdgeTest, ProcessBlockWithDenormalsDoesNotSpikeCPU)
     // Bug caught: ScopedNoDenormals not working, causing denormals to
     // slow down FPU operations in capture buffer write path
     juce::AudioBuffer<float> buffer(2, 512);
-    float denormal = std::numeric_limits<float>::denorm_min();
+    float const denormal = std::numeric_limits<float>::denorm_min();
     for (int ch = 0; ch < 2; ++ch)
         for (int i = 0; i < 512; ++i)
             buffer.setSample(ch, i, denormal);
@@ -134,7 +134,7 @@ TEST_F(PluginProcessorEdgeTest, ProcessBlockWithDenormalsDoesNotSpikeCPU)
         processor->processBlock(buffer, midi);
 
     // CPU usage should not be abnormally high
-    float cpu = processor->getCpuUsage();
+    float const cpu = processor->getCpuUsage();
     EXPECT_LT(cpu, 50.0f) << "Denormal audio causing excessive CPU: " << cpu << "%";
 }
 
@@ -207,7 +207,7 @@ TEST_F(PluginProcessorEdgeTest, UpdateTrackPropertiesUpdatesSourceName)
     // Bug caught: track name not propagating to InstanceRegistry, causing
     // all sources to show as "MultiScoper Track" in the aggregator UI.
     // Registration is deferred via callAsync, so we must pump the message queue.
-    auto sourceId = processor->getSourceId();
+    auto const sourceId = processor->getSourceId();
     ASSERT_TRUE(sourceId.isValid()) << "Source not registered after prepareToPlay + pumpMessageQueue";
 
     juce::AudioProcessor::TrackProperties props;
@@ -222,7 +222,7 @@ TEST_F(PluginProcessorEdgeTest, UpdateTrackPropertiesUpdatesSourceName)
 
 TEST_F(PluginProcessorEdgeTest, UpdateTrackPropertiesWithEmptyNameUsesDefault)
 {
-    auto sourceId = processor->getSourceId();
+    auto const sourceId = processor->getSourceId();
     ASSERT_TRUE(sourceId.isValid());
 
     juce::AudioProcessor::TrackProperties props;
@@ -237,7 +237,7 @@ TEST_F(PluginProcessorEdgeTest, UpdateTrackPropertiesWithEmptyNameUsesDefault)
 
 TEST_F(PluginProcessorEdgeTest, UpdateTrackPropertiesWithWhitespaceOnlyTrimsToDefault)
 {
-    auto sourceId = processor->getSourceId();
+    auto const sourceId = processor->getSourceId();
     ASSERT_TRUE(sourceId.isValid());
 
     juce::AudioProcessor::TrackProperties props;
@@ -262,7 +262,7 @@ TEST_F(PluginProcessorEdgeTest, UpdateTrackPropertiesSameNameIsNoOp)
     processor->updateTrackProperties(props);
 
     // Name should still be "Bass" after duplicate update
-    auto sourceId = processor->getSourceId();
+    auto const sourceId = processor->getSourceId();
     ASSERT_TRUE(sourceId.isValid());
     auto info = registry_->getSource(sourceId);
     ASSERT_TRUE(info.has_value());

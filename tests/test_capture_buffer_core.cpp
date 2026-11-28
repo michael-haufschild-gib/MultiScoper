@@ -6,6 +6,7 @@
 #include "core/SharedCaptureBuffer.h"
 
 #include "helpers/AudioBufferBuilder.h"
+#include "helpers/JuceAssertionGuard.h"
 
 #include <gtest/gtest.h>
 
@@ -29,7 +30,7 @@ protected:
 // Test: Basic write and read
 TEST_F(CaptureBufferCoreTest, BasicWriteRead)
 {
-    auto testBuffer = generateTestBuffer(100, 0.5f);
+    auto const testBuffer = generateTestBuffer(100, 0.5f);
 
     CaptureFrameMetadata metadata;
     metadata.sampleRate = 44100.0;
@@ -38,7 +39,7 @@ TEST_F(CaptureBufferCoreTest, BasicWriteRead)
     buffer->write(testBuffer, metadata);
 
     std::vector<float> output(100);
-    int samplesRead = buffer->readBlocking(output.data(), 100, 0);
+    int const samplesRead = buffer->readBlocking(output.data(), 100, 0);
 
     EXPECT_EQ(samplesRead, 100);
     EXPECT_NEAR(output[0], 0.5f, 0.001f);
@@ -51,7 +52,7 @@ TEST_F(CaptureBufferCoreTest, RingBufferWrappingPreservesLatestData)
     for (int i = 0; i < 20; ++i)
     {
         lastValue = static_cast<float>(i) * 0.05f;
-        auto testBuffer = generateTestBuffer(100, lastValue);
+        auto const testBuffer = generateTestBuffer(100, lastValue);
 
         CaptureFrameMetadata metadata;
         metadata.sampleRate = 44100.0;
@@ -60,12 +61,13 @@ TEST_F(CaptureBufferCoreTest, RingBufferWrappingPreservesLatestData)
 
     // Read the most recent 100 samples — they must match the last write's value
     std::vector<float> output(100);
-    int samplesRead = buffer->readBlocking(output.data(), 100, 0);
+    int const samplesRead = buffer->readBlocking(output.data(), 100, 0);
 
     ASSERT_EQ(samplesRead, 100);
     for (int i = 0; i < 100; ++i)
     {
-        EXPECT_NEAR(output[i], lastValue, 0.001f) << "Sample " << i << " has stale data after ring wrap";
+        EXPECT_NEAR(output[static_cast<size_t>(i)], lastValue, 0.001f)
+            << "Sample " << i << " has stale data after ring wrap";
     }
 }
 
@@ -74,8 +76,8 @@ TEST_F(CaptureBufferCoreTest, GetAvailableSamples)
 {
     EXPECT_EQ(buffer->getAvailableSamples(), 0);
 
-    auto testBuffer = generateTestBuffer(256, 0.5f);
-    CaptureFrameMetadata metadata;
+    auto const testBuffer = generateTestBuffer(256, 0.5f);
+    CaptureFrameMetadata const metadata;
     buffer->write(testBuffer, metadata);
 
     EXPECT_EQ(buffer->getAvailableSamples(), 256);
@@ -88,8 +90,8 @@ TEST_F(CaptureBufferCoreTest, GetAvailableSamples)
 // Test: Clear buffer
 TEST_F(CaptureBufferCoreTest, ClearBuffer)
 {
-    auto testBuffer = generateTestBuffer(256, 0.5f);
-    CaptureFrameMetadata metadata;
+    auto const testBuffer = generateTestBuffer(256, 0.5f);
+    CaptureFrameMetadata const metadata;
     buffer->write(testBuffer, metadata);
 
     EXPECT_GT(buffer->getAvailableSamples(), 0);
@@ -106,29 +108,29 @@ TEST_F(CaptureBufferCoreTest, PeakLevel)
     testBuffer.clear();
     testBuffer.setSample(0, 50, 0.8f); // Peak in left channel
 
-    CaptureFrameMetadata metadata;
+    CaptureFrameMetadata const metadata;
     buffer->write(testBuffer, metadata);
 
-    float peak = buffer->getPeakLevel(0, 100);
+    float const peak = buffer->getPeakLevel(0, 100);
     EXPECT_NEAR(peak, 0.8f, 0.001f);
 }
 
 // Test: RMS level calculation
 TEST_F(CaptureBufferCoreTest, RMSLevel)
 {
-    auto testBuffer = AudioBufferBuilder().withChannels(2).withSamples(100).withDC(0.5f).build();
+    auto const testBuffer = AudioBufferBuilder().withChannels(2).withSamples(100).withDC(0.5f).build();
 
-    CaptureFrameMetadata metadata;
+    CaptureFrameMetadata const metadata;
     buffer->write(testBuffer, metadata);
 
-    float rms = buffer->getRMSLevel(0, 100);
+    float const rms = buffer->getRMSLevel(0, 100);
     EXPECT_NEAR(rms, 0.5f, 0.001f);
 }
 
 // Test: Metadata persistence
 TEST_F(CaptureBufferCoreTest, MetadataPersistence)
 {
-    auto testBuffer = generateTestBuffer(100, 0.5f);
+    auto const testBuffer = generateTestBuffer(100, 0.5f);
 
     CaptureFrameMetadata metadata;
     metadata.sampleRate = 96000.0;
@@ -139,7 +141,7 @@ TEST_F(CaptureBufferCoreTest, MetadataPersistence)
 
     buffer->write(testBuffer, metadata);
 
-    auto retrieved = buffer->getLatestMetadata();
+    auto const retrieved = buffer->getLatestMetadata();
 
     EXPECT_EQ(retrieved.sampleRate, 96000.0);
     EXPECT_EQ(retrieved.numChannels, 2);
@@ -158,7 +160,7 @@ TEST_F(CaptureBufferCoreTest, StereoChannelSeparation)
         testBuffer.setSample(1, i, 0.7f); // Right
     }
 
-    CaptureFrameMetadata metadata;
+    CaptureFrameMetadata const metadata;
     buffer->write(testBuffer, metadata);
 
     std::vector<float> leftOutput(100);
@@ -205,13 +207,13 @@ TEST_F(CaptureBufferCoreTest, SmallCapacity)
     EXPECT_GE(smallBuffer->getCapacity(), 2u);
 
     // Write and read should still work
-    auto testBuf = AudioBufferBuilder().withChannels(2).withSamples(1).withSineWave(440.0f, 0.5f).build();
+    auto const testBuf = AudioBufferBuilder().withChannels(2).withSamples(1).withSineWave(440.0f, 0.5f).build();
 
-    CaptureFrameMetadata meta;
+    CaptureFrameMetadata const meta;
     smallBuffer->write(testBuf, meta);
 
     std::vector<float> output(1);
-    int read = smallBuffer->readBlocking(output.data(), 1, 0);
+    int const read = smallBuffer->readBlocking(output.data(), 1, 0);
     EXPECT_EQ(read, 1);
 }
 
@@ -223,14 +225,14 @@ TEST_F(CaptureBufferCoreTest, CapacityOne)
     auto tinyBuffer = std::make_unique<SharedCaptureBuffer>(1);
     EXPECT_GE(tinyBuffer->getCapacity(), 1u);
 
-    auto testBuf = AudioBufferBuilder().withChannels(2).withSamples(1).withDC(0.5f).build();
+    auto const testBuf = AudioBufferBuilder().withChannels(2).withSamples(1).withDC(0.5f).build();
 
-    CaptureFrameMetadata meta;
+    CaptureFrameMetadata const meta;
     tinyBuffer->write(testBuf, meta);
 
     // Verify we can read back the written value
     std::vector<float> output(1);
-    int read = tinyBuffer->readBlocking(output.data(), 1, 0);
+    int const read = tinyBuffer->readBlocking(output.data(), 1, 0);
     EXPECT_EQ(read, 1);
     EXPECT_NEAR(output[0], 0.5f, 0.001f);
 }
@@ -243,9 +245,9 @@ TEST_F(CaptureBufferCoreTest, LargeCapacity)
     EXPECT_EQ(largeBuffer->getCapacity(), 262144u);
 
     // Should handle large writes
-    auto largeBuf = AudioBufferBuilder().withChannels(2).withSamples(8192).withDC(0.5f).build();
+    auto const largeBuf = AudioBufferBuilder().withChannels(2).withSamples(8192).withDC(0.5f).build();
 
-    CaptureFrameMetadata meta;
+    CaptureFrameMetadata const meta;
     largeBuffer->write(largeBuf, meta);
 
     EXPECT_EQ(largeBuffer->getAvailableSamples(), 8192u);
@@ -254,14 +256,14 @@ TEST_F(CaptureBufferCoreTest, LargeCapacity)
 // Test: Write with mono buffer (1 channel)
 TEST_F(CaptureBufferCoreTest, WriteMonoBuffer)
 {
-    auto monoBuf = AudioBufferBuilder().withChannels(1).withSamples(100).withDC(0.7f).build();
+    auto const monoBuf = AudioBufferBuilder().withChannels(1).withSamples(100).withDC(0.7f).build();
 
     CaptureFrameMetadata meta;
     meta.numChannels = 1;
     buffer->write(monoBuf, meta);
 
     std::vector<float> output(100);
-    int read = buffer->readBlocking(output.data(), 100, 0);
+    int const read = buffer->readBlocking(output.data(), 100, 0);
     EXPECT_EQ(read, 100);
     EXPECT_NEAR(output[50], 0.7f, 0.001f);
 }
@@ -269,10 +271,10 @@ TEST_F(CaptureBufferCoreTest, WriteMonoBuffer)
 // Test: Raw write with null channel pointer writes silence for that channel
 TEST_F(CaptureBufferCoreTest, WriteNullChannelPointerWritesSilence)
 {
-    auto initialStereo =
+    auto const initialStereo =
         AudioBufferBuilder().withChannels(2).withSamples(static_cast<int>(buffer->getCapacity())).withDC(0.9f).build();
 
-    CaptureFrameMetadata meta;
+    CaptureFrameMetadata const meta;
     buffer->write(initialStereo, meta);
 
     std::vector<float> left(64, 0.25f);
@@ -283,7 +285,7 @@ TEST_F(CaptureBufferCoreTest, WriteNullChannelPointerWritesSilence)
     const int read = buffer->readBlocking(rightOutput.data(), 64, 1);
     ASSERT_EQ(read, 64);
 
-    for (float sample : rightOutput)
+    for (float const sample : rightOutput)
     {
         EXPECT_FLOAT_EQ(sample, 0.0f);
     }
@@ -295,8 +297,8 @@ TEST_F(CaptureBufferCoreTest, WriteEmptyBuffer)
     juce::AudioBuffer<float> emptyBuf(2, 0);
     CaptureFrameMetadata meta;
 
-    // Should not crash
-    buffer->write(emptyBuf, meta);
+    // Callers (processBlock) skip empty blocks, so write() asserts; it must still not crash.
+    expectJuceAssertion([&] { buffer->write(emptyBuf, meta); });
 
     // Available samples should remain 0
     EXPECT_EQ(buffer->getAvailableSamples(), 0u);
@@ -305,13 +307,13 @@ TEST_F(CaptureBufferCoreTest, WriteEmptyBuffer)
 // Test: Write with 0 channels does not modify buffer state
 TEST_F(CaptureBufferCoreTest, WriteZeroChannels)
 {
-    auto availBefore = buffer->getAvailableSamples();
+    auto const availBefore = buffer->getAvailableSamples();
 
     juce::AudioBuffer<float> noChannelBuf(0, 100);
     CaptureFrameMetadata meta;
     meta.numChannels = 0;
 
-    buffer->write(noChannelBuf, meta);
+    expectJuceAssertion([&] { buffer->write(noChannelBuf, meta); });
 
     // Zero-channel write should not add any samples
     EXPECT_EQ(buffer->getAvailableSamples(), availBefore);
@@ -320,11 +322,11 @@ TEST_F(CaptureBufferCoreTest, WriteZeroChannels)
 // Test: Multiple rapid writes
 TEST_F(CaptureBufferCoreTest, RapidWrites)
 {
-    CaptureFrameMetadata meta;
+    CaptureFrameMetadata const meta;
 
     for (int i = 0; i < 1000; ++i)
     {
-        auto buf = generateTestBuffer(16, static_cast<float>(i % 100) / 100.0f);
+        auto const buf = generateTestBuffer(16, static_cast<float>(i % 100) / 100.0f);
         buffer->write(buf, meta);
     }
 
@@ -337,9 +339,9 @@ TEST_F(CaptureBufferCoreTest, RapidWrites)
 TEST_F(CaptureBufferCoreTest, WriteFillsExactly)
 {
     // Buffer is 1024 samples, write exactly 1024
-    auto exactBuf = generateTestBuffer(1024, 0.5f);
+    auto const exactBuf = generateTestBuffer(1024, 0.5f);
 
-    CaptureFrameMetadata meta;
+    CaptureFrameMetadata const meta;
     buffer->write(exactBuf, meta);
 
     EXPECT_EQ(buffer->getAvailableSamples(), 1024u);
@@ -352,16 +354,16 @@ TEST_F(CaptureBufferCoreTest, WriteExceedsCapacityPreservesLastSamples)
     // be stored when write size > capacity
     // Buffer is 1024 samples, write 2048 with a ramp from 0.0 to 1.0
     // The last 1024 samples should be the upper half of the ramp (0.5 to 1.0)
-    auto largeBuf = AudioBufferBuilder().withChannels(2).withSamples(2048).withRamp(0.0f, 1.0f).build();
+    auto const largeBuf = AudioBufferBuilder().withChannels(2).withSamples(2048).withRamp(0.0f, 1.0f).build();
 
-    CaptureFrameMetadata meta;
+    CaptureFrameMetadata const meta;
     buffer->write(largeBuf, meta);
 
     EXPECT_EQ(buffer->getAvailableSamples(), buffer->getCapacity());
 
     // Read back and verify we got the LAST 1024 samples (the upper half)
     std::vector<float> output(1024);
-    int read = buffer->readBlocking(output.data(), 1024, 0);
+    int const read = buffer->readBlocking(output.data(), 1024, 0);
     ASSERT_EQ(read, 1024);
 
     // The last 1024 samples of a 2048-sample ramp from 0.0 to 1.0
@@ -374,44 +376,45 @@ TEST_F(CaptureBufferCoreTest, WriteExceedsCapacityPreservesLastSamples)
 TEST_F(CaptureBufferCoreTest, ReadFromEmptyBuffer)
 {
     std::vector<float> output(100, -999.0f);
-    int read = buffer->readBlocking(output.data(), 100, 0);
+    int const read = buffer->readBlocking(output.data(), 100, 0);
 
     EXPECT_EQ(read, 0);
     // Output should be untouched since no data was available
     for (int i = 0; i < 100; ++i)
     {
-        EXPECT_FLOAT_EQ(output[i], -999.0f) << "Read from empty buffer modified output at index " << i;
+        EXPECT_FLOAT_EQ(output[static_cast<size_t>(i)], -999.0f)
+            << "Read from empty buffer modified output at index " << i;
     }
 }
 
 // Test: Read more samples than available — returns exact count with correct data
 TEST_F(CaptureBufferCoreTest, ReadMoreThanAvailable)
 {
-    auto testBuf = generateTestBuffer(50, 0.5f);
-    CaptureFrameMetadata meta;
+    auto const testBuf = generateTestBuffer(50, 0.5f);
+    CaptureFrameMetadata const meta;
     buffer->write(testBuf, meta);
 
     std::vector<float> output(100, -999.0f);
-    int read = buffer->readBlocking(output.data(), 100, 0);
+    int const read = buffer->readBlocking(output.data(), 100, 0);
 
     EXPECT_EQ(read, 50);
     // First 50 samples should have the written data
     for (int i = 0; i < 50; ++i)
     {
-        EXPECT_NEAR(output[i], 0.5f, 0.001f) << "Sample " << i << " incorrect in partial read";
+        EXPECT_NEAR(output[static_cast<size_t>(i)], 0.5f, 0.001f) << "Sample " << i << " incorrect in partial read";
     }
 }
 
 // Test: Read more samples than capacity
 TEST_F(CaptureBufferCoreTest, ReadMoreThanCapacity)
 {
-    auto testBuf = generateTestBuffer(512, 0.5f);
-    CaptureFrameMetadata meta;
+    auto const testBuf = generateTestBuffer(512, 0.5f);
+    CaptureFrameMetadata const meta;
     buffer->write(testBuf, meta);
 
     // Try to read more than capacity
     std::vector<float> output(2048);
-    int read = buffer->readBlocking(output.data(), 2048, 0);
+    int const read = buffer->readBlocking(output.data(), 2048, 0);
 
     // Should be limited to available samples
     EXPECT_LE(static_cast<size_t>(read), buffer->getCapacity());
@@ -420,8 +423,8 @@ TEST_F(CaptureBufferCoreTest, ReadMoreThanCapacity)
 // Test: Read from invalid channel returns 0 samples
 TEST_F(CaptureBufferCoreTest, ReadFromInvalidChannel)
 {
-    auto testBuf = generateTestBuffer(100, 0.5f);
-    CaptureFrameMetadata meta;
+    auto const testBuf = generateTestBuffer(100, 0.5f);
+    CaptureFrameMetadata const meta;
     buffer->write(testBuf, meta);
 
     std::vector<float> output(100, -999.0f);
@@ -438,12 +441,12 @@ TEST_F(CaptureBufferCoreTest, ReadFromInvalidChannel)
 // Test: Read with AudioBuffer overload
 TEST_F(CaptureBufferCoreTest, ReadToAudioBuffer)
 {
-    auto testBuf = generateTestBuffer(100, 0.5f);
-    CaptureFrameMetadata meta;
+    auto const testBuf = generateTestBuffer(100, 0.5f);
+    CaptureFrameMetadata const meta;
     buffer->write(testBuf, meta);
 
     juce::AudioBuffer<float> output(2, 100);
-    int read = buffer->readBlocking(output, 100);
+    int const read = buffer->readBlocking(output, 100);
 
     EXPECT_EQ(read, 100);
     EXPECT_NEAR(output.getSample(0, 50), 0.5f, 0.01f);
@@ -454,12 +457,12 @@ TEST_F(CaptureBufferCoreTest, ReadToAudioBuffer)
 // Test: Read with zero samples requested
 TEST_F(CaptureBufferCoreTest, ReadZeroSamples)
 {
-    auto testBuf = generateTestBuffer(100, 0.5f);
-    CaptureFrameMetadata meta;
+    auto const testBuf = generateTestBuffer(100, 0.5f);
+    CaptureFrameMetadata const meta;
     buffer->write(testBuf, meta);
 
     std::vector<float> output(10);
-    int read = buffer->readBlocking(output.data(), 0, 0);
+    int const read = buffer->readBlocking(output.data(), 0, 0);
 
     EXPECT_EQ(read, 0);
 }

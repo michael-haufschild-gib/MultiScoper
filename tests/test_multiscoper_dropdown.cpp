@@ -7,6 +7,8 @@
 
 #include "MultiScoperTestFixtures.h"
 
+#include <algorithm>
+
 using namespace multiscoper;
 using namespace multiscoper::test;
 
@@ -22,7 +24,7 @@ protected:
 
 TEST_F(MultiScoperDropdownTest, DefaultConstruction)
 {
-    MultiScoperDropdown dropdown(*mockThemeService);
+    MultiScoperDropdown const dropdown(*mockThemeService);
 
     EXPECT_EQ(dropdown.getNumItems(), 0);
     EXPECT_TRUE(dropdown.isEnabled());
@@ -33,14 +35,14 @@ TEST_F(MultiScoperDropdownTest, DefaultConstruction)
 
 TEST_F(MultiScoperDropdownTest, ConstructionWithPlaceholder)
 {
-    MultiScoperDropdown dropdown(*mockThemeService, "Select an option...");
+    MultiScoperDropdown const dropdown(*mockThemeService, "Select an option...");
 
     EXPECT_EQ(dropdown.getPlaceholder(), juce::String("Select an option..."));
 }
 
 TEST_F(MultiScoperDropdownTest, ConstructionWithPlaceholderAndTestId)
 {
-    MultiScoperDropdown dropdown(*mockThemeService, "Select...", "dropdown-1");
+    MultiScoperDropdown const dropdown(*mockThemeService, "Select...", "dropdown-1");
 
     EXPECT_EQ(dropdown.getPlaceholder(), juce::String("Select..."));
 }
@@ -91,7 +93,7 @@ TEST_F(MultiScoperDropdownTest, AddMultipleItems)
 {
     MultiScoperDropdown dropdown(*mockThemeService);
 
-    std::vector<juce::String> labels = {"One", "Two", "Three"};
+    std::vector<juce::String> const labels = {"One", "Two", "Three"};
     dropdown.addItems(labels);
 
     EXPECT_EQ(dropdown.getNumItems(), 3);
@@ -193,7 +195,7 @@ TEST_F(MultiScoperDropdownTest, NoSelectionReturnsEmptyId)
 
 TEST_F(MultiScoperDropdownTest, DefaultNotMultiSelect)
 {
-    MultiScoperDropdown dropdown(*mockThemeService);
+    MultiScoperDropdown const dropdown(*mockThemeService);
 
     EXPECT_FALSE(dropdown.isMultiSelect());
 }
@@ -217,13 +219,13 @@ TEST_F(MultiScoperDropdownTest, SetSelectedIndices)
     dropdown.addItem("B", "b");
     dropdown.addItem("C", "c");
 
-    std::set<int> indices = {0, 2};
+    std::set<int> const indices = {0, 2};
     dropdown.setSelectedIndices(indices, false);
 
-    auto selected = dropdown.getSelectedIndices();
+    auto const selected = dropdown.getSelectedIndices();
     EXPECT_EQ(selected.size(), 2);
-    EXPECT_TRUE(selected.count(0) > 0);
-    EXPECT_TRUE(selected.count(2) > 0);
+    EXPECT_TRUE(selected.contains(0));
+    EXPECT_TRUE(selected.contains(2));
 }
 
 TEST_F(MultiScoperDropdownTest, GetSelectedIds)
@@ -234,14 +236,14 @@ TEST_F(MultiScoperDropdownTest, GetSelectedIds)
     dropdown.addItem("B", "b");
     dropdown.addItem("C", "c");
 
-    std::set<int> indices = {0, 2};
+    std::set<int> const indices = {0, 2};
     dropdown.setSelectedIndices(indices, false);
 
     auto ids = dropdown.getSelectedIds();
     EXPECT_EQ(ids.size(), 2);
 
-    bool foundA = std::find(ids.begin(), ids.end(), "a") != ids.end();
-    bool foundC = std::find(ids.begin(), ids.end(), "c") != ids.end();
+    bool const foundA = std::ranges::find(ids, juce::String("a")) != ids.end();
+    bool const foundC = std::ranges::find(ids, juce::String("c")) != ids.end();
     EXPECT_TRUE(foundA);
     EXPECT_TRUE(foundC);
 }
@@ -254,7 +256,7 @@ TEST_F(MultiScoperDropdownTest, GetSelectedLabels)
     dropdown.addItem("Beta", "b");
     dropdown.addItem("Gamma", "c");
 
-    std::set<int> indices = {1};
+    std::set<int> const indices = {1};
     dropdown.setSelectedIndices(indices, false);
 
     auto labels = dropdown.getSelectedLabels();
@@ -268,7 +270,7 @@ TEST_F(MultiScoperDropdownTest, GetSelectedLabels)
 
 TEST_F(MultiScoperDropdownTest, DefaultPlaceholder)
 {
-    MultiScoperDropdown dropdown(*mockThemeService);
+    MultiScoperDropdown const dropdown(*mockThemeService);
 
     EXPECT_EQ(dropdown.getPlaceholder(), juce::String("Select..."));
 }
@@ -287,7 +289,7 @@ TEST_F(MultiScoperDropdownTest, SetPlaceholder)
 
 TEST_F(MultiScoperDropdownTest, DefaultNotSearchable)
 {
-    MultiScoperDropdown dropdown(*mockThemeService);
+    MultiScoperDropdown const dropdown(*mockThemeService);
 
     EXPECT_FALSE(dropdown.isSearchable());
 }
@@ -309,7 +311,7 @@ TEST_F(MultiScoperDropdownTest, SetSearchable)
 
 TEST_F(MultiScoperDropdownTest, DefaultEnabled)
 {
-    MultiScoperDropdown dropdown(*mockThemeService);
+    MultiScoperDropdown const dropdown(*mockThemeService);
 
     EXPECT_TRUE(dropdown.isEnabled());
     EXPECT_EQ(dropdown.getSelectedIndex(), -1);
@@ -421,7 +423,7 @@ TEST_F(MultiScoperDropdownTest, PreferredWidthPositive)
 
 TEST_F(MultiScoperDropdownTest, PreferredHeightPositive)
 {
-    MultiScoperDropdown dropdown(*mockThemeService);
+    MultiScoperDropdown const dropdown(*mockThemeService);
 
     EXPECT_GT(dropdown.getPreferredHeight(), 0);
 }
@@ -452,7 +454,7 @@ TEST_F(MultiScoperDropdownTest, ThemeChangeDoesNotThrow)
 
 TEST_F(MultiScoperDropdownTest, WantsKeyboardFocus)
 {
-    MultiScoperDropdown dropdown(*mockThemeService);
+    MultiScoperDropdown const dropdown(*mockThemeService);
 
     EXPECT_TRUE(dropdown.getWantsKeyboardFocus());
 }
@@ -463,7 +465,7 @@ TEST_F(MultiScoperDropdownTest, WantsKeyboardFocus)
 
 TEST_F(MultiScoperDropdownTest, DefaultPopupNotVisible)
 {
-    MultiScoperDropdown dropdown(*mockThemeService);
+    MultiScoperDropdown const dropdown(*mockThemeService);
 
     EXPECT_FALSE(dropdown.isPopupVisible());
 }

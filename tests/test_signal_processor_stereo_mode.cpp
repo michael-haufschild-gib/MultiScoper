@@ -10,6 +10,7 @@
 #include <cmath>
 #include <gtest/gtest.h>
 #include <limits>
+#include <numbers>
 #include <span>
 
 using namespace multiscoper;
@@ -29,7 +30,7 @@ protected:
 // Test: AdaptiveDecimator default state
 TEST_F(SignalProcessorStereoTest, AdaptiveDecimatorDefault)
 {
-    AdaptiveDecimator decimator;
+    AdaptiveDecimator const decimator;
 
     EXPECT_GT(decimator.getTargetSampleCount(), 0);
 }
@@ -56,7 +57,7 @@ TEST_F(SignalProcessorStereoTest, AdaptiveDecimatorProcess)
     std::vector<float> input(1000);
     for (int i = 0; i < 1000; ++i)
     {
-        input[i] = std::sin(2.0f * M_PI * i / 100.0f);
+        input[static_cast<size_t>(i)] = std::sin(2.0f * std::numbers::pi_v<float> * static_cast<float>(i) / 100.0f);
     }
 
     std::vector<float> output;
@@ -76,10 +77,11 @@ TEST_F(SignalProcessorStereoTest, AdaptiveDecimatorEnvelope)
     std::vector<float> input(500);
     for (int i = 0; i < 500; ++i)
     {
-        input[i] = std::sin(2.0f * M_PI * i / 50.0f);
+        input[static_cast<size_t>(i)] = std::sin(2.0f * std::numbers::pi_v<float> * static_cast<float>(i) / 50.0f);
     }
 
-    std::vector<float> minEnv, maxEnv;
+    std::vector<float> minEnv;
+    std::vector<float> maxEnv;
     decimator.processWithEnvelope(input, minEnv, maxEnv);
 
     EXPECT_EQ(minEnv.size(), maxEnv.size());
@@ -101,14 +103,14 @@ TEST_F(SignalProcessorStereoTest, FuzzTest_RandomBuffers)
     // Iterate many times with random data
     for (int i = 0; i < 100; ++i)
     {
-        int numSamples = 10 + (i * 10); // Variable size
+        int const numSamples = 10 + (i * 10); // Variable size
 
         // Generate very loud noise, possibly outside [-1, 1]
         auto left = generateRandomVector(numSamples, -2.0f, 2.0f, 1000 + i);
         auto right = generateRandomVector(numSamples, -2.0f, 2.0f, 2000 + i);
 
         // Random mode
-        ProcessingMode mode = static_cast<ProcessingMode>(i % 6);
+        auto const mode = static_cast<ProcessingMode>(i % 6);
 
         processor.process(left, right, mode, output);
 
@@ -135,7 +137,7 @@ TEST_F(SignalProcessorStereoTest, DenormalStress)
     float val = 1.0e-30f;
     for (int i = 0; i < numSamples; ++i)
     {
-        denormals[i] = val;
+        denormals[static_cast<size_t>(i)] = val;
         val *= 0.9f; // Quickly becomes denormal
     }
 
@@ -144,7 +146,7 @@ TEST_F(SignalProcessorStereoTest, DenormalStress)
     // Verify output is finite and consistent
     for (int i = 0; i < numSamples; ++i)
     {
-        EXPECT_TRUE(std::isfinite(output.channel1[i]));
+        EXPECT_TRUE(std::isfinite(output.channel1[static_cast<size_t>(i)]));
         // If FTZ is on, these might become zero, which is fine.
     }
 }
@@ -188,7 +190,7 @@ TEST_F(SignalProcessorStereoTest, ProcessFromAudioBufferStereo)
 // Test: Process from empty AudioBuffer
 TEST_F(SignalProcessorStereoTest, ProcessFromEmptyAudioBuffer)
 {
-    juce::AudioBuffer<float> buffer(2, 0);
+    juce::AudioBuffer<float> const buffer(2, 0);
 
     processor.process(buffer, ProcessingMode::FullStereo, output);
 
@@ -208,7 +210,7 @@ TEST_F(SignalProcessorStereoTest, ProcessFromEmptyAudioBufferClearsPreviousOutpu
     ASSERT_EQ(output.numSamples, 16);
     ASSERT_TRUE(output.isStereo);
 
-    juce::AudioBuffer<float> empty(2, 0);
+    juce::AudioBuffer<float> const empty(2, 0);
     processor.process(empty, ProcessingMode::FullStereo, output);
 
     EXPECT_EQ(output.numSamples, 0);

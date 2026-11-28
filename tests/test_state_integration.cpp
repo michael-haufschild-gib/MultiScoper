@@ -19,6 +19,7 @@
 #include "helpers/OscillatorBuilder.h"
 #include "helpers/StateBuilder.h"
 
+#include <algorithm>
 #include <gtest/gtest.h>
 
 using namespace multiscoper;
@@ -45,7 +46,7 @@ protected:
     OscillatorId addOscillatorToPane(const juce::String& name, const PaneId& paneId,
                                      const SourceId& sourceId = SourceId::generate())
     {
-        auto osc = OscillatorBuilder().withName(name).withSourceId(sourceId).withPaneId(paneId).build();
+        auto const osc = OscillatorBuilder().withName(name).withSourceId(sourceId).withPaneId(paneId).build();
         state->addOscillator(osc);
         return osc.getId();
     }
@@ -58,18 +59,20 @@ protected:
 TEST_F(StateIntegrationTest, FullStateRoundTripPreservesAllRelationships)
 {
     // Bug: serialization loses paneId/sourceId → oscillators orphaned after save/load
-    auto p1 = addPane("Pane 1", 0), p2 = addPane("Pane 2", 1);
-    auto s1 = SourceId::generate(), s2 = SourceId::generate();
-    auto o1 = addOscillatorToPane("Osc 1", p1, s1);
-    auto o2 = addOscillatorToPane("Osc 2", p1, s2);
-    auto o3 = addOscillatorToPane("Osc 3", p2, s1);
+    auto const p1 = addPane("Pane 1", 0);
+    auto const p2 = addPane("Pane 2", 1);
+    auto const s1 = SourceId::generate();
+    auto const s2 = SourceId::generate();
+    auto const o1 = addOscillatorToPane("Osc 1", p1, s1);
+    auto const o2 = addOscillatorToPane("Osc 2", p1, s2);
+    auto const o3 = addOscillatorToPane("Osc 3", p2, s1);
 
     state->setThemeName("Dark");
     state->setColumnLayout(ColumnLayout::Double);
     state->setSidebarWidth(300);
     state->setShowGridEnabled(true);
 
-    juce::String xml = state->toXmlString();
+    juce::String const xml = state->toXmlString();
     ASSERT_FALSE(xml.isEmpty());
 
     auto restored = std::make_unique<MultiScoperState>();
@@ -107,11 +110,11 @@ TEST_F(StateIntegrationTest, ClearSourceOnOscillatorPreservesOtherOscillators)
 {
     // Bug caught: clearing source on one oscillator corrupts the state
     // of other oscillators sharing the same source.
-    auto paneId = addPane("Main Pane");
-    auto sharedSource = SourceId::generate();
+    auto const paneId = addPane("Main Pane");
+    auto const sharedSource = SourceId::generate();
 
-    auto osc1Id = addOscillatorToPane("Osc 1", paneId, sharedSource);
-    auto osc2Id = addOscillatorToPane("Osc 2", paneId, sharedSource);
+    auto const osc1Id = addOscillatorToPane("Osc 1", paneId, sharedSource);
+    auto const osc2Id = addOscillatorToPane("Osc 2", paneId, sharedSource);
 
     // Clear source on osc1
     auto osc1 = state->getOscillator(osc1Id);
@@ -140,8 +143,8 @@ TEST_F(StateIntegrationTest, RemovePaneDoesNotDeleteOscillators)
 {
     // Bug caught: removing a pane also deletes its oscillators instead of
     // just detaching them.
-    auto paneId = addPane("Doomed Pane");
-    auto oscId = addOscillatorToPane("Survivor Osc", paneId);
+    auto const paneId = addPane("Doomed Pane");
+    auto const oscId = addOscillatorToPane("Survivor Osc", paneId);
 
     state->getLayoutManager().removePane(paneId);
 
@@ -159,12 +162,12 @@ TEST_F(StateIntegrationTest, ReorderOscillatorsPreservesPaneAssignments)
 {
     // Bug caught: reorderOscillators swapping orderIndex values but
     // accidentally swapping paneId values too.
-    auto pane1 = addPane("Pane 1", 0);
-    auto pane2 = addPane("Pane 2", 1);
+    auto const pane1 = addPane("Pane 1", 0);
+    auto const pane2 = addPane("Pane 2", 1);
 
-    auto osc1 = OscillatorBuilder().withName("First").withPaneId(pane1).withOrderIndex(0).build();
-    auto osc2 = OscillatorBuilder().withName("Second").withPaneId(pane2).withOrderIndex(1).build();
-    auto osc3 = OscillatorBuilder().withName("Third").withPaneId(pane1).withOrderIndex(2).build();
+    auto const osc1 = OscillatorBuilder().withName("First").withPaneId(pane1).withOrderIndex(0).build();
+    auto const osc2 = OscillatorBuilder().withName("Second").withPaneId(pane2).withOrderIndex(1).build();
+    auto const osc3 = OscillatorBuilder().withName("Third").withPaneId(pane1).withOrderIndex(2).build();
     state->addOscillator(osc1);
     state->addOscillator(osc2);
     state->addOscillator(osc3);
@@ -176,7 +179,7 @@ TEST_F(StateIntegrationTest, ReorderOscillatorsPreservesPaneAssignments)
     auto oscillators = state->getOscillators();
     ASSERT_EQ(oscillators.size(), 3);
 
-    auto findByName = [&](const juce::String& name) -> std::optional<Oscillator> {
+    auto const findByName = [&](const juce::String& name) -> std::optional<Oscillator> {
         for (const auto& o : oscillators)
             if (o.getName() == name)
                 return o;
@@ -205,19 +208,19 @@ TEST_F(StateIntegrationTest, MaxOscillatorsSerializationRoundTrip)
 {
     // Bug caught: serialization truncating oscillator list when count is large,
     // or deserialization failing to reconstruct all oscillators.
-    auto paneId = addPane("Main Pane");
+    auto const paneId = addPane("Main Pane");
     constexpr int kMaxOsc = 32;
 
     std::vector<OscillatorId> ids;
     for (int i = 0; i < kMaxOsc; ++i)
     {
-        auto osc = OscillatorBuilder()
-                       .withName("Osc_" + juce::String(i))
-                       .withPaneId(paneId)
-                       .withSourceId(SourceId::generate())
-                       .withProcessingMode(static_cast<ProcessingMode>(i % 6))
-                       .withOrderIndex(i)
-                       .build();
+        auto const osc = OscillatorBuilder()
+                             .withName("Osc_" + juce::String(i))
+                             .withPaneId(paneId)
+                             .withSourceId(SourceId::generate())
+                             .withProcessingMode(static_cast<ProcessingMode>(i % 6))
+                             .withOrderIndex(i)
+                             .build();
         state->addOscillator(osc);
         ids.push_back(osc.getId());
     }
@@ -225,11 +228,11 @@ TEST_F(StateIntegrationTest, MaxOscillatorsSerializationRoundTrip)
     ASSERT_EQ(state->getOscillators().size(), kMaxOsc);
 
     // Round-trip
-    juce::String xml = state->toXmlString();
+    juce::String const xml = state->toXmlString();
     auto restored = std::make_unique<MultiScoperState>();
     ASSERT_TRUE(restored->fromXmlString(xml));
 
-    auto restoredOscillators = restored->getOscillators();
+    auto const restoredOscillators = restored->getOscillators();
     EXPECT_EQ(restoredOscillators.size(), kMaxOsc);
 
     // Verify each oscillator was preserved
@@ -250,23 +253,23 @@ TEST_F(StateIntegrationTest, DoubleSerializationIsIdempotent)
 {
     // Bug caught: serialization introducing drift (e.g., float precision loss
     // accumulating, or default values being injected on second round-trip).
-    auto paneId = addPane("Test Pane");
+    auto const paneId = addPane("Test Pane");
     addOscillatorToPane("Test Osc", paneId);
     state->setGainDb(-6.0f);
     state->setShowGridEnabled(true);
 
     // First round-trip
-    juce::String xml1 = state->toXmlString();
+    juce::String const xml1 = state->toXmlString();
     auto state2 = std::make_unique<MultiScoperState>();
     ASSERT_TRUE(state2->fromXmlString(xml1));
 
     // Second round-trip
-    juce::String xml2 = state2->toXmlString();
+    juce::String const xml2 = state2->toXmlString();
     auto state3 = std::make_unique<MultiScoperState>();
     ASSERT_TRUE(state3->fromXmlString(xml2));
 
     // Third round-trip to detect accumulating drift
-    juce::String xml3 = state3->toXmlString();
+    juce::String const xml3 = state3->toXmlString();
 
     // XML from second and third round-trips should be identical
     EXPECT_EQ(xml2, xml3) << "Serialization is not idempotent — state drifts across round-trips";
@@ -280,11 +283,11 @@ TEST_F(StateIntegrationTest, EmptyStateSerializationRoundTrip)
 {
     // Bug caught: empty state serialization producing invalid XML or
     // deserialization crashing on empty oscillator/pane lists.
-    juce::String xml = state->toXmlString();
+    juce::String const xml = state->toXmlString();
     ASSERT_FALSE(xml.isEmpty());
 
     auto restored = std::make_unique<MultiScoperState>();
-    bool success = restored->fromXmlString(xml);
+    bool const success = restored->fromXmlString(xml);
     ASSERT_TRUE(success);
 
     EXPECT_EQ(restored->getOscillators().size(), 0);
@@ -299,11 +302,11 @@ TEST_F(StateIntegrationTest, OscillatorWithoutPaneSurvivesRoundTrip)
 {
     // Bug caught: oscillators without a pane assignment being dropped
     // during serialization because the pane lookup fails.
-    auto osc = OscillatorBuilder().withName("Orphan Osc").withSourceId(SourceId::generate()).build();
+    auto const osc = OscillatorBuilder().withName("Orphan Osc").withSourceId(SourceId::generate()).build();
     // No pane assigned (PaneId is invalid)
     state->addOscillator(osc);
 
-    juce::String xml = state->toXmlString();
+    juce::String const xml = state->toXmlString();
     auto restored = std::make_unique<MultiScoperState>();
     ASSERT_TRUE(restored->fromXmlString(xml));
 
@@ -321,7 +324,7 @@ TEST_F(StateIntegrationTest, OscillatorVisualConfigSurvivesRoundTrip)
 {
     // Bug caught: visual config (shader, line width, color) reset to defaults
     // during deserialization because the visual properties are nested.
-    auto paneId = addPane("Config Pane");
+    auto const paneId = addPane("Config Pane");
 
     auto osc = OscillatorBuilder()
                    .withName("Styled Osc")
@@ -332,11 +335,11 @@ TEST_F(StateIntegrationTest, OscillatorVisualConfigSurvivesRoundTrip)
     osc.setColour(juce::Colour(0xFFAA5500));
     osc.setLineWidth(3.5f);
     osc.setOpacity(0.65f);
-    osc.setShaderId("neon_glow");
+    osc.setVisualPresetId("neon_glow");
     osc.setVisible(false);
     state->addOscillator(osc);
 
-    juce::String xml = state->toXmlString();
+    juce::String const xml = state->toXmlString();
     auto restored = std::make_unique<MultiScoperState>();
     ASSERT_TRUE(restored->fromXmlString(xml));
 
@@ -345,7 +348,7 @@ TEST_F(StateIntegrationTest, OscillatorVisualConfigSurvivesRoundTrip)
     EXPECT_EQ(r->getColour().getARGB(), juce::Colour(0xFFAA5500).getARGB());
     EXPECT_FLOAT_EQ(r->getLineWidth(), 3.5f);
     EXPECT_FLOAT_EQ(r->getOpacity(), 0.65f);
-    EXPECT_EQ(r->getShaderId(), "neon_glow");
+    EXPECT_EQ(r->getVisualPresetId(), "neon_glow");
     EXPECT_EQ(r->getProcessingMode(), ProcessingMode::Mid);
     EXPECT_FALSE(r->isVisible());
 }
@@ -358,9 +361,9 @@ TEST_F(StateIntegrationTest, MultiplePanesOscillatorAssignmentsPreserved)
 {
     // Bug caught: all oscillators assigned to the first pane after deserialization
     // because pane IDs are regenerated during load.
-    auto p1 = addPane("Pane A", 0);
-    auto p2 = addPane("Pane B", 1);
-    auto p3 = addPane("Pane C", 2);
+    auto const p1 = addPane("Pane A", 0);
+    auto const p2 = addPane("Pane B", 1);
+    auto const p3 = addPane("Pane C", 2);
 
     addOscillatorToPane("A1", p1);
     addOscillatorToPane("A2", p1);
@@ -369,18 +372,18 @@ TEST_F(StateIntegrationTest, MultiplePanesOscillatorAssignmentsPreserved)
     addOscillatorToPane("C2", p3);
     addOscillatorToPane("C3", p3);
 
-    juce::String xml = state->toXmlString();
+    juce::String const xml = state->toXmlString();
     auto restored = std::make_unique<MultiScoperState>();
     ASSERT_TRUE(restored->fromXmlString(xml));
 
-    auto oscillators = restored->getOscillators();
+    auto const oscillators = restored->getOscillators();
     ASSERT_EQ(oscillators.size(), 6);
 
     // Count oscillators per pane
     std::map<juce::String, int> paneOscCount;
     for (const auto& osc : oscillators)
     {
-        auto* pane = restored->getLayoutManager().getPane(osc.getPaneId());
+        auto const* pane = restored->getLayoutManager().getPane(osc.getPaneId());
         if (pane != nullptr)
             paneOscCount[pane->getName()]++;
     }
@@ -398,18 +401,19 @@ TEST_F(StateIntegrationTest, ReorderThenSerializePreservesOrder)
 {
     // Bug caught: orderIndex updated in memory but not in ValueTree,
     // so serialization restores the original order.
-    auto paneId = addPane("Main");
+    auto const paneId = addPane("Main");
 
     for (int i = 0; i < 5; ++i)
     {
-        auto osc = OscillatorBuilder().withName("Osc_" + juce::String(i)).withPaneId(paneId).withOrderIndex(i).build();
+        auto const osc =
+            OscillatorBuilder().withName("Osc_" + juce::String(i)).withPaneId(paneId).withOrderIndex(i).build();
         state->addOscillator(osc);
     }
 
     // Move Osc_0 from position 0 to position 4
     state->reorderOscillators(0, 4);
 
-    juce::String xml = state->toXmlString();
+    juce::String const xml = state->toXmlString();
     auto restored = std::make_unique<MultiScoperState>();
     ASSERT_TRUE(restored->fromXmlString(xml));
 
@@ -417,8 +421,8 @@ TEST_F(StateIntegrationTest, ReorderThenSerializePreservesOrder)
     ASSERT_EQ(oscillators.size(), 5);
 
     // Sort by orderIndex and verify the reorder was persisted
-    std::sort(oscillators.begin(), oscillators.end(),
-              [](const Oscillator& a, const Oscillator& b) { return a.getOrderIndex() < b.getOrderIndex(); });
+    std::ranges::sort(oscillators,
+                      [](const Oscillator& a, const Oscillator& b) { return a.getOrderIndex() < b.getOrderIndex(); });
 
     // After moving index 0 to 4, the order should be: Osc_1, Osc_2, Osc_3, Osc_4, Osc_0
     EXPECT_EQ(oscillators[0].getName(), "Osc_1");

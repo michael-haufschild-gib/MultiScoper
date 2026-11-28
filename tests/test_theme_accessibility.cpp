@@ -41,11 +41,11 @@ private:
 
 TEST_F(ThemeAccessibilityTest, SystemThemesPassAccessibilityChecks)
 {
-    auto themes = getThemeManager().getAvailableThemes();
+    auto const themes = getThemeManager().getAvailableThemes();
 
     for (const auto& themeName : themes)
     {
-        auto* theme = getThemeManager().getTheme(themeName);
+        const auto* theme = getThemeManager().getTheme(themeName);
         ASSERT_NE(theme, nullptr) << "Theme '" << themeName << "' is null";
 
         auto issues = theme->validateAccessibility();
@@ -60,7 +60,7 @@ TEST_F(ThemeAccessibilityTest, ValidateAccessibilityDetectsLowContrastText)
     badTheme.textPrimary = juce::Colour(0xFF202020);
     badTheme.backgroundPrimary = juce::Colour(0xFF1E1E1E);
 
-    auto issues = badTheme.validateAccessibility();
+    auto const issues = badTheme.validateAccessibility();
     EXPECT_FALSE(issues.empty());
 
     bool foundTextIssue = false;
@@ -87,16 +87,16 @@ TEST_F(ThemeAccessibilityTest, ValidateAccessibilityPassesWithHighContrast)
     goodTheme.statusWarning = juce::Colour(0xFFFFAA00);
     goodTheme.statusError = juce::Colour(0xFFFF0000);
 
-    auto issues = goodTheme.validateAccessibility();
+    auto const issues = goodTheme.validateAccessibility();
     EXPECT_TRUE(issues.empty());
 }
 
 TEST_F(ThemeAccessibilityTest, ContrastRatioCalculation)
 {
-    float ratio = ColorTheme::calculateContrastRatio(juce::Colours::white, juce::Colours::black);
+    float const ratio = ColorTheme::calculateContrastRatio(juce::Colours::white, juce::Colours::black);
     EXPECT_NEAR(ratio, 21.0f, 0.1f);
 
-    float sameRatio = ColorTheme::calculateContrastRatio(juce::Colours::red, juce::Colours::red);
+    float const sameRatio = ColorTheme::calculateContrastRatio(juce::Colours::red, juce::Colours::red);
     EXPECT_NEAR(sameRatio, 1.0f, 0.01f);
 
     EXPECT_TRUE(ColorTheme::meetsContrastAA(juce::Colours::white, juce::Colours::black));
@@ -119,11 +119,11 @@ TEST_F(ThemeAccessibilityTest, ValidThemeNameRejectsPathTraversal)
 
 TEST_F(ThemeAccessibilityTest, TextOnPaneBackgroundPassesAAForAllThemes)
 {
-    auto themes = getThemeManager().getAvailableThemes();
+    auto const themes = getThemeManager().getAvailableThemes();
 
     for (const auto& themeName : themes)
     {
-        auto* theme = getThemeManager().getTheme(themeName);
+        const auto* theme = getThemeManager().getTheme(themeName);
         ASSERT_NE(theme, nullptr) << "Theme '" << themeName << "' is null";
 
         EXPECT_TRUE(ColorTheme::meetsContrastAA(theme->textPrimary, theme->backgroundPane))
@@ -134,8 +134,8 @@ TEST_F(ThemeAccessibilityTest, TextOnPaneBackgroundPassesAAForAllThemes)
 
 TEST_F(ThemeAccessibilityTest, GlassSystemThemesPassAccessibility)
 {
-    auto validateTheme = [&](const juce::String& name) {
-        auto* theme = getThemeManager().getTheme(name);
+    auto const validateTheme = [&](const juce::String& name) {
+        const auto* theme = getThemeManager().getTheme(name);
         ASSERT_NE(theme, nullptr) << "Theme '" << name << "' not found";
 
         auto issues = theme->validateAccessibility();
@@ -151,7 +151,7 @@ TEST_F(ThemeAccessibilityTest, GlassSystemThemesPassAccessibility)
 
 TEST_F(ThemeAccessibilityTest, HighContrastThemePassesAccessibility)
 {
-    auto* theme = getThemeManager().getTheme("High Contrast");
+    const auto* theme = getThemeManager().getTheme("High Contrast");
     ASSERT_NE(theme, nullptr);
 
     auto issues = theme->validateAccessibility();
@@ -171,9 +171,9 @@ TEST_F(ThemeAccessibilityTest, PaneContrastCheckCatchesLowContrast)
     bad.btnSecondaryText = juce::Colour(0xFFFFFFFF);
     bad.btnSecondaryBg = juce::Colour(0xFF333333);
 
-    auto issues = bad.validateAccessibility();
+    auto const issues = bad.validateAccessibility();
 
-    float paneRatio = ColorTheme::calculateContrastRatio(bad.textPrimary, bad.backgroundPane);
+    float const paneRatio = ColorTheme::calculateContrastRatio(bad.textPrimary, bad.backgroundPane);
     EXPECT_LT(paneRatio, 4.5f) << "Test setup: textPrimary vs pane bg should fail AA (ratio=" << paneRatio << ")";
 
     int paneIssueCount = 0;
@@ -193,7 +193,7 @@ TEST_F(ThemeAccessibilityTest, AccentColorVisibleOnBackgroundForGlassThemes)
 {
     for (const auto& name : {"Glass Dark Blue", "Glass Dark Purple", "Glass Dark Brown", "Glass Dark Black"})
     {
-        auto* theme = getThemeManager().getTheme(name);
+        const auto* theme = getThemeManager().getTheme(name);
         ASSERT_NE(theme, nullptr) << name << " not found";
 
         SurfaceStyle glass;
@@ -202,7 +202,7 @@ TEST_F(ThemeAccessibilityTest, AccentColorVisibleOnBackgroundForGlassThemes)
         // Accent as non-text graphical element: WCAG 1.4.11 requires 3:1 for
         // UI components, but accent glows/borders are decorative overlays that
         // always accompany text labels. We verify minimum 2:1 visibility.
-        float ratio = ColorTheme::calculateContrastRatio(glass.accent, theme->backgroundPrimary);
+        float const ratio = ColorTheme::calculateContrastRatio(glass.accent, theme->backgroundPrimary);
         EXPECT_GE(ratio, 2.0f) << "Theme '" << name << "': accent on backgroundPrimary contrast ratio " << ratio
                                << " < 2.0 (minimum visibility)";
     }

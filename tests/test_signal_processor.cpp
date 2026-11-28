@@ -36,13 +36,13 @@ TEST_F(SignalProcessorTest, FullStereoPassthrough)
     // Verify left channel
     for (int i = 0; i < numSamples; ++i)
     {
-        EXPECT_FLOAT_EQ(output.channel1[i], left[i]);
+        EXPECT_FLOAT_EQ(output.channel1[static_cast<size_t>(i)], left[static_cast<size_t>(i)]);
     }
 
     // Verify right channel
     for (int i = 0; i < numSamples; ++i)
     {
-        EXPECT_FLOAT_EQ(output.channel2[i], right[i]);
+        EXPECT_FLOAT_EQ(output.channel2[static_cast<size_t>(i)], right[static_cast<size_t>(i)]);
     }
 }
 
@@ -60,7 +60,7 @@ TEST_F(SignalProcessorTest, MonoSumming)
 
     for (int i = 0; i < numSamples; ++i)
     {
-        EXPECT_NEAR(output.channel1[i], 0.4f, 0.001f); // (0.5 + 0.3) / 2 = 0.4
+        EXPECT_NEAR(output.channel1[static_cast<size_t>(i)], 0.4f, 0.001f); // (0.5 + 0.3) / 2 = 0.4
     }
 }
 
@@ -78,7 +78,7 @@ TEST_F(SignalProcessorTest, MidComponent)
     // Identical signals should have mid = full level
     for (int i = 0; i < numSamples; ++i)
     {
-        EXPECT_NEAR(output.channel1[i], 1.0f, 0.001f);
+        EXPECT_NEAR(output.channel1[static_cast<size_t>(i)], 1.0f, 0.001f);
     }
 }
 
@@ -96,7 +96,7 @@ TEST_F(SignalProcessorTest, SideComponent)
     // Opposite signals should have maximum side content
     for (int i = 0; i < numSamples; ++i)
     {
-        EXPECT_NEAR(output.channel1[i], 1.0f, 0.001f); // (1 - (-1)) / 2 = 1
+        EXPECT_NEAR(output.channel1[static_cast<size_t>(i)], 1.0f, 0.001f); // (1 - (-1)) / 2 = 1
     }
 }
 
@@ -112,7 +112,7 @@ TEST_F(SignalProcessorTest, SideZeroForMono)
     // Identical signals should have zero side content
     for (int i = 0; i < numSamples; ++i)
     {
-        EXPECT_NEAR(output.channel1[i], 0.0f, 0.001f);
+        EXPECT_NEAR(output.channel1[static_cast<size_t>(i)], 0.0f, 0.001f);
     }
 }
 
@@ -129,7 +129,7 @@ TEST_F(SignalProcessorTest, LeftChannelOnly)
 
     for (int i = 0; i < numSamples; ++i)
     {
-        EXPECT_FLOAT_EQ(output.channel1[i], left[i]);
+        EXPECT_FLOAT_EQ(output.channel1[static_cast<size_t>(i)], left[static_cast<size_t>(i)]);
     }
 }
 
@@ -146,7 +146,7 @@ TEST_F(SignalProcessorTest, RightChannelOnly)
 
     for (int i = 0; i < numSamples; ++i)
     {
-        EXPECT_FLOAT_EQ(output.channel1[i], right[i]);
+        EXPECT_FLOAT_EQ(output.channel1[static_cast<size_t>(i)], right[static_cast<size_t>(i)]);
     }
 }
 
@@ -156,7 +156,7 @@ TEST_F(SignalProcessorTest, CorrelationIdenticalSignals)
     const int numSamples = 1024;
     auto signal = generateSineVector(numSamples, 440.0f, 44100.0f);
 
-    float correlation = SignalProcessor::calculateCorrelation(signal, signal);
+    float const correlation = SignalProcessor::calculateCorrelation(signal, signal);
 
     EXPECT_NEAR(correlation, 1.0f, 0.01f);
 }
@@ -171,10 +171,10 @@ TEST_F(SignalProcessorTest, CorrelationInvertedSignals)
     // Invert the signal
     for (int i = 0; i < numSamples; ++i)
     {
-        right[i] = -left[i];
+        right[static_cast<size_t>(i)] = -left[static_cast<size_t>(i)];
     }
 
-    float correlation = SignalProcessor::calculateCorrelation(left, right);
+    float const correlation = SignalProcessor::calculateCorrelation(left, right);
 
     EXPECT_NEAR(correlation, -1.0f, 0.01f);
 }
@@ -187,7 +187,7 @@ TEST_F(SignalProcessorTest, PeakLevelCalculation)
     samples[50] = 0.75f; // Peak positive
     samples[75] = -0.5f; // Peak negative
 
-    float peak = SignalProcessor::calculatePeak(samples);
+    float const peak = SignalProcessor::calculatePeak(samples);
 
     EXPECT_FLOAT_EQ(peak, 0.75f);
 }
@@ -198,7 +198,7 @@ TEST_F(SignalProcessorTest, RMSLevelCalculation)
     const int numSamples = 1000;
     std::vector<float> samples(numSamples, 0.5f); // Constant DC
 
-    float rms = SignalProcessor::calculateRMS(samples);
+    float const rms = SignalProcessor::calculateRMS(samples);
 
     EXPECT_FLOAT_EQ(rms, 0.5f);
 }
@@ -218,7 +218,7 @@ TEST_F(SignalProcessorTest, DecimationPreservesPeaks)
 
     // Peak should be preserved somewhere in output
     float maxOutput = 0.0f;
-    for (float val : output)
+    for (float const val : output)
     {
         maxOutput = std::max(maxOutput, std::abs(val));
     }
@@ -284,28 +284,28 @@ TEST_F(SignalProcessorTest, ProcessSilentBuffer)
 
     for (int i = 0; i < numSamples; ++i)
     {
-        EXPECT_FLOAT_EQ(output.channel1[i], 0.0f);
+        EXPECT_FLOAT_EQ(output.channel1[static_cast<size_t>(i)], 0.0f);
     }
 }
 
 // Test: Calculate peak of empty buffer
 TEST_F(SignalProcessorTest, PeakEmptyBuffer)
 {
-    float peak = SignalProcessor::calculatePeak({});
+    float const peak = SignalProcessor::calculatePeak({});
     EXPECT_FLOAT_EQ(peak, 0.0f);
 }
 
 // Test: Calculate RMS of empty buffer
 TEST_F(SignalProcessorTest, RMSEmptyBuffer)
 {
-    float rms = SignalProcessor::calculateRMS({});
+    float const rms = SignalProcessor::calculateRMS({});
     EXPECT_FLOAT_EQ(rms, 0.0f);
 }
 
 // Test: Correlation with zero samples
 TEST_F(SignalProcessorTest, CorrelationZeroSamples)
 {
-    float correlation = SignalProcessor::calculateCorrelation({}, {});
+    float const correlation = SignalProcessor::calculateCorrelation({}, {});
     // Should return a neutral value (0.0 or handle gracefully)
     EXPECT_TRUE(std::isfinite(correlation));
 }
@@ -333,9 +333,11 @@ TEST_F(SignalProcessorTest, ProcessWithNaN)
     for (int i = 0; i < numSamples; ++i)
     {
         if (i != 50)
-            EXPECT_TRUE(std::isfinite(output.channel1[i])) << "channel1[" << i << "] is not finite";
+            EXPECT_TRUE(std::isfinite(output.channel1[static_cast<size_t>(i)]))
+                << "channel1[" << i << "] is not finite";
         if (i != 75)
-            EXPECT_TRUE(std::isfinite(output.channel2[i])) << "channel2[" << i << "] is not finite";
+            EXPECT_TRUE(std::isfinite(output.channel2[static_cast<size_t>(i)]))
+                << "channel2[" << i << "] is not finite";
     }
 }
 
@@ -356,7 +358,8 @@ TEST_F(SignalProcessorTest, ProcessWithNaNMonoContainment)
     for (int i = 0; i < numSamples; ++i)
     {
         if (i != 50)
-            EXPECT_TRUE(std::isfinite(output.channel1[i])) << "channel1[" << i << "] is not finite";
+            EXPECT_TRUE(std::isfinite(output.channel1[static_cast<size_t>(i)]))
+                << "channel1[" << i << "] is not finite";
     }
 }
 
@@ -379,8 +382,9 @@ TEST_F(SignalProcessorTest, ProcessWithInfinity)
     {
         if (i != 25 && i != 75)
         {
-            EXPECT_TRUE(std::isfinite(output.channel1[i])) << "channel1[" << i << "] is not finite";
-            EXPECT_NEAR(output.channel1[i], 0.5f, 0.001f);
+            EXPECT_TRUE(std::isfinite(output.channel1[static_cast<size_t>(i)]))
+                << "channel1[" << i << "] is not finite";
+            EXPECT_NEAR(output.channel1[static_cast<size_t>(i)], 0.5f, 0.001f);
         }
     }
 }
@@ -390,7 +394,7 @@ TEST_F(SignalProcessorTest, PeakWithNaN)
 {
     std::vector<float> samples = {0.1f, 0.5f, std::nanf(""), 0.3f};
 
-    float peak = SignalProcessor::calculatePeak(samples);
+    float const peak = SignalProcessor::calculatePeak(samples);
 
     // Result may be NaN (propagated) or a finite value (NaN ignored).
     // If finite, it must be non-negative and at least as large as the known peak (0.5).
@@ -402,7 +406,7 @@ TEST_F(SignalProcessorTest, PeakWithInfinity)
 {
     std::vector<float> samples = {0.1f, 0.5f, std::numeric_limits<float>::infinity(), 0.3f};
 
-    float peak = SignalProcessor::calculatePeak(samples);
+    float const peak = SignalProcessor::calculatePeak(samples);
 
     // Peak must be infinity since abs(inf) > any finite value
     EXPECT_EQ(peak, std::numeric_limits<float>::infinity());
@@ -416,7 +420,7 @@ TEST_F(SignalProcessorTest, RMSWithNaN)
 {
     std::vector<float> samples = {0.5f, 0.5f, std::nanf(""), 0.5f};
 
-    float rms = SignalProcessor::calculateRMS(samples);
+    float const rms = SignalProcessor::calculateRMS(samples);
 
     EXPECT_TRUE(std::isfinite(rms)) << "RMS must never return NaN (got " << rms << ")";
     EXPECT_GE(rms, 0.0f);
@@ -430,7 +434,7 @@ TEST_F(SignalProcessorTest, RMSWithInf)
 {
     std::vector<float> samples = {0.5f, 0.5f, std::numeric_limits<float>::infinity(), 0.5f};
 
-    float rms = SignalProcessor::calculateRMS(samples);
+    float const rms = SignalProcessor::calculateRMS(samples);
 
     EXPECT_TRUE(std::isfinite(rms)) << "RMS must never return Inf (got " << rms << ")";
     EXPECT_GE(rms, 0.0f);
@@ -443,7 +447,7 @@ TEST_F(SignalProcessorTest, CorrelationWithNaN)
     std::vector<float> left = {0.5f, 0.5f, std::nanf(""), 0.5f};
     std::vector<float> right = {0.5f, 0.5f, 0.5f, 0.5f};
 
-    float correlation = SignalProcessor::calculateCorrelation(left, right);
+    float const correlation = SignalProcessor::calculateCorrelation(left, right);
 
     // Correlation with NaN input: result may be NaN or a finite value in [-1, 1].
     EXPECT_TRUE(std::isnan(correlation) || (correlation >= -1.0f && correlation <= 1.0f));

@@ -180,7 +180,7 @@ inline juce::AudioBuffer<float> generateSilence(int numChannels, int numSamples)
 inline juce::AudioBuffer<float> generateRandom(int numSamples, float min, float max, int seed = 12345)
 {
     juce::AudioBuffer<float> buffer(2, numSamples);
-    std::mt19937 gen(seed);
+    std::mt19937 gen(static_cast<std::mt19937::result_type>(seed));
     std::uniform_real_distribution<float> dist(min, max);
 
     for (int i = 0; i < numSamples; ++i)
@@ -204,7 +204,7 @@ inline juce::AudioBuffer<float> generateRandom(int numSamples, float min, float 
 inline juce::AudioBuffer<float> generateStereoRandom(int numSamples, float min, float max, int seed = 12345)
 {
     juce::AudioBuffer<float> buffer(2, numSamples);
-    std::mt19937 gen(seed);
+    std::mt19937 gen(static_cast<std::mt19937::result_type>(seed));
     std::uniform_real_distribution<float> dist(min, max);
 
     for (int ch = 0; ch < 2; ++ch)
@@ -227,11 +227,12 @@ inline juce::AudioBuffer<float> generateStereoRandom(int numSamples, float min, 
  */
 inline std::vector<float> generateSineVector(int numSamples, float frequency, float sampleRate)
 {
-    std::vector<float> samples(numSamples);
+    std::vector<float> samples(static_cast<size_t>(numSamples));
 
     for (int i = 0; i < numSamples; ++i)
     {
-        samples[i] = std::sin(2.0f * juce::MathConstants<float>::pi * frequency * static_cast<float>(i) / sampleRate);
+        samples[static_cast<size_t>(i)] =
+            std::sin(2.0f * juce::MathConstants<float>::pi * frequency * static_cast<float>(i) / sampleRate);
     }
 
     return samples;
@@ -245,7 +246,7 @@ inline std::vector<float> generateSineVector(int numSamples, float frequency, fl
  */
 inline std::vector<float> generateDCVector(int numSamples, float level)
 {
-    return std::vector<float>(numSamples, level);
+    return std::vector<float>(static_cast<size_t>(numSamples), level);
 }
 
 /**
@@ -258,13 +259,13 @@ inline std::vector<float> generateDCVector(int numSamples, float level)
  */
 inline std::vector<float> generateRandomVector(int numSamples, float min, float max, int seed = 12345)
 {
-    std::vector<float> samples(numSamples);
-    std::mt19937 gen(seed);
+    std::vector<float> samples(static_cast<size_t>(numSamples));
+    std::mt19937 gen(static_cast<std::mt19937::result_type>(seed));
     std::uniform_real_distribution<float> dist(min, max);
 
     for (int i = 0; i < numSamples; ++i)
     {
-        samples[i] = dist(gen);
+        samples[static_cast<size_t>(i)] = dist(gen);
     }
 
     return samples;

@@ -50,6 +50,9 @@ public:
         lastNumerator = numerator;
         lastDenominator = denominator;
     }
+
+    int stateRestoredCount = 0;
+    void stateRestored() override { stateRestoredCount++; }
 };
 
 TEST_F(TimingEngineTest, Listener_DeterministicNotification)
@@ -77,7 +80,7 @@ TEST_F(TimingEngineTest, Listener_DeterministicNotification)
                                      // it)
 
     // Reset counts for clarity or just check increment
-    int prevIntervalCount = listener.intervalChangedCount;
+    int const prevIntervalCount = listener.intervalChangedCount;
 
     engine.setTimeIntervalMs(123.4f);
     // Should be pending
@@ -130,7 +133,7 @@ TEST_F(TimingEngineTest, FromValueTree_ClearsPendingNotificationFlags)
 
     juce::AudioPlayHead::PositionInfo posInfo;
     posInfo.setBpm(147.0);
-    posInfo.setTimeSignature(juce::AudioPlayHead::TimeSignature{7, 8});
+    posInfo.setTimeSignature(juce::AudioPlayHead::TimeSignature{.numerator = 7, .denominator = 8});
     engine.updateHostInfo(posInfo);
 
     EXPECT_EQ(listener.modeChangedCount, 0);
@@ -139,7 +142,7 @@ TEST_F(TimingEngineTest, FromValueTree_ClearsPendingNotificationFlags)
     EXPECT_EQ(listener.syncStateChangedCount, 0);
     EXPECT_EQ(listener.timeSignatureChangedCount, 0);
 
-    auto persisted = engine.toValueTree();
+    auto const persisted = engine.toValueTree();
     engine.fromValueTree(persisted);
     engine.dispatchPendingUpdates();
 
@@ -148,6 +151,36 @@ TEST_F(TimingEngineTest, FromValueTree_ClearsPendingNotificationFlags)
     EXPECT_EQ(listener.bpmChangedCount, 0);
     EXPECT_EQ(listener.syncStateChangedCount, 0);
     EXPECT_EQ(listener.timeSignatureChangedCount, 0);
+    // Stale per-field events are dropped in favour of one restore event.
+    EXPECT_EQ(listener.stateRestoredCount, 1);
+
+    engine.removeListener(&listener);
+}
+
+TEST_F(TimingEngineTest, FromValueTree_AnnouncesRestoreOnceOnMessageThreadDispatch)
+{
+    TestTimingListener listener;
+    engine.addListener(&listener);
+
+    TimingEngine source;
+    source.setWaveformTriggerMode(WaveformTriggerMode::FallingEdge);
+    source.setTriggerThreshold(-0.4f);
+
+    engine.fromValueTree(source.toValueTree());
+    EXPECT_EQ(listener.stateRestoredCount, 0); // Deferred until dispatch (message thread)
+
+    engine.dispatchPendingUpdates();
+    EXPECT_EQ(listener.stateRestoredCount, 1);
+    EXPECT_EQ(engine.getDisplayTrigger().edge, TriggerEdge::Falling);
+    EXPECT_FLOAT_EQ(engine.getDisplayTrigger().level, -0.4f);
+
+    engine.dispatchPendingUpdates();
+    EXPECT_EQ(listener.stateRestoredCount, 1);
+
+    // An invalid payload keeps the config but still counts as a restore for listeners.
+    engine.fromValueTree(juce::ValueTree("NotTiming"));
+    engine.dispatchPendingUpdates();
+    EXPECT_EQ(listener.stateRestoredCount, 2);
 
     engine.removeListener(&listener);
 }
@@ -162,7 +195,7 @@ TEST_F(TimingEngineTest, ThreadSafety_ConcurrentConfigChanges)
     std::atomic<int> iterations{0};
 
     // Thread that changes timing mode
-    std::thread modeChanger([this, &running, &iterations]() {
+    std::thread modeChanger([this, &running, &iterations] {
         while (running)
         {
             engine.setTimingMode(TimingMode::TIME);
@@ -172,22 +205,22 @@ TEST_F(TimingEngineTest, ThreadSafety_ConcurrentConfigChanges)
     });
 
     // Thread that reads config
-    std::thread configReader([this, &running]() {
+    std::thread configReader([this, &running] {
         while (running)
         {
-            auto config = engine.getConfig();
-            auto interval = engine.getActualIntervalMs();
+            auto const config = engine.getConfig();
+            auto const interval = engine.getActualIntervalMs();
             (void) config;
             (void) interval;
         }
     });
 
     // Thread that changes interval
-    std::thread intervalChanger([this, &running]() {
+    std::thread intervalChanger([this, &running] {
         int i = 0;
         while (running)
         {
-            engine.setTimeIntervalMs(100 + (i % 1000));
+            engine.setTimeIntervalMs(static_cast<float>(100 + (i % 1000)));
             i++;
         }
     });
@@ -212,7 +245,7 @@ TEST_F(TimingEngineTest, ThreadSafety_ManualTriggerAtomic)
     std::atomic<bool> running{true};
 
     // Thread that requests triggers
-    std::thread requester([this, &running]() {
+    std::thread requester([this, &running] {
         while (running)
         {
             engine.requestManualTrigger();
@@ -220,7 +253,7 @@ TEST_F(TimingEngineTest, ThreadSafety_ManualTriggerAtomic)
     });
 
     // Thread that checks/clears triggers
-    std::thread checker([this, &running, &triggerCount]() {
+    std::thread checker([this, &running, &triggerCount] {
         while (running)
         {
             if (engine.checkAndClearManualTrigger())

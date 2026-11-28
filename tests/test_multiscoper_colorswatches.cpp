@@ -29,7 +29,7 @@ private:
 
 TEST_F(MultiScoperColorSwatchesTest, DefaultConstruction)
 {
-    MultiScoperColorSwatches swatches(getThemeManager());
+    MultiScoperColorSwatches const swatches(getThemeManager());
 
     EXPECT_EQ(swatches.getColors().size(), 0u);
     EXPECT_EQ(swatches.getSelectedIndex(), -1);
@@ -37,7 +37,7 @@ TEST_F(MultiScoperColorSwatchesTest, DefaultConstruction)
 
 TEST_F(MultiScoperColorSwatchesTest, ConstructionWithTestId)
 {
-    MultiScoperColorSwatches swatches(getThemeManager(), "swatches-1");
+    MultiScoperColorSwatches const swatches(getThemeManager(), "swatches-1");
 
     EXPECT_EQ(swatches.getColors().size(), 0u);
 }
@@ -50,7 +50,7 @@ TEST_F(MultiScoperColorSwatchesTest, SetColors)
 {
     MultiScoperColorSwatches swatches(getThemeManager());
 
-    std::vector<juce::Colour> colors = {juce::Colours::red, juce::Colours::green, juce::Colours::blue};
+    std::vector<juce::Colour> const colors = {juce::Colours::red, juce::Colours::green, juce::Colours::blue};
 
     swatches.setColors(colors);
     EXPECT_EQ(swatches.getColors().size(), 3u);
@@ -123,7 +123,7 @@ TEST_F(MultiScoperColorSwatchesTest, GetSelectedColorWhenNoSelection)
     // No selection yet — should return a default color, not crash.
     // Calling getSelectedColor() with no selection returns a default-constructed
     // Colour (transparent black, ARGB=0). The key behavior is that it doesn't crash.
-    [[maybe_unused]] auto color = swatches.getSelectedColor();
+    [[maybe_unused]] auto const color = swatches.getSelectedColor();
     EXPECT_EQ(swatches.getSelectedIndex(), -1);
 }
 
@@ -249,7 +249,7 @@ TEST_F(MultiScoperColorSwatchesTest, PreferredWidthPositive)
     swatches.addColor(juce::Colours::green);
     swatches.addColor(juce::Colours::blue);
 
-    int width = swatches.getPreferredWidth();
+    int const width = swatches.getPreferredWidth();
     EXPECT_GT(width, 0);
 }
 
@@ -260,13 +260,13 @@ TEST_F(MultiScoperColorSwatchesTest, PreferredHeightPositive)
     swatches.addColor(juce::Colours::green);
     swatches.addColor(juce::Colours::blue);
 
-    int height = swatches.getPreferredHeight();
+    int const height = swatches.getPreferredHeight();
     EXPECT_GT(height, 0);
 }
 
 TEST_F(MultiScoperColorSwatchesTest, EmptySwatchesReturnSize)
 {
-    MultiScoperColorSwatches swatches(getThemeManager());
+    MultiScoperColorSwatches const swatches(getThemeManager());
 
     const int width = swatches.getPreferredWidth();
     const int height = swatches.getPreferredHeight();
@@ -312,7 +312,7 @@ TEST_F(MultiScoperColorSwatchesTest, ThemeChangePreservesColors)
 
 TEST_F(MultiScoperColorSwatchesTest, WantsKeyboardFocus)
 {
-    MultiScoperColorSwatches swatches(getThemeManager());
+    MultiScoperColorSwatches const swatches(getThemeManager());
 
     EXPECT_TRUE(swatches.getWantsKeyboardFocus());
 }

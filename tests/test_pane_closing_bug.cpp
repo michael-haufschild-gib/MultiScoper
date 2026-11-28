@@ -28,7 +28,7 @@ protected:
         createEditor();
         auto* statusBar = dynamic_cast<StatusBarComponent*>(editor->findChildWithID("statusBar"));
         if (statusBar)
-            gpuCoordinator = std::make_unique<GpuRenderCoordinator>(*editor, *statusBar);
+            gpuCoordinator = std::make_unique<GpuRenderCoordinator>(*editor, *statusBar, processor->getFramePacer());
     }
 
     // Helper to find a pane component by ID
@@ -41,7 +41,7 @@ protected:
         // Wait, I can't easily access the controller inside Editor from here without a getter.
         // I added `getPaneComponents` to PluginEditor.
 
-        auto& panes = editor->getPaneComponents();
+        const auto& panes = editor->getPaneComponents();
         for (const auto& pane : panes)
         {
             if (pane && pane->getPaneId() == paneId)
@@ -59,7 +59,7 @@ protected:
         while (layoutManager.getPaneCount() > 0)
             layoutManager.removePane(layoutManager.getPanes()[0].getId());
 
-        auto oscillators = state.getOscillators();
+        auto const oscillators = state.getOscillators();
         for (const auto& osc : oscillators)
             state.removeOscillator(osc.getId());
     }
@@ -67,14 +67,14 @@ protected:
     // Find the close button for a pane (the direct MultiScoperButton child of PaneHeader)
     MultiScoperButton* findCloseButton(const PaneId& paneId)
     {
-        auto* paneComp = findPaneComponent(paneId);
+        auto const* paneComp = findPaneComponent(paneId);
         if (paneComp == nullptr)
             return nullptr;
 
-        PaneHeader* header = nullptr;
-        for (auto* child : paneComp->getChildren())
+        PaneHeader const* header = nullptr;
+        for (auto const* child : paneComp->getChildren())
         {
-            if (auto* h = dynamic_cast<PaneHeader*>(child))
+            if (auto const* h = dynamic_cast<const PaneHeader*>(child))
             {
                 header = h;
                 break;

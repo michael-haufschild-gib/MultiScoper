@@ -3,10 +3,16 @@
     Tests for MultiScoperTextField UI component
 */
 
+#include "ui/components/AnimationSettings.h"
+#include "ui/components/MultiScoperModal.h"
 #include "ui/components/MultiScoperTextField.h"
 #include "ui/theme/ThemeManager.h"
 
+#include "MultiScoperTestUtils.h"
+
+#include <algorithm>
 #include <gtest/gtest.h>
+#include <numbers>
 
 using namespace multiscoper;
 
@@ -19,6 +25,14 @@ protected:
 
     ThemeManager& getThemeManager() { return *themeManager_; }
 
+    static juce::TextEditor* innerEditor(juce::Component& field)
+    {
+        for (auto* child : field.getChildren())
+            if (auto* editor = dynamic_cast<juce::TextEditor*>(child))
+                return editor;
+        return nullptr;
+    }
+
 private:
     std::unique_ptr<ThemeManager> themeManager_;
 };
@@ -29,7 +43,7 @@ private:
 
 TEST_F(MultiScoperTextFieldTest, DefaultConstruction)
 {
-    MultiScoperTextField field(getThemeManager());
+    MultiScoperTextField const field(getThemeManager());
 
     EXPECT_TRUE(field.getText().isEmpty());
     EXPECT_TRUE(field.isEnabled());
@@ -38,21 +52,21 @@ TEST_F(MultiScoperTextFieldTest, DefaultConstruction)
 
 TEST_F(MultiScoperTextFieldTest, ConstructionWithVariant)
 {
-    MultiScoperTextField field(getThemeManager(), TextFieldVariant::Search);
+    MultiScoperTextField const field(getThemeManager(), TextFieldVariant::Search);
 
     EXPECT_EQ(field.getVariant(), TextFieldVariant::Search);
 }
 
 TEST_F(MultiScoperTextFieldTest, ConstructionWithTestId)
 {
-    MultiScoperTextField field(getThemeManager(), "field-1");
+    MultiScoperTextField const field(getThemeManager(), "field-1");
 
     EXPECT_TRUE(field.getText().isEmpty());
 }
 
 TEST_F(MultiScoperTextFieldTest, ConstructionWithVariantAndTestId)
 {
-    MultiScoperTextField field(getThemeManager(), TextFieldVariant::Number, "field-1");
+    MultiScoperTextField const field(getThemeManager(), TextFieldVariant::Number, "field-1");
 
     EXPECT_EQ(field.getVariant(), TextFieldVariant::Number);
 }
@@ -120,7 +134,7 @@ TEST_F(MultiScoperTextFieldTest, SetVariantNumber)
 
 TEST_F(MultiScoperTextFieldTest, DefaultEnabled)
 {
-    MultiScoperTextField field(getThemeManager());
+    MultiScoperTextField const field(getThemeManager());
 
     EXPECT_TRUE(field.isEnabled());
     EXPECT_FALSE(field.hasError());
@@ -150,7 +164,7 @@ TEST_F(MultiScoperTextFieldTest, SetEnabledAfterDisabled)
 
 TEST_F(MultiScoperTextFieldTest, DefaultNoError)
 {
-    MultiScoperTextField field(getThemeManager());
+    MultiScoperTextField const field(getThemeManager());
 
     EXPECT_FALSE(field.hasError());
 }
@@ -220,7 +234,7 @@ TEST_F(MultiScoperTextFieldTest, SetNumericDecimalPlaces)
     field.setVariant(TextFieldVariant::Number);
 
     field.setDecimalPlaces(2);
-    field.setNumericValue(3.14159, false);
+    field.setNumericValue(std::numbers::pi, false);
     // Value is stored with decimal place precision
     EXPECT_NEAR(field.getNumericValue(), 3.0, 1.0);
     EXPECT_FALSE(field.hasError());
@@ -318,28 +332,45 @@ TEST_F(MultiScoperTextFieldTest, OnValueChangedCallback)
     EXPECT_NEAR(lastValue, 42.0, 0.01);
 }
 
-TEST_F(MultiScoperTextFieldTest, OnReturnPressedCallback)
+TEST_F(MultiScoperTextFieldTest, ReturnInTheFieldReportsOnReturnPressed)
 {
     MultiScoperTextField field(getThemeManager());
-
     bool returnPressed = false;
-    field.onReturnPressed = [&returnPressed]() { returnPressed = true; };
+    field.onReturnPressed = [&returnPressed] { returnPressed = true; };
 
-    // Callback would be triggered by keyboard event
-    // Just verify callback can be set
-    EXPECT_FALSE(returnPressed);
+    auto* editor = innerEditor(field);
+    ASSERT_NE(editor, nullptr);
+    EXPECT_TRUE(editor->keyPressed(juce::KeyPress(juce::KeyPress::returnKey))) << "Return commits the field";
+    multiscoper::test::pumpMessageQueue(50); // The editor reports Return from the message loop
+
+    EXPECT_TRUE(returnPressed);
 }
 
-TEST_F(MultiScoperTextFieldTest, OnEscapePressedCallback)
+TEST_F(MultiScoperTextFieldTest, EscapeInTheFieldDismissesTheDialogAroundIt)
 {
+    // Bug caught: the field's editor consumed Escape, and a modal hands its focus to the first
+    // field it holds (the config popup's name field), so Escape could never cancel the dialog.
+    ScopedReducedMotion const reducedMotion; // Synchronous hide
+    juce::Component parent;
+    parent.setSize(400, 300);
+    juce::Component content;
+    content.setSize(200, 60);
     MultiScoperTextField field(getThemeManager());
+    field.setBounds(0, 0, 200, 32);
+    content.addAndMakeVisible(field);
+    MultiScoperModal modal(getThemeManager(), "Dialog");
+    modal.setContent(&content);
+    modal.show(&parent);
+    ASSERT_TRUE(modal.isVisible());
 
-    bool escapePressed = false;
-    field.onEscapePressed = [&escapePressed]() { escapePressed = true; };
+    auto* editor = innerEditor(field);
+    ASSERT_NE(editor, nullptr);
+    // JUCE offers a key to the focused component, then to each parent until one takes it
+    for (juce::Component* target = editor; target != nullptr; target = target->getParentComponent())
+        if (target->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)))
+            break;
 
-    // Callback would be triggered by keyboard event
-    // Just verify callback can be set
-    EXPECT_FALSE(escapePressed);
+    EXPECT_FALSE(modal.isVisible());
 }
 
 // =============================================================================
@@ -348,9 +379,9 @@ TEST_F(MultiScoperTextFieldTest, OnEscapePressedCallback)
 
 TEST_F(MultiScoperTextFieldTest, PreferredHeightPositive)
 {
-    MultiScoperTextField field(getThemeManager());
+    MultiScoperTextField const field(getThemeManager());
 
-    int height = field.getPreferredHeight();
+    int const height = field.getPreferredHeight();
     EXPECT_GT(height, 0);
 }
 
@@ -387,16 +418,70 @@ TEST_F(MultiScoperTextFieldTest, ThemeChangePreservesVariant)
 // Focus Tests
 // =============================================================================
 
-TEST_F(MultiScoperTextFieldTest, WantsKeyboardFocusForAccessibility)
+TEST_F(MultiScoperTextFieldTest, IsOneTabStopBetweenItsNeighbours)
 {
-    MultiScoperTextField field(getThemeManager());
+    // Bug caught: the wrapper and its inner editor were two Tab stops, and the wrapper hands
+    // focus to the editor, so Shift+Tab from the editor bounced straight back into it.
+    juce::Component form;
+    form.setSize(200, 160);
+    juce::TextButton above("Above");
+    MultiScoperTextField field(getThemeManager(), TextFieldVariant::Text);
+    juce::TextButton below("Below");
+    above.setBounds(0, 0, 200, 30);
+    field.setBounds(0, 50, 200, 32);
+    below.setBounds(0, 100, 200, 30);
+    for (auto* child : std::initializer_list<juce::Component*>{&above, &field, &below})
+        form.addAndMakeVisible(child);
 
-    // The wrapper advertises wantsKeyboardFocus=true so Tab / screen-reader
-    // traversal discovers it as a single focusable element. The inner
-    // TextEditor owns the actual keyboard state — focusGained on the
-    // wrapper immediately redirects grabKeyboardFocus() to the editor so
-    // typing still lands in the text buffer. Previously the wrapper
-    // defaulted to false, which left the harness and a11y tree reporting
-    // the field as unreachable via keyboard.
-    EXPECT_TRUE(field.getWantsKeyboardFocus());
+    auto const stops = juce::KeyboardFocusTraverser().getAllComponents(&form);
+
+    ASSERT_EQ(stops.size(), 3u) << "one stop per control (a field's hidden steppers are not stops)";
+    EXPECT_EQ(stops[0], &above);
+    EXPECT_EQ(stops[1], innerEditor(field)) << "Tab lands in the editor, where typing goes";
+    EXPECT_EQ(stops[2], &below);
+}
+
+TEST_F(MultiScoperTextFieldTest, NumberFieldStepperButtonsAreTabStopsAfterTheEditor)
+{
+    juce::Component form;
+    form.setSize(200, 60);
+    MultiScoperTextField field(getThemeManager(), TextFieldVariant::Number);
+    field.setBounds(0, 0, 200, 32);
+    form.addAndMakeVisible(field);
+
+    auto const stops = juce::KeyboardFocusTraverser().getAllComponents(&form);
+
+    ASSERT_EQ(stops.size(), 3u) << "the editor, then the - and + steppers to its right";
+    EXPECT_EQ(stops.front(), innerEditor(field));
+    EXPECT_EQ(std::count(stops.begin(), stops.end(), &field), 0) << "the wrapper is never a stop";
+}
+
+// =============================================================================
+// Accessibility
+// =============================================================================
+
+// Bug caught: the field's wrapper made an accessibility node of its own, with no text, over the
+// inner editor's, so a screen reader announced every field twice: once empty and unnamed.
+TEST_F(MultiScoperTextFieldTest, AScreenReaderFindsOneNamedNodePerFieldWithItsText)
+{
+    for (auto const variant : {TextFieldVariant::Text, TextFieldVariant::Number, TextFieldVariant::Search})
+    {
+        MultiScoperTextField field(getThemeManager(), variant);
+        field.setAccessibleName("Level");
+        field.setText("0.50", false);
+
+        auto const wrapper = field.createAccessibilityHandler();
+        ASSERT_NE(wrapper, nullptr);
+        EXPECT_EQ(wrapper->getRole(), juce::AccessibilityRole::ignored) << "the wrapper is no node of its own";
+
+        auto* editor = innerEditor(field);
+        ASSERT_NE(editor, nullptr);
+        auto const node = editor->createAccessibilityHandler();
+        ASSERT_NE(node, nullptr);
+        EXPECT_EQ(node->getRole(), juce::AccessibilityRole::editableText);
+        EXPECT_EQ(node->getTitle(), "Level") << "announced by its label";
+        auto* text = node->getTextInterface();
+        ASSERT_NE(text, nullptr);
+        EXPECT_EQ(text->getText({0, text->getTotalNumCharacters()}), field.getText()) << "and with its text";
+    }
 }

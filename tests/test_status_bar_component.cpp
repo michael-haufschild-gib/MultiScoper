@@ -39,7 +39,7 @@ private:
 
 TEST_F(StatusBarComponentTest, DefaultHintIsEmpty)
 {
-    StatusBarComponent bar(getThemeManager());
+    StatusBarComponent const bar(getThemeManager());
     EXPECT_TRUE(bar.getHintText().isEmpty());
 }
 

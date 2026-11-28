@@ -9,6 +9,8 @@
     - Concurrent reads and writes corrupting ValueTree
     - Corrupt preferences file crashing on load
     - Missing preferences directory preventing save
+    - Listeners not told about a change, or told about a non-change
+    - Tests reading or deleting the user's real preferences file
 */
 
 #include "core/GlobalPreferences.h"
@@ -27,34 +29,21 @@ class GlobalPreferencesTest : public ::testing::Test
 protected:
     void SetUp() override
     {
-        // Delete existing preferences file so tests start from a clean state.
-        // GlobalPreferences constructor calls load(), which would read stale data.
-        auto prefsFile = getPreferencesFilePath();
-        if (prefsFile.existsAsFile())
-            prefsFile.deleteFile();
-
-        prefs_ = std::make_unique<GlobalPreferences>();
+        // A per-test file whose directory does not exist yet, never the user's own
+        tempDir_ = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                       .getChildFile("multiscoper_prefs_" + juce::Uuid().toString());
+        prefsFile_ = tempDir_.getChildFile("MultiScoper").getChildFile("preferences.xml");
+        prefs_ = std::make_unique<GlobalPreferences>(prefsFile_);
     }
 
     void TearDown() override
     {
         prefs_.reset();
-
-        // Clean up preferences file written by tests
-        auto prefsFile = getPreferencesFilePath();
-        if (prefsFile.existsAsFile())
-            prefsFile.deleteFile();
+        tempDir_.deleteRecursively();
     }
 
-    static juce::File getPreferencesFilePath()
-    {
-        auto appDataDir = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
-#if JUCE_MAC
-        appDataDir = appDataDir.getChildFile("Application Support");
-#endif
-        return appDataDir.getChildFile("MultiScoper").getChildFile("preferences.xml");
-    }
-
+    juce::File tempDir_;
+    juce::File prefsFile_;
     std::unique_ptr<GlobalPreferences> prefs_;
 };
 
@@ -72,13 +61,15 @@ TEST_F(GlobalPreferencesTest, DefaultColumnLayoutIsOne) { EXPECT_EQ(prefs_->getD
 
 TEST_F(GlobalPreferencesTest, DefaultShowStatusBarIsTrue) { EXPECT_TRUE(prefs_->getShowStatusBar()); }
 
-TEST_F(GlobalPreferencesTest, DefaultReducedMotionIsFalse) { EXPECT_FALSE(prefs_->getReducedMotion()); }
-
-TEST_F(GlobalPreferencesTest, DefaultUIAudioFeedbackIsFalse) { EXPECT_FALSE(prefs_->getUIAudioFeedback()); }
-
 TEST_F(GlobalPreferencesTest, DefaultTooltipsEnabledIsTrue) { EXPECT_TRUE(prefs_->getTooltipsEnabled()); }
 
 TEST_F(GlobalPreferencesTest, DefaultSidebarWidthIs300) { EXPECT_EQ(prefs_->getDefaultSidebarWidth(), 300); }
+
+TEST_F(GlobalPreferencesTest, DefaultEditorSizeIs1200By800)
+{
+    EXPECT_EQ(prefs_->getDefaultEditorWidth(), 1200);
+    EXPECT_EQ(prefs_->getDefaultEditorHeight(), 800);
+}
 
 // ============================================================================
 // Set-Then-Get Round Trip
@@ -103,18 +94,6 @@ TEST_F(GlobalPreferencesTest, SetAndGetShowStatusBar)
 
     prefs_->setShowStatusBar(true);
     EXPECT_TRUE(prefs_->getShowStatusBar());
-}
-
-TEST_F(GlobalPreferencesTest, SetAndGetReducedMotion)
-{
-    prefs_->setReducedMotion(true);
-    EXPECT_TRUE(prefs_->getReducedMotion());
-}
-
-TEST_F(GlobalPreferencesTest, SetAndGetUIAudioFeedback)
-{
-    prefs_->setUIAudioFeedback(true);
-    EXPECT_TRUE(prefs_->getUIAudioFeedback());
 }
 
 TEST_F(GlobalPreferencesTest, SetAndGetTooltipsEnabled)
@@ -173,12 +152,114 @@ TEST_F(GlobalPreferencesTest, VeryLargeSidebarWidth)
     EXPECT_EQ(prefs_->getDefaultSidebarWidth(), 800);
 }
 
-TEST_F(GlobalPreferencesTest, PreferencesFilePathIsValid)
+// The size a window closes at is the next new window's size: it must stay usable.
+TEST_F(GlobalPreferencesTest, EditorSizeIsKeptWithinTheWindowLimits)
 {
-    auto file = prefs_->getPreferencesFile();
-    EXPECT_TRUE(file.getFullPathName().isNotEmpty());
-    EXPECT_TRUE(file.getFullPathName().contains("MultiScoper"));
-    EXPECT_TRUE(file.getFullPathName().contains("preferences.xml"));
+    prefs_->setDefaultEditorSize(10, 100000);
+    EXPECT_EQ(prefs_->getDefaultEditorWidth(), 800);
+    EXPECT_EQ(prefs_->getDefaultEditorHeight(), 2160);
+
+    prefs_.reset();
+    ASSERT_TRUE(prefsFile_.replaceWithText(
+        R"(<?xml version="1.0"?><GlobalPreferences defaultEditorWidth="99999" defaultEditorHeight="-5"/>)"));
+    GlobalPreferences const edited(prefsFile_);
+    EXPECT_EQ(edited.getDefaultEditorWidth(), 3840) << "a hand-edited file is clamped on load";
+    EXPECT_EQ(edited.getDefaultEditorHeight(), 600);
+}
+
+TEST_F(GlobalPreferencesTest, ThePluginKeepsPreferencesInTheUsersMultiScoperFolder)
+{
+    auto const userFile = GlobalPreferences::getUserPreferencesFile();
+    EXPECT_EQ(userFile.getFileName(), juce::String("preferences.xml"));
+    EXPECT_EQ(userFile.getParentDirectory().getFileName(), juce::String("MultiScoper"));
+    EXPECT_EQ(prefs_->getPreferencesFile(), prefsFile_);
+}
+
+TEST_F(GlobalPreferencesTest, ASetterCreatesTheMissingPreferencesFolder)
+{
+    ASSERT_FALSE(prefsFile_.getParentDirectory().exists());
+    prefs_->setTooltipsEnabled(false);
+    EXPECT_TRUE(prefsFile_.existsAsFile());
+}
+
+// ============================================================================
+// Change Notification
+// ============================================================================
+
+namespace
+{
+struct CountingListener : GlobalPreferences::Listener
+{
+    void globalPreferencesChanged() override { ++changes; }
+    int changes = 0;
+};
+} // namespace
+
+TEST_F(GlobalPreferencesTest, ChangingAPreferenceTellsEveryListenerOnce)
+{
+    // Bug caught: an open editor keeps showing tooltips after another instance's editor turned them off
+    CountingListener first;
+    CountingListener second;
+    prefs_->addListener(&first);
+    prefs_->addListener(&second);
+
+    prefs_->setTooltipsEnabled(false);
+    EXPECT_EQ(first.changes, 1);
+    EXPECT_EQ(second.changes, 1);
+
+    prefs_->setTooltipsEnabled(false);
+    EXPECT_EQ(first.changes, 1) << "setting the value it already has is not a change";
+
+    prefs_->removeListener(&second);
+    prefs_->setTooltipsEnabled(true);
+    EXPECT_EQ(first.changes, 2);
+    EXPECT_EQ(second.changes, 1) << "a removed listener is not told";
+    prefs_->removeListener(&first);
+}
+
+TEST_F(GlobalPreferencesTest, ResettingForgetsEveryChoiceAndTellsListenersOnce)
+{
+    prefs_->setTooltipsEnabled(false);
+    prefs_->setShowStatusBar(false);
+    prefs_->setDefaultColumnLayout(3);
+    prefs_->setDefaultSidebarWidth(450);
+    prefs_->setDefaultEditorSize(1500, 900);
+    CountingListener listener;
+    prefs_->addListener(&listener);
+
+    prefs_->resetToDefaults();
+
+    EXPECT_TRUE(prefs_->getTooltipsEnabled());
+    EXPECT_TRUE(prefs_->getShowStatusBar());
+    EXPECT_EQ(prefs_->getDefaultColumnLayout(), 1);
+    EXPECT_EQ(prefs_->getDefaultSidebarWidth(), 300);
+    EXPECT_EQ(prefs_->getDefaultEditorWidth(), 1200);
+    EXPECT_EQ(listener.changes, 1) << "open editors follow the reset";
+
+    prefs_->resetToDefaults();
+    EXPECT_EQ(listener.changes, 1) << "resetting defaults is not a change";
+    prefs_->removeListener(&listener);
+
+    GlobalPreferences const reopened{prefsFile_};
+    EXPECT_TRUE(reopened.getTooltipsEnabled()) << "the reset is saved";
+    EXPECT_EQ(reopened.getDefaultSidebarWidth(), 300);
+}
+
+TEST_F(GlobalPreferencesTest, InMemoryPreferencesNeverTouchTheDisk)
+{
+    // Bug caught: tests that build processors overwrote the user's preferences file
+    auto const userFile = GlobalPreferences::getUserPreferencesFile();
+    auto const userFileModified = userFile.getLastModificationTime();
+
+    GlobalPreferences inMemory{juce::File{}};
+    inMemory.setTooltipsEnabled(false);
+    inMemory.setDefaultTheme("Only In Memory");
+    EXPECT_FALSE(inMemory.getTooltipsEnabled());
+    EXPECT_EQ(inMemory.getPreferencesFile(), juce::File{});
+
+    GlobalPreferences const another{juce::File{}};
+    EXPECT_TRUE(another.getTooltipsEnabled()) << "nothing was saved for a new instance to load";
+    EXPECT_EQ(userFile.getLastModificationTime(), userFileModified);
 }
 
 // ============================================================================
@@ -228,7 +309,7 @@ TEST_F(GlobalPreferencesTest, ConcurrentReadsDoNotCorruptDuringWrite)
     std::atomic<int> readErrors{0};
 
     // Writer: do a small number of writes (each involves disk I/O)
-    std::thread writer([&]() {
+    std::thread writer([&] {
         for (int i = 0; i < 10; ++i)
         {
             prefs_->setDefaultColumnLayout((i % 8) + 1);
@@ -237,10 +318,10 @@ TEST_F(GlobalPreferencesTest, ConcurrentReadsDoNotCorruptDuringWrite)
     });
 
     // Reader: continuously read while writer is active
-    std::thread reader([&]() {
+    std::thread reader([&] {
         while (!writerDone.load(std::memory_order_acquire))
         {
-            int cols = prefs_->getDefaultColumnLayout();
+            int const cols = prefs_->getDefaultColumnLayout();
             if (cols < 1 || cols > 8)
                 readErrors.fetch_add(1, std::memory_order_relaxed);
         }
@@ -265,24 +346,23 @@ TEST_F(GlobalPreferencesTest, SaveAndLoadPreservesAllSettings)
     prefs_->setDefaultTheme("Custom Theme");
     prefs_->setDefaultColumnLayout(2);
     prefs_->setShowStatusBar(false);
-    prefs_->setReducedMotion(true);
-    prefs_->setUIAudioFeedback(true);
     prefs_->setTooltipsEnabled(false);
     prefs_->setDefaultSidebarWidth(350);
+    prefs_->setDefaultEditorSize(1600, 1000);
 
     // Force save (setters already call saveUnlocked)
     prefs_->save();
 
     // Create new instance — constructor calls load()
-    auto prefs2 = std::make_unique<GlobalPreferences>();
+    auto prefs2 = std::make_unique<GlobalPreferences>(prefsFile_);
 
     EXPECT_EQ(prefs2->getDefaultTheme(), juce::String("Custom Theme"));
     EXPECT_EQ(prefs2->getDefaultColumnLayout(), 2);
     EXPECT_FALSE(prefs2->getShowStatusBar());
-    EXPECT_TRUE(prefs2->getReducedMotion());
-    EXPECT_TRUE(prefs2->getUIAudioFeedback());
     EXPECT_FALSE(prefs2->getTooltipsEnabled());
     EXPECT_EQ(prefs2->getDefaultSidebarWidth(), 350);
+    EXPECT_EQ(prefs2->getDefaultEditorWidth(), 1600);
+    EXPECT_EQ(prefs2->getDefaultEditorHeight(), 1000);
 }
 
 // ============================================================================
@@ -300,12 +380,12 @@ TEST_F(GlobalPreferencesTest, LoadRejectsWrongRootXmlAndResavesWithCorrectRoot)
 
     prefs_.reset();
 
-    auto prefsFile = getPreferencesFilePath();
-    prefsFile.getParentDirectory().createDirectory();
-    prefsFile.replaceWithText(R"(<?xml version="1.0"?><SomethingElse foo="bar" defaultTheme="Lurking"/>)");
+    ASSERT_TRUE(prefsFile_.getParentDirectory().createDirectory());
+    ASSERT_TRUE(
+        prefsFile_.replaceWithText(R"(<?xml version="1.0"?><SomethingElse foo="bar" defaultTheme="Lurking"/>)"));
 
     // Construct — load() should reject the wrong root and fall back to defaults.
-    auto prefs = std::make_unique<GlobalPreferences>();
+    auto prefs = std::make_unique<GlobalPreferences>(prefsFile_);
 
     // Fallback to defaults — the garbage "defaultTheme" in SomethingElse is ignored.
     EXPECT_EQ(prefs->getDefaultTheme(), juce::String("Dark Professional"));
@@ -314,13 +394,13 @@ TEST_F(GlobalPreferencesTest, LoadRejectsWrongRootXmlAndResavesWithCorrectRoot)
     prefs->setDefaultTheme("Recovery Theme");
 
     // Verify the file on disk now has the CANONICAL root type.
-    auto xml = juce::XmlDocument::parse(prefsFile);
+    auto xml = juce::XmlDocument::parse(prefsFile_);
     ASSERT_NE(xml, nullptr);
     EXPECT_TRUE(xml->hasTagName("GlobalPreferences"))
         << "Expected root <GlobalPreferences/>, got <" << xml->getTagName() << "/>";
 
     // Reload preserves the recovery write.
-    auto prefs2 = std::make_unique<GlobalPreferences>();
+    auto prefs2 = std::make_unique<GlobalPreferences>(prefsFile_);
     EXPECT_EQ(prefs2->getDefaultTheme(), juce::String("Recovery Theme"));
 }
 
@@ -331,11 +411,10 @@ TEST_F(GlobalPreferencesTest, LoadRecoversFromMalformedXml)
     // guards the contract.
     prefs_.reset();
 
-    auto prefsFile = getPreferencesFilePath();
-    prefsFile.getParentDirectory().createDirectory();
-    prefsFile.replaceWithText("not xml at all <<<");
+    ASSERT_TRUE(prefsFile_.getParentDirectory().createDirectory());
+    ASSERT_TRUE(prefsFile_.replaceWithText("not xml at all <<<"));
 
-    auto prefs = std::make_unique<GlobalPreferences>();
+    auto prefs = std::make_unique<GlobalPreferences>(prefsFile_);
     EXPECT_EQ(prefs->getDefaultTheme(), juce::String("Dark Professional"));
 
     prefs->setDefaultTheme("Recovery From Garbage");

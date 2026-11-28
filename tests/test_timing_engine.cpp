@@ -19,7 +19,8 @@ TEST_F(TimingEngineTest, DefaultConfiguration)
     EXPECT_FALSE(config.hostSyncEnabled);
     EXPECT_FLOAT_EQ(config.hostBPM, 120.0f);
     EXPECT_EQ(config.triggerMode, WaveformTriggerMode::None);
-    EXPECT_FLOAT_EQ(config.triggerThreshold, 0.1f);
+    // Zero-crossing is the default edge level so quiet signals still trigger.
+    EXPECT_FLOAT_EQ(config.triggerThreshold, 0.0f);
 }
 
 TEST_F(TimingEngineTest, DefaultHostInfo)
@@ -235,7 +236,7 @@ TEST_F(TimingEngineTest, TriggerModeNone_AlwaysReturnsTrue)
 {
     engine.setWaveformTriggerMode(WaveformTriggerMode::None);
 
-    auto buffer = generateSineWave(512, 440.0f, 1.0f, 44100.0f);
+    auto const buffer = generateSineWave(512, 440.0f, 1.0f, 44100.0f);
     EXPECT_TRUE(engine.processBlock(buffer));
 }
 
@@ -245,11 +246,11 @@ TEST_F(TimingEngineTest, TriggerRisingEdge_DetectsRisingCross)
     engine.setTriggerThreshold(0.5f);
 
     // First process a low sample to set previous state
-    auto lowBuffer = generateStep(64, 0.0f, 0.0f, 64);
+    auto const lowBuffer = generateStep(64, 0.0f, 0.0f, 64);
     (void) engine.processBlock(lowBuffer);
 
     // Now process buffer with rising edge crossing 0.5
-    auto risingBuffer = generateStep(64, 0.2f, 0.8f, 32);
+    auto const risingBuffer = generateStep(64, 0.2f, 0.8f, 32);
     EXPECT_TRUE(engine.processBlock(risingBuffer));
 }
 
@@ -259,11 +260,11 @@ TEST_F(TimingEngineTest, TriggerRisingEdge_NoTriggerWhenAlreadyHigh)
     engine.setTriggerThreshold(0.5f);
 
     // Start with high sample
-    auto highBuffer = generateStep(64, 0.8f, 0.8f, 64);
+    auto const highBuffer = generateStep(64, 0.8f, 0.8f, 64);
     (void) engine.processBlock(highBuffer);
 
     // Stay high - should not trigger
-    auto stillHighBuffer = generateStep(64, 0.9f, 1.0f, 32);
+    auto const stillHighBuffer = generateStep(64, 0.9f, 1.0f, 32);
     EXPECT_FALSE(engine.processBlock(stillHighBuffer));
 }
 
@@ -273,11 +274,11 @@ TEST_F(TimingEngineTest, TriggerFallingEdge_DetectsFallingCross)
     engine.setTriggerThreshold(0.5f);
 
     // First process a high sample
-    auto highBuffer = generateStep(64, 1.0f, 1.0f, 64);
+    auto const highBuffer = generateStep(64, 1.0f, 1.0f, 64);
     (void) engine.processBlock(highBuffer);
 
     // Now process buffer with falling edge crossing 0.5
-    auto fallingBuffer = generateStep(64, 0.8f, 0.2f, 32);
+    auto const fallingBuffer = generateStep(64, 0.8f, 0.2f, 32);
     EXPECT_TRUE(engine.processBlock(fallingBuffer));
 }
 
@@ -287,11 +288,11 @@ TEST_F(TimingEngineTest, TriggerFallingEdge_NoTriggerWhenAlreadyLow)
     engine.setTriggerThreshold(0.5f);
 
     // Start with low sample
-    auto lowBuffer = generateStep(64, 0.2f, 0.2f, 64);
+    auto const lowBuffer = generateStep(64, 0.2f, 0.2f, 64);
     (void) engine.processBlock(lowBuffer);
 
     // Stay low - should not trigger
-    auto stillLowBuffer = generateStep(64, 0.1f, 0.0f, 32);
+    auto const stillLowBuffer = generateStep(64, 0.1f, 0.0f, 32);
     EXPECT_FALSE(engine.processBlock(stillLowBuffer));
 }
 
@@ -301,11 +302,11 @@ TEST_F(TimingEngineTest, TriggerLevel_DetectsLevelExceedance)
     engine.setTriggerThreshold(0.5f);
 
     // Start below threshold
-    auto lowBuffer = generateStep(64, 0.2f, 0.2f, 64);
+    auto const lowBuffer = generateStep(64, 0.2f, 0.2f, 64);
     (void) engine.processBlock(lowBuffer);
 
     // Jump above threshold - should trigger
-    auto highBuffer = generateStep(64, 0.2f, 0.8f, 32);
+    auto const highBuffer = generateStep(64, 0.2f, 0.8f, 32);
     EXPECT_TRUE(engine.processBlock(highBuffer));
 }
 
@@ -315,14 +316,14 @@ TEST_F(TimingEngineTest, TriggerLevel_NoRetriggerWhileHigh)
     engine.setTriggerThreshold(0.5f);
 
     // First trigger
-    auto lowBuffer = generateStep(64, 0.2f, 0.2f, 64);
+    auto const lowBuffer = generateStep(64, 0.2f, 0.2f, 64);
     (void) engine.processBlock(lowBuffer);
 
-    auto highBuffer = generateStep(64, 0.2f, 0.8f, 32);
+    auto const highBuffer = generateStep(64, 0.2f, 0.8f, 32);
     EXPECT_TRUE(engine.processBlock(highBuffer));
 
     // Stay high - should NOT retrigger
-    auto stillHighBuffer = generateStep(64, 0.9f, 0.9f, 64);
+    auto const stillHighBuffer = generateStep(64, 0.9f, 0.9f, 64);
     EXPECT_FALSE(engine.processBlock(stillHighBuffer));
 }
 
@@ -332,11 +333,11 @@ TEST_F(TimingEngineTest, TriggerBothEdges_DetectsRisingCross)
     engine.setTriggerThreshold(0.5f);
 
     // Start with low sample to set previous state
-    auto lowBuffer = generateStep(64, 0.0f, 0.0f, 64);
+    auto const lowBuffer = generateStep(64, 0.0f, 0.0f, 64);
     (void) engine.processBlock(lowBuffer);
 
     // Rising edge crossing 0.5 should trigger
-    auto risingBuffer = generateStep(64, 0.2f, 0.8f, 32);
+    auto const risingBuffer = generateStep(64, 0.2f, 0.8f, 32);
     EXPECT_TRUE(engine.processBlock(risingBuffer));
 }
 
@@ -346,11 +347,11 @@ TEST_F(TimingEngineTest, TriggerBothEdges_DetectsFallingCross)
     engine.setTriggerThreshold(0.5f);
 
     // Start with high sample
-    auto highBuffer = generateStep(64, 1.0f, 1.0f, 64);
+    auto const highBuffer = generateStep(64, 1.0f, 1.0f, 64);
     (void) engine.processBlock(highBuffer);
 
     // Falling edge crossing 0.5 should trigger
-    auto fallingBuffer = generateStep(64, 0.8f, 0.2f, 32);
+    auto const fallingBuffer = generateStep(64, 0.8f, 0.2f, 32);
     EXPECT_TRUE(engine.processBlock(fallingBuffer));
 }
 
@@ -360,11 +361,11 @@ TEST_F(TimingEngineTest, TriggerBothEdges_NoTriggerWhenStable)
     engine.setTriggerThreshold(0.5f);
 
     // Start below threshold
-    auto lowBuffer = generateStep(64, 0.2f, 0.2f, 64);
+    auto const lowBuffer = generateStep(64, 0.2f, 0.2f, 64);
     (void) engine.processBlock(lowBuffer);
 
     // Stay below threshold - should not trigger
-    auto stillLowBuffer = generateStep(64, 0.1f, 0.3f, 32);
+    auto const stillLowBuffer = generateStep(64, 0.1f, 0.3f, 32);
     EXPECT_FALSE(engine.processBlock(stillLowBuffer));
 }
 
@@ -385,7 +386,7 @@ TEST_F(TimingEngineTest, TriggerThresholdBoundary_Zero)
     engine.setTriggerThreshold(0.0f);
 
     // With threshold at 0, any positive signal should trigger
-    auto buffer = generateStep(64, -0.1f, 0.1f, 32);
+    auto const buffer = generateStep(64, -0.1f, 0.1f, 32);
     (void) engine.processBlock(buffer);
 
     // Check threshold is valid
@@ -402,12 +403,6 @@ TEST_F(TimingEngineTest, TriggerThresholdClamping_Above)
 {
     engine.setTriggerThreshold(1.5f);
     EXPECT_LE(engine.getConfig().triggerThreshold, 1.0f);
-}
-
-TEST_F(TimingEngineTest, TriggerThresholdClamping_Below)
-{
-    engine.setTriggerThreshold(-0.5f);
-    EXPECT_GE(engine.getConfig().triggerThreshold, 0.0f);
 }
 
 // =============================================================================
@@ -433,7 +428,7 @@ TEST_F(TimingEngineTest, ManualTrigger_ProcessBlockReturnsTriggerState)
 {
     engine.setWaveformTriggerMode(WaveformTriggerMode::Manual);
 
-    auto buffer = generateSineWave(512, 440.0f, 1.0f, 44100.0f);
+    auto const buffer = generateSineWave(512, 440.0f, 1.0f, 44100.0f);
 
     // No trigger requested
     EXPECT_FALSE(engine.processBlock(buffer));

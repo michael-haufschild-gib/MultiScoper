@@ -20,7 +20,8 @@ public:
     int createW = 0, createH = 0;
     int resizeW = 0, resizeH = 0;
 
-    bool create(juce::OpenGLContext&, int w, int h, int, GLenum, bool, bool) override
+    bool create(juce::OpenGLContext& /*context*/, int w, int h, int /*samples*/, GLenum /*fmt*/, bool /*withDepth*/,
+                bool /*useDepthTexture*/) override
     {
         createCalled = true;
         createW = w;
@@ -28,12 +29,12 @@ public:
         fbo = 123;
         return true;
     }
-    void destroy(juce::OpenGLContext&) override
+    void destroy(juce::OpenGLContext& /*context*/) override
     {
         destroyCalled = true;
         fbo = 0;
     }
-    void resize(juce::OpenGLContext&, int w, int h) override
+    void resize(juce::OpenGLContext& /*context*/, int w, int h) override
     {
         resizeCalled = true;
         resizeW = w;
@@ -54,8 +55,16 @@ public:
         return ptr;
     }
 
-    bool createFullscreenQuad(juce::OpenGLContext&) override { return true; }
-    void destroyFullscreenQuad(juce::OpenGLContext&) override {}
+    bool createFullscreenQuad(juce::OpenGLContext& /*context*/) override { return true; }
+    void destroyFullscreenQuad(juce::OpenGLContext& /*context*/) override {}
+
+    // Owners must shut the pool down before destroying it (FramebufferPool asserts
+    // this); the mocks need no live GL context to do so.
+    ~TestableFramebufferPool() override
+    {
+        juce::OpenGLContext context;
+        shutdown(context);
+    }
 };
 
 // =============================================================================
@@ -69,7 +78,7 @@ TEST(FramebufferPoolTest, InitializeCreatesExactlyThreeFBOs)
     TestableFramebufferPool pool;
     juce::OpenGLContext context;
 
-    bool result = pool.initialize(context, 800, 600);
+    bool const result = pool.initialize(context, 800, 600);
     EXPECT_TRUE(result);
 
     ASSERT_EQ(pool.createdFBOs.size(), 3u);
@@ -87,7 +96,7 @@ TEST(FramebufferPoolTest, InitializePassesCorrectDimensionsToFBOs)
 
     pool.initialize(context, 1920, 1080);
 
-    for (auto* fbo : pool.createdFBOs)
+    for (auto const* fbo : pool.createdFBOs)
     {
         EXPECT_TRUE(fbo->createCalled);
         EXPECT_EQ(fbo->createW, 1920);
@@ -116,7 +125,7 @@ TEST(FramebufferPoolTest, ResizeUpdatesDimensionsAndFBOs)
     EXPECT_EQ(pool.getWidth(), 1024);
     EXPECT_EQ(pool.getHeight(), 768);
 
-    for (auto* fbo : pool.createdFBOs)
+    for (auto const* fbo : pool.createdFBOs)
     {
         EXPECT_TRUE(fbo->resizeCalled);
         EXPECT_EQ(fbo->resizeW, 1024);
@@ -138,7 +147,7 @@ TEST(FramebufferPoolTest, ResizeToSameDimensionsIsNoOp)
 
     pool.resize(context, 800, 600);
 
-    for (auto* fbo : pool.createdFBOs)
+    for (auto const* fbo : pool.createdFBOs)
     {
         EXPECT_FALSE(fbo->resizeCalled) << "Resize to same dimensions should not trigger FBO resize";
     }
@@ -157,7 +166,7 @@ TEST(FramebufferPoolTest, ShutdownDestroysFBOs)
 
     pool.shutdown(context);
 
-    for (auto* fbo : pool.createdFBOs)
+    for (auto const* fbo : pool.createdFBOs)
         EXPECT_TRUE(fbo->destroyCalled);
 
     EXPECT_FALSE(pool.isInitialized());
@@ -177,7 +186,7 @@ TEST(FramebufferPoolTest, IsInitializedFalseAfterShutdown)
     EXPECT_FALSE(pool.isInitialized()) << "Pool must report not-initialized after shutdown";
 
     // FBO objects still exist but are destroyed — verify destroy was called
-    for (auto* fbo : pool.createdFBOs)
+    for (auto const* fbo : pool.createdFBOs)
         EXPECT_TRUE(fbo->destroyCalled);
 }
 
@@ -239,7 +248,7 @@ TEST(FramebufferPoolTest, InitShutdownInitCycleWorks)
 // Bug caught: querying dimensions before initialization returns garbage values.
 TEST(FramebufferPoolTest, DimensionsZeroBeforeInitialization)
 {
-    TestableFramebufferPool pool;
+    TestableFramebufferPool const pool;
 
     EXPECT_EQ(pool.getWidth(), 0);
     EXPECT_EQ(pool.getHeight(), 0);

@@ -30,7 +30,7 @@ private:
 
 TEST_F(MultiScoperAccordionTest, SectionDefaultConstruction)
 {
-    MultiScoperAccordionSection section(getThemeService(), "Test Section");
+    MultiScoperAccordionSection const section(getThemeService(), "Test Section");
 
     EXPECT_EQ(section.getTitle(), juce::String("Test Section"));
     EXPECT_FALSE(section.isExpanded());
@@ -137,14 +137,14 @@ TEST_F(MultiScoperAccordionTest, SectionExpandedCallbackCalledWithAnimation)
 
 TEST_F(MultiScoperAccordionTest, SectionHeaderHeight)
 {
-    MultiScoperAccordionSection section(getThemeService(), "Test");
+    MultiScoperAccordionSection const section(getThemeService(), "Test");
 
     EXPECT_GT(section.getHeaderHeight(), 0);
 }
 
 TEST_F(MultiScoperAccordionTest, SectionPreferredHeight)
 {
-    MultiScoperAccordionSection section(getThemeService(), "Test");
+    MultiScoperAccordionSection const section(getThemeService(), "Test");
 
     EXPECT_GT(section.getPreferredHeight(), 0);
 }
@@ -155,7 +155,7 @@ TEST_F(MultiScoperAccordionTest, SectionPreferredHeight)
 
 TEST_F(MultiScoperAccordionTest, AccordionDefaultConstruction)
 {
-    MultiScoperAccordion accordion(getThemeService());
+    MultiScoperAccordion const accordion(getThemeService());
 
     EXPECT_EQ(accordion.getNumSections(), 0);
     EXPECT_FALSE(accordion.getAllowMultiExpand());
@@ -324,7 +324,7 @@ TEST_F(MultiScoperAccordionTest, PreferredHeight)
     accordion.addSection("Section A");
     accordion.addSection("Section B");
 
-    int height = accordion.getPreferredHeight();
+    int const height = accordion.getPreferredHeight();
     EXPECT_GT(height, 0);
 }
 
@@ -357,7 +357,7 @@ TEST_F(MultiScoperAccordionTest, SectionThemeChanges)
 
 TEST_F(MultiScoperAccordionTest, SectionWantsKeyboardFocus)
 {
-    MultiScoperAccordionSection section(getThemeService(), "Test");
+    MultiScoperAccordionSection const section(getThemeService(), "Test");
 
     // Accordion sections should be focusable for keyboard navigation
     EXPECT_TRUE(section.getWantsKeyboardFocus());

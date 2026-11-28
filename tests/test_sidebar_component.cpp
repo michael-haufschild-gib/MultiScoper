@@ -6,6 +6,7 @@
 #include "core/MemoryBudgetManager.h"
 #include "core/ServiceContext.h"
 #include "ui/layout/SidebarComponent.h"
+#include "ui/layout/WindowLayout.h"
 
 #include "MultiScoperTestFixtures.h"
 #include "plugin/PluginProcessor.h"
@@ -23,6 +24,7 @@ protected:
     std::unique_ptr<ThemeManager> themeManager_;
     std::unique_ptr<ShaderRegistry> shaderRegistry_;
     std::unique_ptr<PresetManager> presetManager_;
+    FramePacer framePacer_;
     std::unique_ptr<MemoryBudgetManager> memoryBudgetManager_;
     std::unique_ptr<MultiScoperPluginProcessor> processor_;
     std::unique_ptr<SidebarComponent> sidebar_;
@@ -38,7 +40,11 @@ protected:
         processor_ = multiscoper::test::makeProcessor(*registry_, *themeManager_, *shaderRegistry_, *presetManager_,
                                                       *memoryBudgetManager_);
 
-        ServiceContext context{*registry_, *themeManager_, *shaderRegistry_, *presetManager_};
+        ServiceContext context{.instanceRegistry = *registry_,
+                               .themeService = *themeManager_,
+                               .shaderRegistry = *shaderRegistry_,
+                               .presetManager = *presetManager_,
+                               .framePacer = framePacer_};
         sidebar_ = std::make_unique<SidebarComponent>(context);
     }
 
@@ -67,7 +73,22 @@ TEST_F(SidebarComponentTest, ResizeDragUsesGestureStartWidthForEachUpdate)
 
     resizeHandle->onResizeDrag(-10); // Drag left by 10px -> width +10
     EXPECT_EQ(sidebar_->getSidebarWidth(), 310);
+    // Bug caught: the drag changed the stored width but not the one the layout reads,
+    // so the sidebar on screen stayed put while the mouse moved
+    EXPECT_EQ(sidebar_->getEffectiveWidth(), 310) << "the sidebar follows the mouse";
 
     resizeHandle->onResizeDrag(-20); // Drag left by 20px total -> width +20
     EXPECT_EQ(sidebar_->getSidebarWidth(), 320);
+    EXPECT_EQ(sidebar_->getEffectiveWidth(), 320);
+}
+
+TEST_F(SidebarComponentTest, SnappingACollapsingSidebarLandsOnTheCollapsedWidth)
+{
+    sidebar_->setSidebarWidth(420);
+    sidebar_->setCollapsed(true);
+
+    sidebar_->snapWidthToTarget();
+
+    EXPECT_EQ(sidebar_->getEffectiveWidth(), WindowLayout::COLLAPSED_SIDEBAR_WIDTH);
+    EXPECT_EQ(sidebar_->getSidebarWidth(), 420) << "expanding again restores the width";
 }

@@ -32,11 +32,11 @@ TEST_F(RippleManagerTest, SpawnCreatesRipple)
 
 TEST_F(RippleManagerTest, SpawnSetsMaxRadiusToDiagonal)
 {
-    float width = 200.0f;
-    float height = 100.0f;
+    float const width = 200.0f;
+    float const height = 100.0f;
     manager.spawn(50.0f, 30.0f, width, height);
 
-    float expectedDiagonal = std::sqrt(width * width + height * height);
+    float const expectedDiagonal = std::sqrt(width * width + height * height);
     EXPECT_NEAR(manager.getRipples()[0].maxRadius, expectedDiagonal, 0.01f);
 }
 
@@ -88,8 +88,8 @@ TEST_F(RippleManagerTest, RippleProgressIncreasesWithTime)
     ripple.birthTime = 100.0;
     ripple.maxRadius = 200.0f;
 
-    float progress1 = ripple.getProgress(100.1);
-    float progress2 = ripple.getProgress(100.3);
+    float const progress1 = ripple.getProgress(100.1);
+    float const progress2 = ripple.getProgress(100.3);
 
     EXPECT_GT(progress2, progress1);
     EXPECT_GE(progress1, 0.0f);
@@ -102,9 +102,9 @@ TEST_F(RippleManagerTest, RippleRadiusExpandsOverTime)
     ripple.birthTime = 100.0;
     ripple.maxRadius = 200.0f;
 
-    float r1 = ripple.getRadius(100.1);
-    float r2 = ripple.getRadius(100.3);
-    float rEnd = ripple.getRadius(100.0 + RippleState::DURATION);
+    float const r1 = ripple.getRadius(100.1);
+    float const r2 = ripple.getRadius(100.3);
+    float const rEnd = ripple.getRadius(100.0 + RippleState::DURATION);
 
     EXPECT_GT(r2, r1);
     EXPECT_NEAR(rEnd, 200.0f, 0.1f);
@@ -116,8 +116,8 @@ TEST_F(RippleManagerTest, RippleAlphaDecreasesOverTime)
     ripple.birthTime = 100.0;
     ripple.maxRadius = 200.0f;
 
-    float a1 = ripple.getAlpha(100.05);
-    float a2 = ripple.getAlpha(100.3);
+    float const a1 = ripple.getAlpha(100.05);
+    float const a2 = ripple.getAlpha(100.3);
 
     EXPECT_GT(a1, a2) << "Alpha should decrease over time";
     EXPECT_GT(a1, 0.0f);
@@ -139,7 +139,7 @@ TEST_F(RippleManagerTest, RippleAlphaIsZeroAtExpiry)
     ripple.birthTime = 100.0;
     ripple.maxRadius = 200.0f;
 
-    float alphaAtEnd = ripple.getAlpha(100.0 + static_cast<double>(RippleState::DURATION));
+    float const alphaAtEnd = ripple.getAlpha(100.0 + static_cast<double>(RippleState::DURATION));
     EXPECT_NEAR(alphaAtEnd, 0.0f, 0.001f);
 }
 

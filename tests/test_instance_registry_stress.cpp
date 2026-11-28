@@ -33,7 +33,7 @@ protected:
         registry_ = std::make_unique<InstanceRegistry>();
         // Force synchronous dispatch so listener callbacks happen immediately
         registry_->setDispatcher([this](std::function<void()> f) {
-            std::scoped_lock lock(dispatcherMutex_);
+            std::scoped_lock const lock(dispatcherMutex_);
             f();
         });
     }
@@ -47,8 +47,9 @@ TEST_F(InstanceRegistryStressTest, RapidRegisterUnregisterCycleDoesNotLeak)
     // after unregister, causing gradual memory growth.
     for (int i = 0; i < 200; ++i)
     {
-        auto buffer = std::make_shared<SharedCaptureBuffer>(1024);
-        auto sourceId = registry_->registerInstance("track_" + juce::String(i), buffer, "Track " + juce::String(i));
+        auto const buffer = std::make_shared<SharedCaptureBuffer>(1024);
+        auto const sourceId =
+            registry_->registerInstance("track_" + juce::String(i), buffer, "Track " + juce::String(i));
 
         ASSERT_TRUE(sourceId.isValid()) << "Registration failed at iteration " << i;
         EXPECT_EQ(registry_->getSourceCount(), 1u);
@@ -62,11 +63,11 @@ TEST_F(InstanceRegistryStressTest, DuplicateTrackIdentifierReturnsExistingSource
 {
     // Bug caught: same track identifier being registered twice creates
     // duplicate entries in the source map, causing confusion in source discovery.
-    auto buffer1 = std::make_shared<SharedCaptureBuffer>();
-    auto buffer2 = std::make_shared<SharedCaptureBuffer>();
+    auto const buffer1 = std::make_shared<SharedCaptureBuffer>();
+    auto const buffer2 = std::make_shared<SharedCaptureBuffer>();
 
-    auto id1 = registry_->registerInstance("same_track", buffer1, "Track 1");
-    auto id2 = registry_->registerInstance("same_track", buffer2, "Track 1 Again");
+    auto const id1 = registry_->registerInstance("same_track", buffer1, "Track 1");
+    auto const id2 = registry_->registerInstance("same_track", buffer2, "Track 1 Again");
 
     EXPECT_TRUE(id1.isValid());
 
@@ -101,9 +102,9 @@ TEST_F(InstanceRegistryStressTest, MaxSourcesAndUnregisterThenReregister)
     // Fill to capacity
     for (int i = 0; i < 64; ++i)
     {
-        auto buf = std::make_shared<SharedCaptureBuffer>(1024);
+        auto const buf = std::make_shared<SharedCaptureBuffer>(1024);
         buffers.push_back(buf);
-        auto id = registry_->registerInstance("track_" + juce::String(i), buf, "Track " + juce::String(i));
+        auto const id = registry_->registerInstance("track_" + juce::String(i), buf, "Track " + juce::String(i));
         ASSERT_TRUE(id.isValid()) << "Failed to register at " << i;
         ids.push_back(id);
     }
@@ -111,8 +112,8 @@ TEST_F(InstanceRegistryStressTest, MaxSourcesAndUnregisterThenReregister)
     ASSERT_EQ(registry_->getSourceCount(), 64u);
 
     // 65th should fail
-    auto extraBuf = std::make_shared<SharedCaptureBuffer>(1024);
-    auto extraId = registry_->registerInstance("track_65", extraBuf, "Track 65");
+    auto const extraBuf = std::make_shared<SharedCaptureBuffer>(1024);
+    auto const extraId = registry_->registerInstance("track_65", extraBuf, "Track 65");
     EXPECT_FALSE(extraId.isValid());
 
     // Unregister half
@@ -125,8 +126,9 @@ TEST_F(InstanceRegistryStressTest, MaxSourcesAndUnregisterThenReregister)
     // Re-register into freed slots
     for (int i = 0; i < 32; ++i)
     {
-        auto buf = std::make_shared<SharedCaptureBuffer>(1024);
-        auto id = registry_->registerInstance("new_track_" + juce::String(i), buf, "New Track " + juce::String(i));
+        auto const buf = std::make_shared<SharedCaptureBuffer>(1024);
+        auto const id =
+            registry_->registerInstance("new_track_" + juce::String(i), buf, "New Track " + juce::String(i));
         EXPECT_TRUE(id.isValid()) << "Failed to re-register at slot " << i;
     }
     EXPECT_EQ(registry_->getSourceCount(), 64u);
@@ -136,26 +138,26 @@ TEST_F(InstanceRegistryStressTest, GetAllSourcesReturnSnapshotDuringModification
 {
     // Bug caught: getAllSources returning a reference into internal storage
     // that becomes invalid when sources are added/removed.
-    auto buf1 = std::make_shared<SharedCaptureBuffer>(1024);
-    auto buf2 = std::make_shared<SharedCaptureBuffer>(1024);
-    auto buf3 = std::make_shared<SharedCaptureBuffer>(1024);
+    auto const buf1 = std::make_shared<SharedCaptureBuffer>(1024);
+    auto const buf2 = std::make_shared<SharedCaptureBuffer>(1024);
+    auto const buf3 = std::make_shared<SharedCaptureBuffer>(1024);
 
-    auto id1 = registry_->registerInstance("t1", buf1, "Track 1");
-    auto id2 = registry_->registerInstance("t2", buf2, "Track 2");
+    auto const id1 = registry_->registerInstance("t1", buf1, "Track 1");
+    auto const id2 = registry_->registerInstance("t2", buf2, "Track 2");
 
     // Get snapshot
-    auto snapshot = registry_->getAllSources();
+    auto const snapshot = registry_->getAllSources();
     ASSERT_EQ(snapshot.size(), 2u);
 
     // Modify registry while holding snapshot
     registry_->unregisterInstance(id1);
-    auto id3 = registry_->registerInstance("t3", buf3, "Track 3");
+    auto const id3 = registry_->registerInstance("t3", buf3, "Track 3");
 
     // Snapshot must still be valid (it's a copy, not a reference)
     EXPECT_EQ(snapshot.size(), 2u);
 
     // Fresh query reflects new state
-    auto freshSnapshot = registry_->getAllSources();
+    auto const freshSnapshot = registry_->getAllSources();
     EXPECT_EQ(freshSnapshot.size(), 2u); // id2 + id3
 
     // Cleanup
@@ -175,11 +177,11 @@ public:
     std::atomic<int> removeCount{0};
     std::atomic<int> updateCount{0};
 
-    void sourceAdded(const SourceId&) override { addCount.fetch_add(1, std::memory_order_relaxed); }
+    void sourceAdded(const SourceId& /*sourceId*/) override { addCount.fetch_add(1, std::memory_order_relaxed); }
 
-    void sourceRemoved(const SourceId&) override { removeCount.fetch_add(1, std::memory_order_relaxed); }
+    void sourceRemoved(const SourceId& /*sourceId*/) override { removeCount.fetch_add(1, std::memory_order_relaxed); }
 
-    void sourceUpdated(const SourceId&) override { updateCount.fetch_add(1, std::memory_order_relaxed); }
+    void sourceUpdated(const SourceId& /*sourceId*/) override { updateCount.fetch_add(1, std::memory_order_relaxed); }
 };
 
 TEST_F(InstanceRegistryStressTest, ListenerReceivesAllNotifications)
@@ -194,14 +196,14 @@ TEST_F(InstanceRegistryStressTest, ListenerReceivesAllNotifications)
 
     for (int i = 0; i < kCycles; ++i)
     {
-        auto buf = std::make_shared<SharedCaptureBuffer>(1024);
+        auto const buf = std::make_shared<SharedCaptureBuffer>(1024);
         bufs.push_back(buf);
-        auto id = registry_->registerInstance("rapid_" + juce::String(i), buf, "Rapid Track " + juce::String(i));
+        auto const id = registry_->registerInstance("rapid_" + juce::String(i), buf, "Rapid Track " + juce::String(i));
         if (id.isValid())
             ids.push_back(id);
     }
 
-    for (auto& id : ids)
+    for (auto const& id : ids)
         registry_->unregisterInstance(id);
 
     EXPECT_EQ(listener.addCount.load(), static_cast<int>(ids.size()));
@@ -219,25 +221,25 @@ TEST_F(InstanceRegistryStressTest, RemoveListenerDuringCallbackDoesNotCrash)
         InstanceRegistry* registry = nullptr;
         int addCount = 0;
 
-        void sourceAdded(const SourceId&) override
+        void sourceAdded(const SourceId& /*sourceId*/) override
         {
             addCount++;
             if (addCount == 1 && registry)
                 registry->removeListener(this);
         }
-        void sourceRemoved(const SourceId&) override {}
-        void sourceUpdated(const SourceId&) override {}
+        void sourceRemoved(const SourceId& /*sourceId*/) override {}
+        void sourceUpdated(const SourceId& /*sourceId*/) override {}
     };
 
     SelfRemovingListener listener;
     listener.registry = registry_.get();
     registry_->addListener(&listener);
 
-    auto buf1 = std::make_shared<SharedCaptureBuffer>(1024);
-    auto buf2 = std::make_shared<SharedCaptureBuffer>(1024);
+    auto const buf1 = std::make_shared<SharedCaptureBuffer>(1024);
+    auto const buf2 = std::make_shared<SharedCaptureBuffer>(1024);
 
-    auto id1 = registry_->registerInstance("self_rm_1", buf1, "Track 1");
-    auto id2 = registry_->registerInstance("self_rm_2", buf2, "Track 2");
+    auto const id1 = registry_->registerInstance("self_rm_1", buf1, "Track 1");
+    auto const id2 = registry_->registerInstance("self_rm_2", buf2, "Track 2");
 
     // Should not crash. Listener may have received 1 or 2 notifications
     // depending on implementation.

@@ -27,7 +27,7 @@ TEST(SourceCoordinatorLifecycleTests, RegistrationOnConstruction)
     EXPECT_EQ(mockRegistry.getListenerCount(), 0);
 
     {
-        SourceCoordinator coordinator(mockRegistry, [&callbackCount]() { ++callbackCount; });
+        SourceCoordinator const coordinator(mockRegistry, [&callbackCount] { ++callbackCount; });
         EXPECT_EQ(mockRegistry.getListenerCount(), 1);
     }
 
@@ -37,8 +37,8 @@ TEST(SourceCoordinatorLifecycleTests, RegistrationOnConstruction)
 
 TEST(SourceCoordinatorLifecycleTests, NoCopyConstruction)
 {
-    EXPECT_FALSE(std::is_copy_constructible<SourceCoordinator>::value);
-    EXPECT_FALSE(std::is_copy_assignable<SourceCoordinator>::value);
+    EXPECT_FALSE(std::is_copy_constructible_v<SourceCoordinator>);
+    EXPECT_FALSE(std::is_copy_assignable_v<SourceCoordinator>);
 }
 
 // =============================================================================
@@ -54,10 +54,11 @@ TEST(ThemeCoordinatorLifecycleTests, RegistrationOnConstruction)
     EXPECT_EQ(mockThemeService.getListenerCount(), 0);
 
     {
-        ThemeCoordinator coordinator(mockThemeService, [&callbackCount, &lastReceivedTheme](const ColorTheme& theme) {
-            ++callbackCount;
-            lastReceivedTheme = theme;
-        });
+        ThemeCoordinator const coordinator(mockThemeService,
+                                           [&callbackCount, &lastReceivedTheme](const ColorTheme& theme) {
+                                               ++callbackCount;
+                                               lastReceivedTheme = theme;
+                                           });
         EXPECT_EQ(mockThemeService.getListenerCount(), 1);
     }
 
@@ -67,8 +68,8 @@ TEST(ThemeCoordinatorLifecycleTests, RegistrationOnConstruction)
 
 TEST(ThemeCoordinatorLifecycleTests, NoCopyConstruction)
 {
-    EXPECT_FALSE(std::is_copy_constructible<ThemeCoordinator>::value);
-    EXPECT_FALSE(std::is_copy_assignable<ThemeCoordinator>::value);
+    EXPECT_FALSE(std::is_copy_constructible_v<ThemeCoordinator>);
+    EXPECT_FALSE(std::is_copy_assignable_v<ThemeCoordinator>);
 }
 
 // =============================================================================
@@ -81,7 +82,7 @@ TEST(LayoutCoordinatorLifecycleTests, RegistrationAndCallback)
     std::atomic<int> callbackCount{0};
 
     {
-        LayoutCoordinator coordinator(layout, [&callbackCount]() { ++callbackCount; });
+        LayoutCoordinator const coordinator(layout, [&callbackCount] { ++callbackCount; });
 
         // Trigger a layout change
         layout.setSidebarWidth(layout.getSidebarWidth() + 50);
@@ -92,6 +93,6 @@ TEST(LayoutCoordinatorLifecycleTests, RegistrationAndCallback)
 
 TEST(LayoutCoordinatorLifecycleTests, NoCopyConstruction)
 {
-    EXPECT_FALSE(std::is_copy_constructible<LayoutCoordinator>::value);
-    EXPECT_FALSE(std::is_copy_assignable<LayoutCoordinator>::value);
+    EXPECT_FALSE(std::is_copy_constructible_v<LayoutCoordinator>);
+    EXPECT_FALSE(std::is_copy_assignable_v<LayoutCoordinator>);
 }

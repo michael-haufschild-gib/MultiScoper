@@ -28,7 +28,7 @@ private:
 // User sees a blank shader dropdown and waveforms render with no shader.
 TEST_F(ShaderRegistryTest, RegistryContainsAtLeastOneShader)
 {
-    auto available = registry().getAvailableShaders();
+    auto const available = registry().getAvailableShaders();
     EXPECT_GE(available.size(), 1u) << "Registry must register at least the 'basic' shader";
 }
 
@@ -36,7 +36,7 @@ TEST_F(ShaderRegistryTest, RegistryContainsAtLeastOneShader)
 // causing nullptr dereference when rendering the first waveform.
 TEST_F(ShaderRegistryTest, DefaultShaderIdReferencesRegisteredShader)
 {
-    juce::String defaultId = registry().getDefaultShaderId();
+    juce::String const defaultId = registry().getDefaultShaderId();
     EXPECT_FALSE(defaultId.isEmpty()) << "Default shader ID must be non-empty";
     EXPECT_TRUE(registry().hasShader(defaultId))
         << "Default shader ID '" << defaultId.toStdString() << "' does not exist in registry";
@@ -50,7 +50,7 @@ TEST_F(ShaderRegistryTest, DefaultShaderIdReferencesRegisteredShader)
 // failures or silent overwrites.
 TEST_F(ShaderRegistryTest, AllRegisteredShadersHaveUniqueNonEmptyIds)
 {
-    auto available = registry().getAvailableShaders();
+    auto const available = registry().getAvailableShaders();
     std::set<std::string> seen;
 
     for (const auto& info : available)
@@ -67,7 +67,7 @@ TEST_F(ShaderRegistryTest, AllRegisteredShadersHaveUniqueNonEmptyIds)
 // different ID or properties than what was registered (e.g., moved-from state).
 TEST_F(ShaderRegistryTest, GetShaderReturnsConsistentPrototype)
 {
-    auto available = registry().getAvailableShaders();
+    auto const available = registry().getAvailableShaders();
     for (const auto& info : available)
     {
         auto* shader = registry().getShader(info.id);
@@ -82,7 +82,7 @@ TEST_F(ShaderRegistryTest, GetShaderReturnsConsistentPrototype)
 // different ID than requested, causing waveform to render with wrong shader.
 TEST_F(ShaderRegistryTest, CreateShaderReturnsNewInstanceForEveryRegisteredShader)
 {
-    auto available = registry().getAvailableShaders();
+    auto const available = registry().getAvailableShaders();
     for (const auto& info : available)
     {
         auto instance = registry().createShader(info.id);
@@ -95,9 +95,9 @@ TEST_F(ShaderRegistryTest, CreateShaderReturnsNewInstanceForEveryRegisteredShade
 // instance, causing shared mutable state between waveforms.
 TEST_F(ShaderRegistryTest, CreateShaderReturnsDistinctInstances)
 {
-    juce::String defaultId = registry().getDefaultShaderId();
-    auto instance1 = registry().createShader(defaultId);
-    auto instance2 = registry().createShader(defaultId);
+    juce::String const defaultId = registry().getDefaultShaderId();
+    auto const instance1 = registry().createShader(defaultId);
+    auto const instance2 = registry().createShader(defaultId);
 
     ASSERT_NE(instance1, nullptr);
     ASSERT_NE(instance2, nullptr);
@@ -130,7 +130,7 @@ TEST_F(ShaderRegistryTest, EmptyStringShaderIdHandledGracefully)
 // Bug caught: ShaderInfo description is empty, causing blank tooltips in UI.
 TEST_F(ShaderRegistryTest, AllShadersHaveNonEmptyDescriptions)
 {
-    auto available = registry().getAvailableShaders();
+    auto const available = registry().getAvailableShaders();
     for (const auto& info : available)
     {
         EXPECT_FALSE(info.description.isEmpty()) << "Shader '" << info.id.toStdString() << "' has empty description";

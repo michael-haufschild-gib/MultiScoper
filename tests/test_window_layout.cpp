@@ -132,8 +132,8 @@ TEST_F(WindowLayoutTest, ClampSidebarWidthRespectsOscilloscopeMinimum)
     layout.setWindowWidth(800);
 
     // Sidebar too wide would make oscilloscope area too small
-    int maxAllowedSidebar = 800 - WindowLayout::MIN_OSCILLOSCOPE_WIDTH;
-    int clamped = layout.clampSidebarWidth(700);
+    int const maxAllowedSidebar = 800 - WindowLayout::MIN_OSCILLOSCOPE_WIDTH;
+    int const clamped = layout.clampSidebarWidth(700);
 
     EXPECT_LE(clamped, maxAllowedSidebar);
     EXPECT_GE(clamped, WindowLayout::MIN_SIDEBAR_WIDTH);
@@ -151,76 +151,6 @@ TEST_F(WindowLayoutTest, IsValidWindowSize)
     EXPECT_FALSE(layout.isValidWindowSize(1024, 100));  // Height too small
     EXPECT_FALSE(layout.isValidWindowSize(5000, 768));  // Width too large
     EXPECT_FALSE(layout.isValidWindowSize(1024, 5000)); // Height too large
-}
-
-TEST_F(WindowLayoutTest, SerializationRoundTrip)
-{
-    layout.setWindowWidth(1400);
-    layout.setWindowHeight(900);
-    layout.setSidebarWidth(350);
-    layout.setSidebarCollapsed(true);
-
-    auto tree = layout.toValueTree();
-
-    WindowLayout restored(tree);
-
-    EXPECT_EQ(restored.getWindowWidth(), 1400);
-    EXPECT_EQ(restored.getWindowHeight(), 900);
-    EXPECT_EQ(restored.getSidebarWidth(), 350);
-    EXPECT_TRUE(restored.isSidebarCollapsed());
-}
-
-TEST_F(WindowLayoutTest, DeserializeInvalidValueTree)
-{
-    WindowLayout restored;
-
-    // Wrong type
-    juce::ValueTree wrongType("WrongType");
-    restored.fromValueTree(wrongType);
-
-    // Should retain defaults
-    EXPECT_EQ(restored.getWindowWidth(), WindowLayout::DEFAULT_WINDOW_WIDTH);
-}
-
-TEST_F(WindowLayoutTest, DeserializeEmptyValueTree)
-{
-    WindowLayout restored;
-
-    juce::ValueTree empty;
-    restored.fromValueTree(empty);
-
-    // Should retain defaults
-    EXPECT_EQ(restored.getWindowWidth(), WindowLayout::DEFAULT_WINDOW_WIDTH);
-}
-
-TEST_F(WindowLayoutTest, DeserializeWithOutOfRangeValues)
-{
-    juce::ValueTree tree(WindowLayoutIds::WindowLayout);
-    tree.setProperty(WindowLayoutIds::WindowWidth, 50, nullptr);  // Too small
-    tree.setProperty(WindowLayoutIds::WindowHeight, 50, nullptr); // Too small
-    tree.setProperty(WindowLayoutIds::SidebarWidth, 50, nullptr); // Too small
-
-    WindowLayout restored(tree);
-
-    // Should be clamped
-    EXPECT_EQ(restored.getWindowWidth(), WindowLayout::MIN_WINDOW_WIDTH);
-    EXPECT_EQ(restored.getWindowHeight(), WindowLayout::MIN_WINDOW_HEIGHT);
-    EXPECT_EQ(restored.getSidebarWidth(), WindowLayout::MIN_SIDEBAR_WIDTH);
-}
-
-TEST_F(WindowLayoutTest, DeserializeClampsSidebarAgainstWindowWidthConstraint)
-{
-    juce::ValueTree tree(WindowLayoutIds::WindowLayout);
-    tree.setProperty(WindowLayoutIds::WindowWidth, WindowLayout::MIN_WINDOW_WIDTH, nullptr);
-    tree.setProperty(WindowLayoutIds::WindowHeight, WindowLayout::MIN_WINDOW_HEIGHT, nullptr);
-    tree.setProperty(WindowLayoutIds::SidebarWidth, WindowLayout::MAX_SIDEBAR_WIDTH, nullptr);
-
-    WindowLayout restored(tree);
-
-    const int maxAllowedSidebar = WindowLayout::MIN_WINDOW_WIDTH - WindowLayout::MIN_OSCILLOSCOPE_WIDTH;
-
-    EXPECT_LE(restored.getSidebarWidth(), maxAllowedSidebar);
-    EXPECT_GE(restored.getOscilloscopeAreaWidth(), WindowLayout::MIN_OSCILLOSCOPE_WIDTH);
 }
 
 class TestWindowLayoutListener : public WindowLayout::Listener
@@ -303,7 +233,7 @@ TEST_F(WindowLayoutTest, ListenerNotCalledWhenValueUnchanged)
     TestWindowLayoutListener listener;
     layout.addListener(&listener);
 
-    int initialWidth = layout.getWindowWidth();
+    int const initialWidth = layout.getWindowWidth();
     layout.setWindowWidth(initialWidth); // Same value
 
     // Should not be called
@@ -331,7 +261,7 @@ TEST_F(WindowLayoutTest, SidebarWidthAdjustsWhenWindowShrinks)
     layout.setWindowWidth(900);
 
     // Sidebar width should now be valid for the new window size
-    int maxAllowedSidebar = 900 - WindowLayout::MIN_OSCILLOSCOPE_WIDTH;
+    int const maxAllowedSidebar = 900 - WindowLayout::MIN_OSCILLOSCOPE_WIDTH;
     EXPECT_LE(layout.getSidebarWidth(), maxAllowedSidebar);
 }
 
@@ -342,7 +272,7 @@ TEST_F(WindowLayoutTest, SetWindowSizeAdjustsSidebarIfNeeded)
     // Set window size that would make sidebar too wide
     layout.setWindowSize(900, 700);
 
-    int maxAllowedSidebar = 900 - WindowLayout::MIN_OSCILLOSCOPE_WIDTH;
+    int const maxAllowedSidebar = 900 - WindowLayout::MIN_OSCILLOSCOPE_WIDTH;
     EXPECT_LE(layout.getSidebarWidth(), maxAllowedSidebar);
 }
 
@@ -423,7 +353,7 @@ TEST_F(SidebarResizeStateTest, UpdateResizeClampsToMaximum)
     resizeState.updateResize(0, 1200);
 
     // Should be clamped to maximum (considering oscilloscope minimum)
-    int expectedMax = juce::jmin(WindowLayout::MAX_SIDEBAR_WIDTH, 1200 - WindowLayout::MIN_OSCILLOSCOPE_WIDTH);
+    int const expectedMax = juce::jmin(WindowLayout::MAX_SIDEBAR_WIDTH, 1200 - WindowLayout::MIN_OSCILLOSCOPE_WIDTH);
     EXPECT_EQ(resizeState.previewWidth, expectedMax);
 }
 

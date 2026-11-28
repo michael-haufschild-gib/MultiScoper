@@ -19,8 +19,8 @@ protected:
 // Test: Pane ID generation
 TEST_F(PaneTest, IdGeneration)
 {
-    Pane pane1;
-    Pane pane2;
+    Pane const pane1;
+    Pane const pane2;
 
     EXPECT_TRUE(pane1.getId().isValid());
     EXPECT_TRUE(pane2.getId().isValid());
@@ -30,7 +30,7 @@ TEST_F(PaneTest, IdGeneration)
 // Test: Pane default values
 TEST_F(PaneTest, DefaultValues)
 {
-    Pane pane;
+    Pane const pane;
 
     EXPECT_FALSE(pane.isCollapsed());
     EXPECT_EQ(pane.getOrderIndex(), 0);
@@ -44,13 +44,24 @@ TEST_F(PaneTest, SerializationRoundTrip)
     original.setCollapsed(true);
     original.setName("Test Pane");
 
-    auto valueTree = original.toValueTree();
+    auto const valueTree = original.toValueTree();
 
-    Pane restored(valueTree);
+    Pane const restored(valueTree);
 
     EXPECT_EQ(restored.getOrderIndex(), original.getOrderIndex());
     EXPECT_EQ(restored.isCollapsed(), original.isCollapsed());
     EXPECT_EQ(restored.getName(), original.getName());
+}
+
+TEST_F(PaneTest, NameIsStoredAsOneLineWhetherSetOrRestored)
+{
+    Pane pane;
+    pane.setName("Drums\r\nBus\t2");
+    EXPECT_EQ(pane.getName(), "Drums Bus 2");
+
+    juce::ValueTree state = Pane().toValueTree();
+    state.setProperty(PaneIds::Name, "Vox\nLead", nullptr);
+    EXPECT_EQ(Pane(state).getName(), "Vox Lead");
 }
 
 // Test: Height ratio clamping
@@ -77,14 +88,14 @@ TEST_F(PaneTest, HeightRatioNegative)
 
 TEST_F(PaneTest, HeightRatioDefault)
 {
-    Pane pane;
+    Pane const pane;
     EXPECT_EQ(pane.getHeightRatio(), Pane::DEFAULT_HEIGHT_RATIO);
 }
 
 // Test: Column index
 TEST_F(PaneTest, ColumnIndexDefault)
 {
-    Pane pane;
+    Pane const pane;
     EXPECT_EQ(pane.getColumnIndex(), 0);
 }
 
@@ -98,15 +109,15 @@ TEST_F(PaneTest, ColumnIndexSetter)
 // Test: PaneId handling
 TEST_F(PaneTest, InvalidPaneId)
 {
-    PaneId invalid = PaneId::invalid();
+    PaneId const invalid = PaneId::invalid();
     EXPECT_FALSE(invalid.isValid());
     EXPECT_TRUE(invalid.id.isEmpty());
 }
 
 TEST_F(PaneTest, PaneIdEquality)
 {
-    PaneId id1 = PaneId::generate();
-    PaneId id2 = PaneId::generate();
+    PaneId const id1 = PaneId::generate();
+    PaneId const id2 = PaneId::generate();
     PaneId id1Copy;
     id1Copy.id = id1.id;
 
@@ -120,7 +131,7 @@ TEST_F(PaneTest, DeserializeWithOutOfRangeHeightRatio)
     juce::ValueTree state("Pane");
     state.setProperty("heightRatio", 5.0f, nullptr);
 
-    Pane pane(state);
+    Pane const pane(state);
     EXPECT_EQ(pane.getHeightRatio(), Pane::MAX_HEIGHT_RATIO);
 }
 
@@ -134,7 +145,7 @@ TEST_F(PaneTest, NonFiniteHeightRatioFallsBackToDefault)
     juce::ValueTree state("Pane");
     state.setProperty("heightRatio", std::numeric_limits<float>::quiet_NaN(), nullptr);
 
-    Pane restored(state);
+    Pane const restored(state);
     EXPECT_TRUE(std::isfinite(restored.getHeightRatio()));
     EXPECT_FLOAT_EQ(restored.getHeightRatio(), Pane::DEFAULT_HEIGHT_RATIO);
 }
@@ -145,7 +156,7 @@ TEST_F(PaneTest, DeserializeWrongType)
     wrongType.setProperty("id", "test-id", nullptr);
 
     Pane pane;
-    PaneId originalId = pane.getId();
+    PaneId const originalId = pane.getId();
     pane.fromValueTree(wrongType);
 
     // Should not load from wrong type
@@ -154,12 +165,12 @@ TEST_F(PaneTest, DeserializeWrongType)
 
 TEST_F(PaneTest, PaneIdHash)
 {
-    PaneIdHash hasher;
-    PaneId id1 = PaneId::generate();
-    PaneId id2 = PaneId::generate();
+    PaneIdHash const hasher;
+    PaneId const id1 = PaneId::generate();
+    PaneId const id2 = PaneId::generate();
 
-    size_t hash1 = hasher(id1);
-    size_t hash2 = hasher(id2);
+    size_t const hash1 = hasher(id1);
+    size_t const hash2 = hasher(id2);
 
     // Hashes should be different (with very high probability)
     EXPECT_NE(hash1, hash2);
@@ -189,7 +200,7 @@ TEST_F(PaneDragStateTest, InitialState)
 
 TEST_F(PaneDragStateTest, StartDrag)
 {
-    PaneId paneId = PaneId::generate();
+    PaneId const paneId = PaneId::generate();
     dragState.startDrag(paneId, 2, 1, {100, 200});
 
     EXPECT_TRUE(dragState.isDragging);
@@ -203,7 +214,7 @@ TEST_F(PaneDragStateTest, StartDrag)
 
 TEST_F(PaneDragStateTest, UpdateDrag)
 {
-    PaneId paneId = PaneId::generate();
+    PaneId const paneId = PaneId::generate();
     dragState.startDrag(paneId, 0, 0, {0, 0});
     dragState.updateDrag({150, 300});
 
@@ -212,8 +223,8 @@ TEST_F(PaneDragStateTest, UpdateDrag)
 
 TEST_F(PaneDragStateTest, SetDropTarget)
 {
-    PaneId dragId = PaneId::generate();
-    PaneId targetId = PaneId::generate();
+    PaneId const dragId = PaneId::generate();
+    PaneId const targetId = PaneId::generate();
 
     dragState.startDrag(dragId, 0, 0, {0, 0});
     dragState.setDropTarget(targetId, 2, 1, true);
@@ -226,7 +237,7 @@ TEST_F(PaneDragStateTest, SetDropTarget)
 
 TEST_F(PaneDragStateTest, EndDrag)
 {
-    PaneId paneId = PaneId::generate();
+    PaneId const paneId = PaneId::generate();
     dragState.startDrag(paneId, 1, 0, {50, 50});
     dragState.endDrag();
 
@@ -238,7 +249,7 @@ TEST_F(PaneDragStateTest, EndDrag)
 
 TEST_F(PaneDragStateTest, CancelDrag)
 {
-    PaneId paneId = PaneId::generate();
+    PaneId const paneId = PaneId::generate();
     dragState.startDrag(paneId, 1, 0, {50, 50});
     dragState.cancelDrag();
 
@@ -247,7 +258,7 @@ TEST_F(PaneDragStateTest, CancelDrag)
 
 TEST_F(PaneDragStateTest, IsSamePositionDrop)
 {
-    PaneId paneId = PaneId::generate();
+    PaneId const paneId = PaneId::generate();
     dragState.startDrag(paneId, 2, 1, {0, 0});
     dragState.setDropTarget(PaneId::generate(), 2, 1, true);
 
@@ -256,7 +267,7 @@ TEST_F(PaneDragStateTest, IsSamePositionDrop)
 
 TEST_F(PaneDragStateTest, IsDifferentPositionDrop)
 {
-    PaneId paneId = PaneId::generate();
+    PaneId const paneId = PaneId::generate();
     dragState.startDrag(paneId, 2, 1, {0, 0});
     dragState.setDropTarget(PaneId::generate(), 3, 1, true);
 

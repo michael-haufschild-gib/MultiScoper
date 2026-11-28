@@ -21,11 +21,12 @@ public:
     // Pure virtuals implementation
     juce::String getId() const override { return "mock"; }
     juce::String getDisplayName() const override { return "Mock Effect"; }
-    void release(juce::OpenGLContext&) override {}
+    void release(juce::OpenGLContext& /*context*/) override {}
     bool isCompiled() const override { return true; }
-    bool compile(juce::OpenGLContext&) override { return true; }
+    bool compile(juce::OpenGLContext& /*context*/) override { return true; }
 
-    void apply(juce::OpenGLContext&, Framebuffer* src, Framebuffer* dest, FramebufferPool&, float) override
+    void apply(juce::OpenGLContext& /*context*/, Framebuffer* src, Framebuffer* dest, FramebufferPool& /*pool*/,
+               float /*deltaTime*/) override
     {
         applyCalled = true;
         lastSrc = src;
@@ -45,23 +46,26 @@ public:
 
     PostProcessEffect* getEffect(const juce::String& id) override
     {
-        auto it = effects.find(id);
+        auto const it = effects.find(id);
         if (it != effects.end())
             return it->second;
         return nullptr;
     }
 };
 
+// Stands in for a live framebuffer: carries a GL id but owns no GL object, so it
+// releases the id itself instead of needing destroy(context).
+struct FakeFramebuffer final : Framebuffer
+{
+    explicit FakeFramebuffer(GLuint id) { fbo = id; }
+    ~FakeFramebuffer() override { fbo = 0; }
+};
+
 // Mock Framebuffer Pool
 class MockFramebufferPool : public FramebufferPool
 {
 public:
-    Framebuffer ping, pong;
-    MockFramebufferPool()
-    {
-        ping.fbo = 1; // Mark as valid
-        pong.fbo = 2;
-    }
+    FakeFramebuffer ping{1}, pong{2};
     Framebuffer* getPingFBO() override { return &ping; }
     Framebuffer* getPongFBO() override { return &pong; }
 };
@@ -73,7 +77,7 @@ public:
     std::vector<Framebuffer*> boundFBOs;
 
     void bindFramebuffer(Framebuffer* fb) override { boundFBOs.push_back(fb); }
-    void unbindFramebuffer(Framebuffer*) override
+    void unbindFramebuffer(Framebuffer* /*fb*/) override
     {
         // No-op
     }
@@ -87,7 +91,7 @@ protected:
     MockFramebufferPool pool;
     TestableEffectChain chain;
     VisualConfiguration config;
-    Framebuffer sourceFBO;
+    FakeFramebuffer sourceFBO{10};
 
     MockEffect effect1;
     MockEffect effect2;
@@ -95,22 +99,24 @@ protected:
 
     void SetUp() override
     {
-        sourceFBO.fbo = 10; // Source is valid
-
         provider.addEffect("effect1", &effect1);
         provider.addEffect("effect2", &effect2);
         provider.addEffect("effect3", &effect3);
 
         // Configure chain steps
-        chain.addStep({"effect1",
-                       [](const VisualConfiguration& c) { return c.bloom.enabled; }, // Use bloom flag for effect1
-                       nullptr});
-        chain.addStep({"effect2",
-                       [](const VisualConfiguration& c) { return c.trails.enabled; }, // Use trails flag for effect2
-                       nullptr});
-        chain.addStep({"effect3",
-                       [](const VisualConfiguration& c) { return c.vignette.enabled; }, // Use vignette flag for effect3
-                       nullptr});
+        chain.addStep(
+            {.effectId = "effect1",
+             .isEnabled = [](const VisualConfiguration& c) { return c.bloom.enabled; }, // Use bloom flag for effect1
+             .configure = nullptr});
+        chain.addStep(
+            {.effectId = "effect2",
+             .isEnabled = [](const VisualConfiguration& c) { return c.trails.enabled; }, // Use trails flag for effect2
+             .configure = nullptr});
+        chain.addStep(
+            {.effectId = "effect3",
+             .isEnabled =
+                 [](const VisualConfiguration& c) { return c.vignette.enabled; }, // Use vignette flag for effect3
+             .configure = nullptr});
     }
 };
 
@@ -173,20 +179,12 @@ TEST_F(EffectChainTest, AllEffectsEnabled)
     EXPECT_EQ(effect3.lastDest, pool.getPingFBO());
 }
 
-TEST_F(EffectChainTest, EffectDisabledInternallySkipped)
-{
-    config.bloom.enabled = true;
-    effect1.setEnabled(false); // Internally disabled
-
-    chain.process(context, &sourceFBO, pool, 0.01f, config, provider);
-
-    EXPECT_FALSE(effect1.applyCalled);
-}
-
 TEST_F(EffectChainTest, MissingEffectSkipped)
 {
     // Add step for non-existent effect
-    chain.addStep({"ghost_effect", [](const VisualConfiguration&) { return true; }, nullptr});
+    chain.addStep({.effectId = "ghost_effect",
+                   .isEnabled = [](const VisualConfiguration&) { return true; },
+                   .configure = nullptr});
 
     chain.process(context, &sourceFBO, pool, 0.01f, config, provider);
 

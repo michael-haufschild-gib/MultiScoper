@@ -61,7 +61,7 @@ TEST(AudioBufferSnapshotThreadSafety, SnapshotNeverTornUnderContention)
 
     constexpr int kBlockSize = 128;
 
-    std::thread writer([&]() {
+    std::thread writer([&] {
         float value = 1.0f;
         while (running.load(std::memory_order_relaxed))
         {
@@ -73,7 +73,7 @@ TEST(AudioBufferSnapshotThreadSafety, SnapshotNeverTornUnderContention)
         }
     });
 
-    std::thread reader([&]() {
+    std::thread reader([&] {
         std::vector<float> out(static_cast<size_t>(kBlockSize));
         while (running.load(std::memory_order_relaxed))
         {
@@ -95,7 +95,7 @@ TEST(AudioBufferSnapshotThreadSafety, SnapshotNeverTornUnderContention)
             float const first = out[0];
             for (int i = 1; i < n; ++i)
             {
-                if (out[static_cast<size_t>(i)] != first)
+                if (!juce::exactlyEqual(out[static_cast<size_t>(i)], first))
                 {
                     tornDetected.fetch_add(1, std::memory_order_relaxed);
                     break;
@@ -125,7 +125,7 @@ TEST(AudioBufferSnapshotThreadSafety, SnapshotCallBoundedWallClock)
     SharedCaptureBuffer buffer(4096);
 
     std::atomic<bool> running{true};
-    std::thread writer([&]() {
+    std::thread writer([&] {
         float value = 1.0f;
         while (running.load(std::memory_order_relaxed))
         {
@@ -158,7 +158,7 @@ TEST(AudioBufferSnapshotThreadSafety, SnapshotCallBoundedWallClock)
     // A yielding implementation on torn contention would easily hit
     // milliseconds on scheduler latency.
     long long maxNs = 0;
-    for (auto t : timingsNs)
+    for (auto const t : timingsNs)
         maxNs = std::max(maxNs, t);
 
     // 5ms is very generous — the actual path should be well under 1ms.
@@ -178,8 +178,8 @@ struct DecSnapshotStats
     std::atomic<long long> maxCallNs{0};
 };
 
-void decSnapshotWriterLoop(DecimatingCaptureBuffer& decBuffer, std::atomic<bool>& running, DecSnapshotStats& stats,
-                           int blockSize)
+void decSnapshotWriterLoop(DecimatingCaptureBuffer& decBuffer, std::atomic<bool> const& running,
+                           DecSnapshotStats& stats, int blockSize)
 {
     float value = 1.0f;
     while (running.load(std::memory_order_relaxed))
@@ -199,7 +199,7 @@ void decSnapshotWriterLoop(DecimatingCaptureBuffer& decBuffer, std::atomic<bool>
     }
 }
 
-void decSnapshotReaderLoop(const DecimatingCaptureBuffer& decBuffer, std::atomic<bool>& running,
+void decSnapshotReaderLoop(const DecimatingCaptureBuffer& decBuffer, std::atomic<bool> const& running,
                            DecSnapshotStats& stats, int blockSize)
 {
     std::vector<float> out(static_cast<size_t>(blockSize));
@@ -259,8 +259,8 @@ TEST(AudioBufferSnapshotThreadSafety, DecimatingSnapshotBoundedAndNonBlocking)
     DecSnapshotStats stats;
     constexpr int kBlockSize = 128;
 
-    std::thread writer([&]() { decSnapshotWriterLoop(decBuffer, running, stats, kBlockSize); });
-    std::thread reader([&]() { decSnapshotReaderLoop(decBuffer, running, stats, kBlockSize); });
+    std::thread writer([&] { decSnapshotWriterLoop(decBuffer, running, stats, kBlockSize); });
+    std::thread reader([&] { decSnapshotReaderLoop(decBuffer, running, stats, kBlockSize); });
 
     std::this_thread::sleep_for(std::chrono::milliseconds(300));
     running.store(false, std::memory_order_relaxed);
@@ -286,6 +286,6 @@ TEST(AudioBufferSnapshotThreadSafety, SnapshotReturnsValueWithoutContention)
     auto result = buffer.readSnapshot(out.data(), 256, 0);
     ASSERT_TRUE(result.has_value());
     EXPECT_EQ(*result, 256);
-    for (float v : out)
+    for (float const v : out)
         EXPECT_FLOAT_EQ(v, 0.5f);
 }

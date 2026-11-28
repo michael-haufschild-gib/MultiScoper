@@ -27,6 +27,7 @@ protected:
     std::unique_ptr<ThemeManager> themeManager_;
     std::unique_ptr<ShaderRegistry> shaderRegistry_;
     std::unique_ptr<PresetManager> presetManager_;
+    FramePacer framePacer_;
     std::unique_ptr<MemoryBudgetManager> memoryBudgetManager_;
     std::unique_ptr<MultiScoperPluginProcessor> processor;
     std::unique_ptr<SidebarComponent> sidebar;
@@ -42,14 +43,18 @@ protected:
         processor = multiscoper::test::makeProcessor(*registry_, *themeManager_, *shaderRegistry_, *presetManager_,
                                                      *memoryBudgetManager_);
 
-        ServiceContext context{*registry_, *themeManager_, *shaderRegistry_, *presetManager_};
+        ServiceContext context{.instanceRegistry = *registry_,
+                               .themeService = *themeManager_,
+                               .shaderRegistry = *shaderRegistry_,
+                               .presetManager = *presetManager_,
+                               .framePacer = framePacer_};
         sidebar = std::make_unique<SidebarComponent>(context);
     }
 
     void TearDown() override
     {
         sidebar.reset();
-        processor.reset();
+        processor = nullptr;
         memoryBudgetManager_.reset();
         presetManager_.reset();
         shaderRegistry_.reset();
@@ -68,7 +73,7 @@ TEST_F(SidebarThemePopulationTest, DropdownItemCountMatchesAvailableThemes)
     auto* themeDropdown = optionsSection->getThemeDropdown();
     ASSERT_NE(themeDropdown, nullptr);
 
-    auto availableThemes = themeManager_->getAvailableThemes();
+    auto const availableThemes = themeManager_->getAvailableThemes();
     ASSERT_FALSE(availableThemes.empty()) << "ThemeManager should have at least one default theme";
 
     EXPECT_EQ(themeDropdown->getNumItems(), static_cast<int>(availableThemes.size()))
@@ -97,10 +102,10 @@ TEST_F(SidebarThemePopulationTest, DropdownSelectionMatchesCurrentTheme)
     auto* themeDropdown = optionsSection->getThemeDropdown();
     ASSERT_NE(themeDropdown, nullptr);
 
-    juce::String currentThemeName = themeManager_->getCurrentTheme().name;
+    juce::String const currentThemeName = themeManager_->getCurrentTheme().name;
     EXPECT_FALSE(currentThemeName.isEmpty());
 
-    juce::String selectedId = themeDropdown->getSelectedId();
+    juce::String const selectedId = themeDropdown->getSelectedId();
     EXPECT_EQ(selectedId, currentThemeName)
         << "Dropdown selection '" << selectedId.toStdString() << "' does not match active theme '"
         << currentThemeName.toStdString() << "'";

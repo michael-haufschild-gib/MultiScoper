@@ -48,7 +48,7 @@ protected:
     void TearDown() override
     {
         // Reset in reverse dependency order
-        processor.reset();
+        processor = nullptr;
         memoryBudgetManager_.reset();
         shaderRegistry_.reset();
         themeManager_.reset();
@@ -157,7 +157,7 @@ TEST_F(PluginProcessorLifecycleTest, PrepareToPlay_RegistersWithInstanceRegistry
     processor->prepareToPlay(44100.0, 256);
     pumpMessageQueue(200); // Allow async registration to complete
 
-    SourceId sourceId = processor->getSourceId();
+    SourceId const sourceId = processor->getSourceId();
     EXPECT_TRUE(sourceId.isValid());
 
     // Verify the source is retrievable and has the correct sample rate
@@ -171,7 +171,7 @@ TEST_F(PluginProcessorLifecycleTest, UpdateTrackProperties_UsesHostTrackNameForR
     processor->prepareToPlay(44100.0, 256);
     pumpMessageQueue(200);
 
-    SourceId sourceId = processor->getSourceId();
+    SourceId const sourceId = processor->getSourceId();
     ASSERT_TRUE(sourceId.isValid());
 
     juce::AudioProcessor::TrackProperties properties;
@@ -189,7 +189,7 @@ TEST_F(PluginProcessorLifecycleTest, UpdateTrackProperties_EmptyHostNameFallsBac
     processor->prepareToPlay(44100.0, 256);
     pumpMessageQueue(200);
 
-    SourceId sourceId = processor->getSourceId();
+    SourceId const sourceId = processor->getSourceId();
     ASSERT_TRUE(sourceId.isValid());
 
     juce::AudioProcessor::TrackProperties properties;
@@ -205,9 +205,9 @@ TEST_F(PluginProcessorLifecycleTest, UpdateTrackProperties_EmptyHostNameFallsBac
 TEST_F(PluginProcessorLifecycleTest, PrepareToPlay_DifferentSampleRates)
 {
     // Test common sample rates
-    std::vector<double> sampleRates = {44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0};
+    std::vector<double> const sampleRates = {44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0};
 
-    for (double rate : sampleRates)
+    for (double const rate : sampleRates)
     {
         processor = multiscoper::test::makeProcessor(*registry_, *themeManager_, *shaderRegistry_, *presetManager_,
                                                      *memoryBudgetManager_);
@@ -220,9 +220,9 @@ TEST_F(PluginProcessorLifecycleTest, PrepareToPlay_DifferentSampleRates)
 TEST_F(PluginProcessorLifecycleTest, PrepareToPlay_DifferentBlockSizes)
 {
     // Test common block sizes
-    std::vector<int> blockSizes = {64, 128, 256, 512, 1024, 2048, 4096};
+    std::vector<int> const blockSizes = {64, 128, 256, 512, 1024, 2048, 4096};
 
-    for (int blockSize : blockSizes)
+    for (int const blockSize : blockSizes)
     {
         processor = multiscoper::test::makeProcessor(*registry_, *themeManager_, *shaderRegistry_, *presetManager_,
                                                      *memoryBudgetManager_);
@@ -238,7 +238,7 @@ TEST_F(PluginProcessorLifecycleTest, PrepareToPlay_TimingEngineUpdated)
 {
     processor->prepareToPlay(96000.0, 256);
 
-    auto& timingEngine = processor->getTimingEngine();
+    auto const& timingEngine = processor->getTimingEngine();
     EXPECT_DOUBLE_EQ(timingEngine.getHostInfo().sampleRate, 96000.0);
 }
 
@@ -247,12 +247,12 @@ TEST_F(PluginProcessorLifecycleTest, MultiplePrepareCalls)
     // First prepare
     processor->prepareToPlay(44100.0, 512);
     pumpMessageQueue(200);
-    SourceId firstId = processor->getSourceId();
+    SourceId const firstId = processor->getSourceId();
 
     // Second prepare with different settings
     processor->prepareToPlay(48000.0, 256);
     pumpMessageQueue(200);
-    SourceId secondId = processor->getSourceId();
+    SourceId const secondId = processor->getSourceId();
 
     // Both should be valid, and sample rate should reflect the latest call
     EXPECT_EQ(firstId, secondId);
@@ -261,9 +261,43 @@ TEST_F(PluginProcessorLifecycleTest, MultiplePrepareCalls)
 
 // === Service Accessor Tests ===
 
+// Bug caught: a new instance published its unprepared 44.1 kHz placeholder rate
+// (at construction and on state restore) to the process-wide budget manager, and
+// each registration reconfigured every instance: a running scope at 48 kHz was
+// emptied and briefly sized for the wrong rate whenever the host loaded another.
+TEST_F(PluginProcessorLifecycleTest, AnotherInstanceLoadingLeavesThisOnesCaptureAlone)
+{
+    processor->prepareToPlay(48000.0, 512);
+    juce::AudioBuffer<float> audio(2, 512);
+    for (int ch = 0; ch < 2; ++ch)
+        juce::FloatVectorOperations::fill(audio.getWritePointer(ch), 0.5f, audio.getNumSamples());
+    juce::MidiBuffer midi;
+    for (int block = 0; block < 4; ++block)
+        processor->processBlock(audio, midi);
+
+    auto const storage = processor->getCaptureBuffer();
+    size_t const captured = storage->getAvailableSamples();
+    ASSERT_GT(captured, 0u);
+
+    juce::MemoryBlock savedState; // another instance's state, as a project load restores it
+    makeProcessor(*registry_, *themeManager_, *shaderRegistry_, *presetManager_, *memoryBudgetManager_)
+        ->getStateInformation(savedState);
+    {
+        auto loaded =
+            makeProcessor(*registry_, *themeManager_, *shaderRegistry_, *presetManager_, *memoryBudgetManager_);
+        loaded->setStateInformation(savedState.getData(), static_cast<int>(savedState.getSize()));
+        EXPECT_EQ(memoryBudgetManager_->getSourceRate(), 48000) << "an unprepared instance has no rate to publish";
+        loaded->prepareToPlay(48000.0, 512);
+    }
+
+    EXPECT_EQ(processor->getCaptureBuffer(), storage);
+    EXPECT_EQ(storage->getAvailableSamples(), captured);
+    EXPECT_EQ(memoryBudgetManager_->getSourceRate(), 48000);
+}
+
 TEST_F(PluginProcessorLifecycleTest, GetCaptureBuffer_NotNull)
 {
-    auto buffer = processor->getCaptureBuffer();
+    auto const buffer = processor->getCaptureBuffer();
     EXPECT_NE(buffer, nullptr);
     // Processor should also have a valid name
     EXPECT_FALSE(processor->getName().isEmpty());
@@ -271,12 +305,12 @@ TEST_F(PluginProcessorLifecycleTest, GetCaptureBuffer_NotNull)
 
 TEST_F(PluginProcessorLifecycleTest, GetCaptureBuffer_SameInstanceAfterPrepare)
 {
-    auto bufferBefore = processor->getCaptureBuffer();
+    auto const bufferBefore = processor->getCaptureBuffer();
     EXPECT_NE(bufferBefore, nullptr);
 
     processor->prepareToPlay(44100.0, 512);
 
-    auto bufferAfter = processor->getCaptureBuffer();
+    auto const bufferAfter = processor->getCaptureBuffer();
     EXPECT_NE(bufferAfter, nullptr);
     // Sample rate should have been updated
     EXPECT_DOUBLE_EQ(processor->getSampleRate(), 44100.0);
@@ -284,7 +318,7 @@ TEST_F(PluginProcessorLifecycleTest, GetCaptureBuffer_SameInstanceAfterPrepare)
 
 TEST_F(PluginProcessorLifecycleTest, GetState_ReturnsValidState)
 {
-    auto& state = processor->getState();
+    auto const& state = processor->getState();
 
     // State should have valid schema version
     EXPECT_GT(state.getSchemaVersion(), 0);
@@ -303,19 +337,19 @@ TEST_F(PluginProcessorLifecycleTest, GetInstanceRegistry_ReturnsValidRegistry)
 {
     processor->prepareToPlay(44100.0, 512);
 
-    auto& registry = processor->getInstanceRegistry();
+    auto const& registry = processor->getInstanceRegistry();
 
     // Should be able to access registry methods
-    auto sources = registry.getAllSources();
+    auto const sources = registry.getAllSources();
     EXPECT_GE(sources.size(), 0u);
 }
 
 TEST_F(PluginProcessorLifecycleTest, GetThemeService_ReturnsValidService)
 {
-    auto& themeService = processor->getThemeService();
+    auto const& themeService = processor->getThemeService();
 
     // Should be able to access theme service methods
-    auto currentTheme = themeService.getCurrentTheme();
+    auto const currentTheme = themeService.getCurrentTheme();
     EXPECT_FALSE(currentTheme.name.isEmpty());
 }
 
@@ -325,13 +359,13 @@ TEST_F(PluginProcessorLifecycleTest, GetBuffer_OwnSourceId)
 {
     processor->prepareToPlay(44100.0, 512);
 
-    SourceId sourceId = processor->getSourceId();
-    auto buffer = processor->getBuffer(sourceId);
+    SourceId const sourceId = processor->getSourceId();
+    auto const buffer = processor->getBuffer(sourceId);
 
     // getBuffer should return a valid buffer for the processor's own source
     EXPECT_NE(buffer, nullptr);
     // An invalid sourceId should return nullptr (proving lookup actually works)
-    auto nullBuffer = processor->getBuffer(SourceId::generate());
+    auto const nullBuffer = processor->getBuffer(SourceId::generate());
     EXPECT_EQ(nullBuffer, nullptr);
 }
 
@@ -339,8 +373,8 @@ TEST_F(PluginProcessorLifecycleTest, GetBuffer_InvalidSourceId)
 {
     processor->prepareToPlay(44100.0, 512);
 
-    SourceId invalidId = SourceId::generate(); // Random ID not registered
-    auto buffer = processor->getBuffer(invalidId);
+    SourceId const invalidId = SourceId::generate(); // Random ID not registered
+    auto const buffer = processor->getBuffer(invalidId);
 
     // Should return nullptr for unregistered source
     EXPECT_EQ(buffer, nullptr);
@@ -361,7 +395,7 @@ TEST_F(PluginProcessorLifecycleTest, ReleaseResources_DoesNotCrash)
     processor->releaseResources();
 
     // After release, capture buffer should still be accessible
-    auto captureBuffer = processor->getCaptureBuffer();
+    auto const captureBuffer = processor->getCaptureBuffer();
     EXPECT_NE(captureBuffer, nullptr);
     // Processor should still report its name after release
     EXPECT_FALSE(processor->getName().isEmpty());
@@ -371,14 +405,14 @@ TEST_F(PluginProcessorLifecycleTest, DestructorUnregistersFromRegistry)
 {
     processor->prepareToPlay(44100.0, 512);
     pumpMessageQueue(200);
-    SourceId sourceId = processor->getSourceId();
+    SourceId const sourceId = processor->getSourceId();
 
     // Verify registered
     auto buffer = registry_->getCaptureBuffer(sourceId);
     EXPECT_NE(buffer, nullptr);
 
     // Destroy processor
-    processor.reset();
+    processor = nullptr;
 
     // Should be unregistered (buffer should be nullptr or registry should not find it)
     buffer = registry_->getCaptureBuffer(sourceId);
@@ -394,7 +428,7 @@ TEST_F(PluginProcessorLifecycleTest, SourceIdBeforePrepare)
                                                            *presetManager_, *memoryBudgetManager_);
 
     // Source ID before prepareToPlay should be invalid
-    SourceId sourceId = freshProcessor->getSourceId();
+    SourceId const sourceId = freshProcessor->getSourceId();
     EXPECT_FALSE(sourceId.isValid());
 }
 

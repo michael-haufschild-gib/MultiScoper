@@ -159,7 +159,7 @@ TEST_F(AnimationSettingsValidationTest, LargeDurationInput)
 {
     AnimationSettings::setAppPreference(false);
 
-    int largeDuration = 1000000; // 1 million ms = ~16 minutes
+    int const largeDuration = 1000000; // 1 million ms = ~16 minutes
     EXPECT_EQ(AnimationSettings::getAnimationDuration(largeDuration), largeDuration);
     EXPECT_FLOAT_EQ(AnimationSettings::getAnimationDurationSeconds(largeDuration), 1000.0f);
 }
@@ -201,7 +201,7 @@ TEST_F(AnimationSettingsValidationTest, RapidStateToggle)
     for (int i = 0; i < 1000; ++i)
     {
         AnimationSettings::setAppPreference(i % 2 == 0);
-        bool expected = (i % 2 == 0);
+        bool const expected = (i % 2 == 0);
         EXPECT_EQ(AnimationSettings::prefersReducedMotion(), expected);
     }
 }
@@ -255,7 +255,7 @@ TEST_F(AnimationSettingsValidationTest, UpdateFromSystemNoOp)
     AnimationSettings::updateFromSystem();
 
     // After multiple calls, prefersReducedMotion should return a consistent boolean
-    bool reduced1 = AnimationSettings::prefersReducedMotion();
-    bool reduced2 = AnimationSettings::prefersReducedMotion();
+    bool const reduced1 = AnimationSettings::prefersReducedMotion();
+    bool const reduced2 = AnimationSettings::prefersReducedMotion();
     EXPECT_EQ(reduced1, reduced2);
 }

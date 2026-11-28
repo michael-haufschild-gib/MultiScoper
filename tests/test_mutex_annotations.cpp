@@ -36,7 +36,7 @@ TEST(MutexAnnotations, ExclusiveMutexSerializesIncrements)
     workers.reserve(kThreads);
     for (int t = 0; t < kThreads; ++t)
     {
-        workers.emplace_back([&]() {
+        workers.emplace_back([&] {
             for (int i = 0; i < kIterations; ++i)
             {
                 mutex.lock();
@@ -63,7 +63,7 @@ TEST(MutexAnnotations, TryLockSucceedsWhenFreeAndFailsWhenHeld)
     // Held by another thread: try_lock from main thread must fail.
     std::atomic<bool> holding{false};
     std::atomic<bool> release{false};
-    std::thread holder([&]() {
+    std::thread holder([&] {
         mutex.lock();
         holding.store(true);
         while (!release.load())
@@ -95,7 +95,7 @@ TEST(MutexAnnotations, SharedMutexAllowsConcurrentReaders)
     std::atomic<int> peakReadersInside{0};
     constexpr int kReaders = 4;
 
-    auto reader = [&]() {
+    auto reader = [&] {
         mutex.lock_shared();
         const int n = readersInside.fetch_add(1) + 1;
         int prev = peakReadersInside.load();
@@ -126,7 +126,7 @@ TEST(MutexAnnotations, SharedMutexExclusiveWriterExcludesReaders)
     std::atomic<bool> writerRelease{false};
     std::atomic<int> readersAcquiredDuringWrite{0};
 
-    std::thread writer([&]() {
+    std::thread writer([&] {
         mutex.lock();
         writerHolding.store(true);
         while (!writerRelease.load())
@@ -159,7 +159,7 @@ TEST(MutexAnnotations, ScopedLockReleasesOnScopeExit)
 {
     multiscoper::Mutex mutex;
     {
-        multiscoper::ScopedLock lock(mutex);
+        multiscoper::ScopedLock const lock(mutex);
         // Cannot re-acquire while holding exclusive lock in this thread.
         EXPECT_FALSE(mutex.try_lock());
     }
@@ -175,8 +175,8 @@ TEST(MutexAnnotations, ScopedSharedLockAllowsParallelReaders)
     std::atomic<int> maxInside{0};
     constexpr int kReaders = 3;
 
-    auto reader = [&]() {
-        multiscoper::ScopedSharedLock lock(mutex);
+    auto reader = [&] {
+        multiscoper::ScopedSharedLock const lock(mutex);
         const int n = inside.fetch_add(1) + 1;
         int prev = maxInside.load();
         while (n > prev && !maxInside.compare_exchange_weak(prev, n))
@@ -209,10 +209,10 @@ TEST(MutexAnnotations, ScopedLockOnSharedMutexGivesExclusiveAccess)
     threads.reserve(kThreads);
     for (int i = 0; i < kThreads; ++i)
     {
-        threads.emplace_back([&]() {
+        threads.emplace_back([&] {
             for (int j = 0; j < kIterations; ++j)
             {
-                multiscoper::ScopedLock lock(mutex);
+                multiscoper::ScopedLock const lock(mutex);
                 ++counter;
             }
         });

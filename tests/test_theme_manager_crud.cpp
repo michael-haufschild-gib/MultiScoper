@@ -41,7 +41,7 @@ private:
 // Test: System themes exist
 TEST_F(ThemeManagerCRUDTest, SystemThemesExist)
 {
-    auto themes = getThemeManager().getAvailableThemes();
+    auto const themes = getThemeManager().getAvailableThemes();
 
     EXPECT_GE(themes.size(), 5); // At least 5 system themes
 
@@ -75,14 +75,14 @@ TEST_F(ThemeManagerCRUDTest, SetCurrentTheme)
 {
     EXPECT_TRUE(getThemeManager().setCurrentTheme("Classic Green"));
 
-    auto& current = getThemeManager().getCurrentTheme();
+    const auto& current = getThemeManager().getCurrentTheme();
     EXPECT_EQ(current.name, "Classic Green");
 }
 
 // Test: Get theme by name
 TEST_F(ThemeManagerCRUDTest, GetThemeByName)
 {
-    auto* theme = getThemeManager().getTheme("Dark Professional");
+    const auto* theme = getThemeManager().getTheme("Dark Professional");
 
     ASSERT_NE(theme, nullptr);
     EXPECT_EQ(theme->name, "Dark Professional");
@@ -92,7 +92,7 @@ TEST_F(ThemeManagerCRUDTest, GetThemeByName)
 // Test: Get nonexistent theme returns nullptr
 TEST_F(ThemeManagerCRUDTest, GetNonexistentTheme)
 {
-    auto* theme = getThemeManager().getTheme("Nonexistent Theme");
+    const auto* theme = getThemeManager().getTheme("Nonexistent Theme");
     EXPECT_EQ(theme, nullptr);
 }
 
@@ -101,7 +101,7 @@ TEST_F(ThemeManagerCRUDTest, CreateCustomTheme)
 {
     EXPECT_TRUE(getThemeManager().createTheme("My Custom Theme", "Dark Professional"));
 
-    auto* theme = getThemeManager().getTheme("My Custom Theme");
+    const auto* theme = getThemeManager().getTheme("My Custom Theme");
     ASSERT_NE(theme, nullptr);
     EXPECT_FALSE(theme->isSystemTheme);
 
@@ -114,8 +114,8 @@ TEST_F(ThemeManagerCRUDTest, CloneTheme)
 {
     EXPECT_TRUE(getThemeManager().cloneTheme("Classic Amber", "My Amber Clone"));
 
-    auto* original = getThemeManager().getTheme("Classic Amber");
-    auto* clone = getThemeManager().getTheme("My Amber Clone");
+    const auto* original = getThemeManager().getTheme("Classic Amber");
+    const auto* clone = getThemeManager().getTheme("My Amber Clone");
 
     ASSERT_NE(original, nullptr);
     ASSERT_NE(clone, nullptr);
@@ -148,8 +148,8 @@ TEST_F(ThemeManagerCRUDTest, DeleteCustomTheme)
 // Test: Create theme with empty name
 TEST_F(ThemeManagerCRUDTest, CreateThemeEmptyName)
 {
-    auto initialCount = getThemeManager().getAvailableThemes().size();
-    bool result = getThemeManager().createTheme("");
+    auto const initialCount = getThemeManager().getAvailableThemes().size();
+    bool const result = getThemeManager().createTheme("");
 
     if (result)
     {
@@ -167,11 +167,11 @@ TEST_F(ThemeManagerCRUDTest, CreateThemeEmptyName)
 // Test: Create theme with unicode name
 TEST_F(ThemeManagerCRUDTest, CreateThemeUnicodeName)
 {
-    bool result = getThemeManager().createTheme(u8"日本語テーマ");
+    bool const result = getThemeManager().createTheme(u8"日本語テーマ");
 
     EXPECT_TRUE(result);
 
-    auto* theme = getThemeManager().getTheme(u8"日本語テーマ");
+    const auto* theme = getThemeManager().getTheme(u8"日本語テーマ");
     ASSERT_NE(theme, nullptr);
     EXPECT_EQ(theme->name, u8"日本語テーマ");
 
@@ -215,7 +215,7 @@ TEST_F(ThemeManagerCRUDTest, CreateThemeMaxLengthName)
     getThemeManager().deleteTheme(maxName);
 
     // 256 chars should be rejected
-    juce::String tooLong = maxName + "a";
+    juce::String const tooLong = maxName + "a";
     EXPECT_FALSE(getThemeManager().createTheme(tooLong));
 }
 
@@ -237,7 +237,7 @@ TEST_F(ThemeManagerCRUDTest, CreateDuplicateTheme)
 // Test: Create theme from non-existent source
 TEST_F(ThemeManagerCRUDTest, CreateThemeFromNonexistentSource)
 {
-    bool result = getThemeManager().createTheme("NewTheme", "NonExistentSource");
+    bool const result = getThemeManager().createTheme("NewTheme", "NonExistentSource");
 
     // Should fail or create a default theme
     if (result)
@@ -253,7 +253,7 @@ TEST_F(ThemeManagerCRUDTest, CreateThemeFromNonexistentSource)
 // Test: Clone non-existent theme
 TEST_F(ThemeManagerCRUDTest, CloneNonexistentTheme)
 {
-    bool result = getThemeManager().cloneTheme("DoesNotExist", "ClonedTheme");
+    bool const result = getThemeManager().cloneTheme("DoesNotExist", "ClonedTheme");
 
     EXPECT_FALSE(result);
     EXPECT_EQ(getThemeManager().getTheme("ClonedTheme"), nullptr);
@@ -263,7 +263,7 @@ TEST_F(ThemeManagerCRUDTest, CloneNonexistentTheme)
 TEST_F(ThemeManagerCRUDTest, CloneToExistingName)
 {
     // Can't clone to a name that already exists
-    bool result = getThemeManager().cloneTheme("Dark Professional", "Classic Green");
+    bool const result = getThemeManager().cloneTheme("Dark Professional", "Classic Green");
 
     EXPECT_FALSE(result);
 }
@@ -271,7 +271,7 @@ TEST_F(ThemeManagerCRUDTest, CloneToExistingName)
 // Test: Delete non-existent theme
 TEST_F(ThemeManagerCRUDTest, DeleteNonexistentTheme)
 {
-    bool result = getThemeManager().deleteTheme("ThisThemeDoesNotExist");
+    bool const result = getThemeManager().deleteTheme("ThisThemeDoesNotExist");
 
     EXPECT_FALSE(result);
 }
@@ -279,9 +279,9 @@ TEST_F(ThemeManagerCRUDTest, DeleteNonexistentTheme)
 // Test: Set non-existent theme as current
 TEST_F(ThemeManagerCRUDTest, SetNonexistentCurrentTheme)
 {
-    juce::String previousTheme = getThemeManager().getCurrentTheme().name;
+    juce::String const previousTheme = getThemeManager().getCurrentTheme().name;
 
-    bool result = getThemeManager().setCurrentTheme("NonExistentTheme");
+    bool const result = getThemeManager().setCurrentTheme("NonExistentTheme");
 
     EXPECT_FALSE(result);
     // Current theme should remain unchanged
@@ -299,12 +299,12 @@ TEST_F(ThemeManagerCRUDTest, UpdateSystemThemeFails)
     modifiedTheme.name = "Dark Professional";
     modifiedTheme.backgroundPrimary = juce::Colour(0xFFFF0000);
 
-    bool result = getThemeManager().updateTheme("Dark Professional", modifiedTheme);
+    bool const result = getThemeManager().updateTheme("Dark Professional", modifiedTheme);
 
     EXPECT_FALSE(result);
 
     // Original should be unchanged
-    auto* theme = getThemeManager().getTheme("Dark Professional");
+    const auto* theme = getThemeManager().getTheme("Dark Professional");
     ASSERT_NE(theme, nullptr);
     EXPECT_NE(theme->backgroundPrimary.getARGB(), 0xFFFF0000u);
 }
@@ -315,7 +315,7 @@ TEST_F(ThemeManagerCRUDTest, UpdateNonexistentTheme)
     ColorTheme theme;
     theme.name = "DoesNotExist";
 
-    bool result = getThemeManager().updateTheme("DoesNotExist", theme);
+    bool const result = getThemeManager().updateTheme("DoesNotExist", theme);
 
     EXPECT_FALSE(result);
 }
@@ -329,11 +329,11 @@ TEST_F(ThemeManagerCRUDTest, UpdateCustomThemeSuccess)
     modifiedTheme.name = "UpdateTest";
     modifiedTheme.backgroundPrimary = juce::Colour(0xFFABCDEF);
 
-    bool result = getThemeManager().updateTheme("UpdateTest", modifiedTheme);
+    bool const result = getThemeManager().updateTheme("UpdateTest", modifiedTheme);
 
     EXPECT_TRUE(result);
 
-    auto* theme = getThemeManager().getTheme("UpdateTest");
+    const auto* theme = getThemeManager().getTheme("UpdateTest");
     ASSERT_NE(theme, nullptr);
     EXPECT_EQ(theme->backgroundPrimary.getARGB(), 0xFFABCDEFu);
 
@@ -347,7 +347,7 @@ TEST_F(ThemeManagerCRUDTest, UpdateCustomThemeSuccess)
 // Test: Get available themes is non-empty
 TEST_F(ThemeManagerCRUDTest, AvailableThemesNonEmpty)
 {
-    auto themes = getThemeManager().getAvailableThemes();
+    auto const themes = getThemeManager().getAvailableThemes();
 
     EXPECT_GT(themes.size(), 0u);
 }
@@ -355,12 +355,12 @@ TEST_F(ThemeManagerCRUDTest, AvailableThemesNonEmpty)
 // Test: All available themes can be retrieved
 TEST_F(ThemeManagerCRUDTest, AllAvailableThemesRetrievable)
 {
-    auto themeNames = getThemeManager().getAvailableThemes();
+    auto const themeNames = getThemeManager().getAvailableThemes();
     ASSERT_GT(themeNames.size(), 0u);
 
     for (const auto& name : themeNames)
     {
-        auto* theme = getThemeManager().getTheme(name);
+        const auto* theme = getThemeManager().getTheme(name);
         EXPECT_NE(theme, nullptr) << "Theme '" << name.toStdString() << "' not retrievable";
         if (theme != nullptr)
             EXPECT_FALSE(theme->name.isEmpty());
@@ -370,8 +370,8 @@ TEST_F(ThemeManagerCRUDTest, AllAvailableThemesRetrievable)
 // Test: Current theme is always in available themes
 TEST_F(ThemeManagerCRUDTest, CurrentThemeInAvailable)
 {
-    auto& current = getThemeManager().getCurrentTheme();
-    auto available = getThemeManager().getAvailableThemes();
+    const auto& current = getThemeManager().getCurrentTheme();
+    auto const available = getThemeManager().getAvailableThemes();
 
     bool found = false;
     for (const auto& name : available)
@@ -395,7 +395,7 @@ TEST_F(ThemeManagerCRUDTest, DeleteCurrentThemeSwitchesTheme)
     EXPECT_EQ(getThemeManager().getCurrentTheme().name, "TempCurrent");
 
     // Delete it - should switch to a system theme first
-    bool deleted = getThemeManager().deleteTheme("TempCurrent");
+    bool const deleted = getThemeManager().deleteTheme("TempCurrent");
 
     EXPECT_TRUE(deleted);
 

@@ -56,7 +56,7 @@ private:
 
 TEST_F(SelectPaneDialogTest, Construction)
 {
-    SelectPaneDialog dialog(getThemeManager());
+    SelectPaneDialog const dialog(getThemeManager());
     EXPECT_GT(dialog.getPreferredWidth(), 0);
     EXPECT_GT(dialog.getPreferredHeight(), 0);
 }
@@ -64,7 +64,7 @@ TEST_F(SelectPaneDialogTest, Construction)
 TEST_F(SelectPaneDialogTest, SetAvailablePanesFromPaneVector)
 {
     SelectPaneDialog dialog(getThemeManager());
-    auto panes = createTestPanes(3);
+    auto const panes = createTestPanes(3);
     dialog.setAvailablePanes(panes);
 
     // Verify dialog is in a valid state after setting panes
@@ -74,7 +74,7 @@ TEST_F(SelectPaneDialogTest, SetAvailablePanesFromPaneVector)
 TEST_F(SelectPaneDialogTest, SetAvailablePanesFromPairVector)
 {
     SelectPaneDialog dialog(getThemeManager());
-    auto panes = createTestPanePairs(3);
+    auto const panes = createTestPanePairs(3);
     dialog.setAvailablePanes(panes);
 
     EXPECT_GT(dialog.getPreferredWidth(), 0);
@@ -83,7 +83,7 @@ TEST_F(SelectPaneDialogTest, SetAvailablePanesFromPairVector)
 TEST_F(SelectPaneDialogTest, OkClickWithNewPaneFiresCallbackWithCreateNewPaneTrue)
 {
     SelectPaneDialog dialog(getThemeManager());
-    auto panes = createTestPanes(2);
+    auto const panes = createTestPanes(2);
     dialog.setAvailablePanes(panes);
 
     // Default selection is "New pane" after setAvailablePanes calls reset()
@@ -101,7 +101,7 @@ TEST_F(SelectPaneDialogTest, OkClickWithNewPaneFiresCallbackWithCreateNewPaneTru
     for (int i = 0; i < dialog.getNumChildComponents(); ++i)
     {
         auto* child = dialog.getChildComponent(i);
-        if (auto* btn = dynamic_cast<MultiScoperButton*>(child))
+        if (auto const* btn = dynamic_cast<MultiScoperButton*>(child))
         {
             // Find the OK button (Primary variant)
             if (btn->getVariant() == ButtonVariant::Primary && btn->onClick)
@@ -119,17 +119,17 @@ TEST_F(SelectPaneDialogTest, OkClickWithNewPaneFiresCallbackWithCreateNewPaneTru
 TEST_F(SelectPaneDialogTest, CancelClickFiresCancelCallback)
 {
     SelectPaneDialog dialog(getThemeManager());
-    auto panes = createTestPanes(2);
+    auto const panes = createTestPanes(2);
     dialog.setAvailablePanes(panes);
 
     bool cancelFired = false;
-    dialog.setOnCancel([&]() { cancelFired = true; });
+    dialog.setOnCancel([&] { cancelFired = true; });
 
     // Find and click the Cancel button (Secondary variant)
     for (int i = 0; i < dialog.getNumChildComponents(); ++i)
     {
         auto* child = dialog.getChildComponent(i);
-        if (auto* btn = dynamic_cast<MultiScoperButton*>(child))
+        if (auto const* btn = dynamic_cast<MultiScoperButton*>(child))
         {
             if (btn->getVariant() == ButtonVariant::Secondary && btn->onClick)
             {
@@ -145,7 +145,7 @@ TEST_F(SelectPaneDialogTest, CancelClickFiresCancelCallback)
 TEST_F(SelectPaneDialogTest, ResetClearsState)
 {
     SelectPaneDialog dialog(getThemeManager());
-    auto panes = createTestPanes(2);
+    auto const panes = createTestPanes(2);
     dialog.setAvailablePanes(panes);
 
     dialog.reset();
@@ -157,7 +157,7 @@ TEST_F(SelectPaneDialogTest, ResetClearsState)
     for (int i = 0; i < dialog.getNumChildComponents(); ++i)
     {
         auto* child = dialog.getChildComponent(i);
-        if (auto* btn = dynamic_cast<MultiScoperButton*>(child))
+        if (auto const* btn = dynamic_cast<MultiScoperButton*>(child))
         {
             if (btn->getVariant() == ButtonVariant::Primary && btn->onClick)
             {
@@ -172,7 +172,7 @@ TEST_F(SelectPaneDialogTest, ResetClearsState)
 
 TEST_F(SelectPaneDialogTest, PreferredDimensionsPositive)
 {
-    SelectPaneDialog dialog(getThemeManager());
+    SelectPaneDialog const dialog(getThemeManager());
     EXPECT_GT(dialog.getPreferredWidth(), 0);
     EXPECT_GT(dialog.getPreferredHeight(), 0);
 }

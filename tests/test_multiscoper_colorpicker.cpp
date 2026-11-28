@@ -7,6 +7,7 @@
 #include "ui/theme/ThemeManager.h"
 
 #include <gtest/gtest.h>
+#include <optional>
 
 using namespace multiscoper;
 
@@ -28,7 +29,7 @@ protected:
 
 TEST_F(MultiScoperColorPickerTest, DefaultConstruction)
 {
-    MultiScoperColorPicker picker(getThemeManager());
+    MultiScoperColorPicker const picker(getThemeManager());
 
     // Should have a default color
     EXPECT_NE(picker.getColor().getARGB(), 0u);
@@ -36,7 +37,7 @@ TEST_F(MultiScoperColorPickerTest, DefaultConstruction)
 
 TEST_F(MultiScoperColorPickerTest, ConstructionWithTestId)
 {
-    MultiScoperColorPicker picker(getThemeManager(), "colorpicker-1");
+    MultiScoperColorPicker const picker(getThemeManager(), "colorpicker-1");
 
     EXPECT_NE(picker.getColor().getARGB(), 0u);
 }
@@ -66,7 +67,7 @@ TEST_F(MultiScoperColorPickerTest, ColorWithAlpha)
     MultiScoperColorPicker picker(getThemeManager());
     picker.setShowAlpha(true);
 
-    auto colorWithAlpha = juce::Colours::blue.withAlpha(0.5f);
+    auto const colorWithAlpha = juce::Colours::blue.withAlpha(0.5f);
     picker.setColor(colorWithAlpha, false);
 
     EXPECT_NEAR(picker.getColor().getFloatAlpha(), 0.5f, 0.01f);
@@ -180,14 +181,14 @@ TEST_F(MultiScoperColorPickerTest, OnColorChangingCallback)
 
 TEST_F(MultiScoperColorPickerTest, PreferredWidthPositive)
 {
-    MultiScoperColorPicker picker(getThemeManager());
+    MultiScoperColorPicker const picker(getThemeManager());
 
     EXPECT_GT(picker.getPreferredWidth(), 0);
 }
 
 TEST_F(MultiScoperColorPickerTest, PreferredHeightPositive)
 {
-    MultiScoperColorPicker picker(getThemeManager());
+    MultiScoperColorPicker const picker(getThemeManager());
 
     EXPECT_GT(picker.getPreferredHeight(), 0);
 }
@@ -198,11 +199,11 @@ TEST_F(MultiScoperColorPickerTest, PreferredHeightDependsOnOptions)
 
     picker.setShowAlpha(false);
     picker.setShowPreview(false);
-    int heightMinimal = picker.getPreferredHeight();
+    int const heightMinimal = picker.getPreferredHeight();
 
     picker.setShowAlpha(true);
     picker.setShowPreview(true);
-    int heightFull = picker.getPreferredHeight();
+    int const heightFull = picker.getPreferredHeight();
 
     EXPECT_GT(heightFull, heightMinimal);
 }
@@ -258,7 +259,7 @@ TEST_F(MultiScoperColorPickerTest, SetColorRoundtripPreservesAlpha)
     MultiScoperColorPicker picker(getThemeManager());
     picker.setShowAlpha(true);
 
-    auto input = juce::Colour::fromFloatRGBA(0.7f, 0.2f, 0.1f, 0.5f);
+    auto const input = juce::Colour::fromFloatRGBA(0.7f, 0.2f, 0.1f, 0.5f);
     picker.setColor(input, false);
 
     EXPECT_NEAR(picker.getColor().getFloatAlpha(), 0.5f, 0.01f);
@@ -284,7 +285,7 @@ TEST_F(MultiScoperColorPickerTest, WheelModeDragUpdatesBrightness)
     // Pure red at mid-brightness so there's room to go brighter or darker.
     picker.setColor(juce::Colour::fromHSV(0.0f, 1.0f, 0.5f, 1.0f), false);
 
-    auto makeClickAt = [&picker](juce::Point<int> position) {
+    auto const makeClickAt = [&picker](juce::Point<int> position) {
         const auto now = juce::Time::getCurrentTime();
         return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), position.toFloat(),
                                 juce::ModifierKeys::leftButtonModifier, juce::MouseInputSource::defaultPressure,
@@ -303,4 +304,27 @@ TEST_F(MultiScoperColorPickerTest, WheelModeDragUpdatesBrightness)
 
     // With the fix, vertical drags drive brightness; difference must be non-trivial.
     EXPECT_GT(brightnessTop - brightnessBottom, 0.5f);
+}
+
+TEST(MultiScoperColorPickerHexTest, ReadsSixDigitHexWithOrWithoutHash)
+{
+    EXPECT_EQ(MultiScoperColorPicker::parseHex("#3FA7FF", false), juce::Colour(0xFF3FA7FF));
+    EXPECT_EQ(MultiScoperColorPicker::parseHex("3fa7ff", false), juce::Colour(0xFF3FA7FF));
+    EXPECT_EQ(MultiScoperColorPicker::parseHex("  #3FA7FF ", false), juce::Colour(0xFF3FA7FF));
+}
+
+TEST(MultiScoperColorPickerHexTest, ReadsAlphaFirstEightDigitHexOnlyWhenAlphaIsShown)
+{
+    EXPECT_EQ(MultiScoperColorPicker::parseHex("#803FA7FF", true), juce::Colour(0x803FA7FF));
+    EXPECT_EQ(MultiScoperColorPicker::parseHex("#803FA7FF", false), std::nullopt);
+}
+
+TEST(MultiScoperColorPickerHexTest, RejectsPartialAndMalformedEntries)
+{
+    EXPECT_EQ(MultiScoperColorPicker::parseHex("", false), std::nullopt);
+    EXPECT_EQ(MultiScoperColorPicker::parseHex("#", false), std::nullopt);
+    EXPECT_EQ(MultiScoperColorPicker::parseHex("#3FA", false), std::nullopt);
+    EXPECT_EQ(MultiScoperColorPicker::parseHex("#3FA7FG", false), std::nullopt);
+    EXPECT_EQ(MultiScoperColorPicker::parseHex("#3FA7FF00", false), std::nullopt);
+    EXPECT_EQ(MultiScoperColorPicker::parseHex("123456789", true), std::nullopt);
 }

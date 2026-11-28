@@ -55,7 +55,7 @@ protected:
 
     void TearDown() override
     {
-        processor.reset();
+        processor = nullptr;
         pumpMessageQueue(50);
         memoryBudgetManager_.reset();
         presetManager_.reset();
@@ -73,11 +73,11 @@ protected:
 // returned by registry lookup is different from the one written to.
 TEST_F(ProcessorIntegrationTest, CaptureBufferRetrievableViaRegistry)
 {
-    SourceId sourceId = processor->getSourceId();
+    SourceId const sourceId = processor->getSourceId();
     ASSERT_TRUE(sourceId.isValid());
 
-    auto bufferViaRegistry = registry_->getCaptureBuffer(sourceId);
-    auto bufferViaProcessor = processor->getCaptureBuffer();
+    auto const bufferViaRegistry = registry_->getCaptureBuffer(sourceId);
+    auto const bufferViaProcessor = processor->getCaptureBuffer();
 
     ASSERT_NE(bufferViaRegistry, nullptr);
     ASSERT_NE(bufferViaProcessor, nullptr);
@@ -95,7 +95,7 @@ TEST_F(ProcessorIntegrationTest, CaptureBufferRetrievableViaRegistry)
 // sourceId doesn't match the processor's registered sourceId.
 TEST_F(ProcessorIntegrationTest, OscillatorSourceIdMatchesRegisteredSource)
 {
-    SourceId sourceId = processor->getSourceId();
+    SourceId const sourceId = processor->getSourceId();
     ASSERT_TRUE(sourceId.isValid());
 
     auto& state = processor->getState();
@@ -110,7 +110,7 @@ TEST_F(ProcessorIntegrationTest, OscillatorSourceIdMatchesRegisteredSource)
     EXPECT_EQ(oscillators[0].getSourceId(), sourceId);
 
     // Verify we can get the buffer for this oscillator's source
-    auto buffer = processor->getBuffer(oscillators[0].getSourceId());
+    auto const buffer = processor->getBuffer(oscillators[0].getSourceId());
     EXPECT_NE(buffer, nullptr);
 }
 
@@ -128,8 +128,8 @@ TEST_F(ProcessorIntegrationTest, TwoProcessorsRegisterDistinctSources)
     processor2->prepareToPlay(48000.0, 256);
     pumpMessageQueue(200);
 
-    SourceId id1 = processor->getSourceId();
-    SourceId id2 = processor2->getSourceId();
+    SourceId const id1 = processor->getSourceId();
+    SourceId const id2 = processor2->getSourceId();
 
     ASSERT_TRUE(id1.isValid());
     ASSERT_TRUE(id2.isValid());
@@ -145,7 +145,7 @@ TEST_F(ProcessorIntegrationTest, TwoProcessorsRegisterDistinctSources)
     EXPECT_DOUBLE_EQ(source1->sampleRate, 44100.0);
     EXPECT_DOUBLE_EQ(source2->sampleRate, 48000.0);
 
-    processor2.reset();
+    processor2 = nullptr;
     pumpMessageQueue(100);
 }
 
@@ -178,7 +178,7 @@ TEST_F(ProcessorIntegrationTest, StateRoundTripPreservesOscillators)
     processor2->setStateInformation(stateData.getData(), static_cast<int>(stateData.getSize()));
     processor2->prepareToPlay(44100.0, 512);
 
-    auto& restoredState = processor2->getState();
+    auto const& restoredState = processor2->getState();
     auto oscillators = restoredState.getOscillators();
     ASSERT_EQ(oscillators.size(), 1);
 
@@ -186,7 +186,7 @@ TEST_F(ProcessorIntegrationTest, StateRoundTripPreservesOscillators)
     EXPECT_EQ(oscillators[0].getColour().getARGB(), juce::Colours::red.getARGB());
     EXPECT_EQ(oscillators[0].getName(), "Round Trip Osc");
 
-    processor2.reset();
+    processor2 = nullptr;
     pumpMessageQueue(100);
 }
 
@@ -198,7 +198,7 @@ TEST_F(ProcessorIntegrationTest, StateRoundTripPreservesOscillators)
 // causing free-running mode to use default 120 BPM instead of actual host BPM.
 TEST_F(ProcessorIntegrationTest, TimingEngineReflectsProcessorSampleRate)
 {
-    auto& engine = processor->getTimingEngine();
+    auto const& engine = processor->getTimingEngine();
 
     // After prepareToPlay(44100, 512), timing engine should know the sample rate
     EXPECT_DOUBLE_EQ(engine.getHostInfo().sampleRate, 44100.0);
@@ -218,18 +218,18 @@ TEST_F(ProcessorIntegrationTest, TimingEngineReflectsProcessorSampleRate)
 // in InstanceRegistry, causing crash when registry later notifies listeners.
 TEST_F(ProcessorIntegrationTest, ProcessorDestructionDoesNotLeakRegistryListeners)
 {
-    SourceId id = processor->getSourceId();
+    SourceId const id = processor->getSourceId();
     ASSERT_TRUE(id.isValid());
 
-    processor.reset();
+    processor = nullptr;
     pumpMessageQueue(100);
 
     // Registry should still be usable after processor destruction
     EXPECT_EQ(registry_->getSourceCount(), 0u);
 
     // Registering a new source should not crash (no dangling listeners)
-    auto buffer = std::make_shared<SharedCaptureBuffer>();
-    auto newId = registry_->registerInstance("new_track", buffer, "New Track");
+    auto const buffer = std::make_shared<SharedCaptureBuffer>();
+    auto const newId = registry_->registerInstance("new_track", buffer, "New Track");
     EXPECT_TRUE(newId.isValid());
 
     registry_->unregisterInstance(newId);

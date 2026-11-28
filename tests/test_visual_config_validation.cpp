@@ -35,13 +35,13 @@ TEST_F(ShaderTypeTest, IdToShaderType)
 
 TEST_F(ShaderTypeTest, RoundTripConversion)
 {
-    std::vector<ShaderType> allTypes = {ShaderType::Basic2D, ShaderType::NeonGlow, ShaderType::GradientFill,
-                                        ShaderType::DualOutline};
+    std::vector<ShaderType> const allTypes = {ShaderType::Basic2D, ShaderType::NeonGlow, ShaderType::GradientFill,
+                                              ShaderType::DualOutline};
 
-    for (auto type : allTypes)
+    for (auto const type : allTypes)
     {
-        juce::String id = shaderTypeToId(type);
-        ShaderType restored = idToShaderType(id);
+        juce::String const id = shaderTypeToId(type);
+        ShaderType const restored = idToShaderType(id);
         EXPECT_EQ(restored, type);
     }
 }
@@ -52,12 +52,12 @@ class BloomSettingsTest : public ::testing::Test
 
 TEST_F(BloomSettingsTest, DefaultValues)
 {
-    BloomSettings bloom;
+    BloomSettings const bloom;
 
     EXPECT_FALSE(bloom.enabled);
     EXPECT_FLOAT_EQ(bloom.intensity, 1.0f);
     EXPECT_FLOAT_EQ(bloom.threshold, 0.8f);
-    EXPECT_EQ(bloom.iterations, 4);
+    EXPECT_EQ(bloom.downsampleSteps, 6);
     EXPECT_FLOAT_EQ(bloom.spread, 1.0f);
 }
 
@@ -67,7 +67,7 @@ class TrailSettingsTest : public ::testing::Test
 
 TEST_F(TrailSettingsTest, DefaultValues)
 {
-    TrailSettings trails;
+    TrailSettings const trails;
 
     EXPECT_FALSE(trails.enabled);
     EXPECT_FLOAT_EQ(trails.decay, 0.1f);
@@ -80,13 +80,12 @@ class TiltShiftSettingsTest : public ::testing::Test
 
 TEST_F(TiltShiftSettingsTest, DefaultValues)
 {
-    TiltShiftSettings tilt;
+    TiltShiftSettings const tilt;
 
     EXPECT_FALSE(tilt.enabled);
     EXPECT_FLOAT_EQ(tilt.position, 0.5f);
     EXPECT_FLOAT_EQ(tilt.range, 0.3f);
     EXPECT_FLOAT_EQ(tilt.blurRadius, 2.0f);
-    EXPECT_EQ(tilt.iterations, 3);
 }
 
 // ============================================================================
@@ -102,14 +101,14 @@ TEST_F(VisualConfigValidationTest, ValidateClampsOutOfRangeBloom)
     VisualConfiguration config;
     config.bloom.intensity = 10.0f;
     config.bloom.threshold = -1.0f;
-    config.bloom.iterations = 100;
+    config.bloom.downsampleSteps = 100;
     config.bloom.softKnee = 5.0f;
 
     config.validate();
 
     EXPECT_FLOAT_EQ(config.bloom.intensity, 2.0f);
     EXPECT_FLOAT_EQ(config.bloom.threshold, 0.0f);
-    EXPECT_EQ(config.bloom.iterations, 8);
+    EXPECT_EQ(config.bloom.downsampleSteps, 6) << "more blur levels than the bloom has";
     EXPECT_FLOAT_EQ(config.bloom.softKnee, 1.0f);
 }
 
@@ -155,7 +154,7 @@ TEST_F(VisualConfigValidationTest, DeserializationClampsInvalidValues)
     bloomTree.setProperty("intensity", 99.0f, nullptr);
     tree.addChild(bloomTree, -1, nullptr);
 
-    auto config = VisualConfiguration::fromValueTree(tree);
+    auto const config = VisualConfiguration::fromValueTree(tree);
 
     EXPECT_FLOAT_EQ(config.compositeOpacity, 1.0f);
     EXPECT_FLOAT_EQ(config.bloom.intensity, 2.0f);

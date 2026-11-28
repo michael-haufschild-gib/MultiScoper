@@ -5,6 +5,7 @@
 
 #include "core/dsp/CaptureQualityConfig.h"
 
+#include <cstddef>
 #include <gtest/gtest.h>
 
 using namespace multiscoper;
@@ -106,10 +107,10 @@ TEST_F(CaptureRateCalculationTest, UltraPresetFallsBackToHighIfSourceRateInvalid
 
 TEST_F(CaptureRateCalculationTest, StaticCalculationMatchesInstanceMethod)
 {
-    for (auto preset : {QualityPreset::Eco, QualityPreset::Standard, QualityPreset::High, QualityPreset::Ultra})
+    for (auto const preset : {QualityPreset::Eco, QualityPreset::Standard, QualityPreset::High, QualityPreset::Ultra})
     {
         config.qualityPreset = preset;
-        int sourceRate = 48000;
+        int const sourceRate = 48000;
         EXPECT_EQ(config.getCaptureRate(sourceRate),
                   CaptureQualityConfig::calculateCaptureRateForPreset(preset, sourceRate));
     }
@@ -232,7 +233,7 @@ TEST_F(MemoryUsageCalculationTest, StandardPreset4SecondsMemoryUsage)
     config.bufferDuration = BufferDuration::Medium;
 
     // 88200 samples * 2 channels * 4 bytes = 705,600 bytes ≈ 689 KB
-    size_t expected = 88200 * 2 * sizeof(float);
+    size_t const expected = static_cast<size_t>(88200 * 2) * sizeof(float);
     EXPECT_EQ(config.calculateMemoryUsageBytes(44100), expected);
 }
 
@@ -241,14 +242,14 @@ TEST_F(MemoryUsageCalculationTest, EcoPresetUsesLessMemoryThanStandard)
     config.bufferDuration = BufferDuration::Medium;
 
     config.qualityPreset = QualityPreset::Eco;
-    size_t ecoMemory = config.calculateMemoryUsageBytes(44100);
+    size_t const ecoMemory = config.calculateMemoryUsageBytes(44100);
 
     config.qualityPreset = QualityPreset::Standard;
-    size_t standardMemory = config.calculateMemoryUsageBytes(44100);
+    size_t const standardMemory = config.calculateMemoryUsageBytes(44100);
 
     EXPECT_LT(ecoMemory, standardMemory);
     // Eco should be roughly half of Standard (11kHz vs 22kHz)
-    EXPECT_NEAR(static_cast<double>(ecoMemory) / standardMemory, 0.5, 0.01);
+    EXPECT_NEAR(static_cast<double>(ecoMemory) / static_cast<double>(standardMemory), 0.5, 0.01);
 }
 
 TEST_F(MemoryUsageCalculationTest, UltraPresetAtHighSampleRateUsesMoreMemory)
@@ -256,11 +257,11 @@ TEST_F(MemoryUsageCalculationTest, UltraPresetAtHighSampleRateUsesMoreMemory)
     config.bufferDuration = BufferDuration::Medium;
     config.qualityPreset = QualityPreset::Ultra;
 
-    size_t memoryAt44k = config.calculateMemoryUsageBytes(44100);
-    size_t memoryAt192k = config.calculateMemoryUsageBytes(192000);
+    size_t const memoryAt44k = config.calculateMemoryUsageBytes(44100);
+    size_t const memoryAt192k = config.calculateMemoryUsageBytes(192000);
 
     // 192kHz should use ~4.35x more memory than 44.1kHz
-    double ratio = static_cast<double>(memoryAt192k) / memoryAt44k;
+    double const ratio = static_cast<double>(memoryAt192k) / static_cast<double>(memoryAt44k);
     EXPECT_NEAR(ratio, 192000.0 / 44100.0, 0.01);
 }
 
@@ -269,8 +270,8 @@ TEST_F(MemoryUsageCalculationTest, UltraPresetMemoryIsCappedAtMaxSupportedRate)
     config.bufferDuration = BufferDuration::Medium;
     config.qualityPreset = QualityPreset::Ultra;
 
-    size_t memoryAt192k = config.calculateMemoryUsageBytes(192000);
-    size_t memoryAt384k = config.calculateMemoryUsageBytes(384000);
+    size_t const memoryAt192k = config.calculateMemoryUsageBytes(192000);
+    size_t const memoryAt384k = config.calculateMemoryUsageBytes(384000);
 
     EXPECT_EQ(memoryAt384k, memoryAt192k);
 }

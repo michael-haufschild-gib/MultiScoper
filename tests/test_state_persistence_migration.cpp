@@ -22,7 +22,7 @@ class StatePersistenceMigrationTest : public StateTestFixture
 TEST_F(StatePersistenceMigrationTest, MissingSchemaVersionRejected)
 {
     auto const themeBefore = state->getThemeName();
-    juce::String oldXml = R"(
+    juce::String const oldXml = R"(
         <MultiScoperState>
             <Oscillators/>
             <Theme themeName="Classic Green"/>
@@ -37,7 +37,7 @@ TEST_F(StatePersistenceMigrationTest, MissingSchemaVersionRejected)
 TEST_F(StatePersistenceMigrationTest, OldSchemaVersionRejected)
 {
     auto const themeBefore = state->getThemeName();
-    juce::String v1Xml = R"(
+    juce::String const v1Xml = R"(
         <MultiScoperState version="1">
             <Oscillators/>
             <Theme themeName="Old Theme"/>
@@ -52,7 +52,7 @@ TEST_F(StatePersistenceMigrationTest, OldSchemaVersionRejected)
 TEST_F(StatePersistenceMigrationTest, FutureSchemaVersion)
 {
     auto const themeBefore = state->getThemeName();
-    juce::String futureXml = R"(
+    juce::String const futureXml = R"(
         <MultiScoperState version="999">
             <Oscillators/>
             <Theme themeName="Future Theme"/>
@@ -80,10 +80,10 @@ TEST_F(StatePersistenceMigrationTest, TruncatedXmlRecovery)
 {
     auto original = StateBuilder().withThemeName("Test Theme").buildUnique();
 
-    juce::String xmlString = original->toXmlString();
+    juce::String const xmlString = original->toXmlString();
 
     // Truncate the XML
-    juce::String truncated = xmlString.substring(0, xmlString.length() / 2);
+    juce::String const truncated = xmlString.substring(0, xmlString.length() / 2);
 
     EXPECT_FALSE(state->fromXmlString(truncated));
 }

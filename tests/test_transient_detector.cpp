@@ -36,7 +36,7 @@ using namespace multiscoper;
 
 TEST(TransientDetectorTest, DefaultStateReportsZeroTimings)
 {
-    TransientDetector detector;
+    TransientDetector const detector;
     EXPECT_FLOAT_EQ(detector.getAttackTimeMs(), 0.0f);
     EXPECT_FLOAT_EQ(detector.getDecayTimeMs(), 0.0f);
 }
@@ -94,8 +94,8 @@ TEST(TransientDetectorTest, SharpImpulseProducesShortAttack)
     detector.process(silence.data(), static_cast<int>(silence.size()), sampleRate);
     detector.process(silence.data(), static_cast<int>(silence.size()), sampleRate);
 
-    float attackMs = detector.getAttackTimeMs();
-    float decayMs = detector.getDecayTimeMs();
+    float const attackMs = detector.getAttackTimeMs();
+    float const decayMs = detector.getDecayTimeMs();
 
     // Attack should be very short (< 10ms for an impulse)
     // It's OK if it's 0 (detector may report 0 for sub-sample attacks)
@@ -131,14 +131,14 @@ TEST(TransientDetectorTest, GradualOnsetProducesLongerAttack)
     detector.process(silence.data(), static_cast<int>(silence.size()), sampleRate);
     detector.process(silence.data(), static_cast<int>(silence.size()), sampleRate);
 
-    float attackMs = detector.getAttackTimeMs();
+    float const attackMs = detector.getAttackTimeMs();
     EXPECT_TRUE(std::isfinite(attackMs));
 }
 
 TEST(TransientDetectorTest, ProcessWithZeroSamplesDoesNotCrash)
 {
     TransientDetector detector;
-    float dummy = 0.0f;
+    float const dummy = 0.0f;
     detector.process(&dummy, 0, 44100.0);
     // Should not crash or change state
     EXPECT_FLOAT_EQ(detector.getAttackTimeMs(), 0.0f);
@@ -179,8 +179,8 @@ TEST(TransientDetectorTest, DCOffsetDoesNotTriggerFalseTransients)
     detector.process(dc.data(), static_cast<int>(dc.size()), sampleRate);
 
     // Attack and decay should remain stable (either 0 or a settled value)
-    float attackMs = detector.getAttackTimeMs();
-    float decayMs = detector.getDecayTimeMs();
+    float const attackMs = detector.getAttackTimeMs();
+    float const decayMs = detector.getDecayTimeMs();
     EXPECT_TRUE(std::isfinite(attackMs));
     EXPECT_TRUE(std::isfinite(decayMs));
 }

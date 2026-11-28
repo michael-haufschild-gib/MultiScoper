@@ -41,16 +41,16 @@ TEST(PerformanceBenchmarks, SharedCaptureBufferWriteThroughput)
     meta.numChannels = kNumChannels;
     meta.numSamples = kBlockSize;
 
-    auto start = std::chrono::steady_clock::now();
+    auto const start = std::chrono::steady_clock::now();
     for (int i = 0; i < kIterations; ++i)
         buffer.write(testBuf, meta);
-    auto elapsed = std::chrono::steady_clock::now() - start;
+    auto const elapsed = std::chrono::steady_clock::now() - start;
 
-    auto us = std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count();
+    auto const us = std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count();
     std::cout << "[PERF] SharedCaptureBuffer write: " << kIterations << " x " << kBlockSize << " samples in " << us
-              << " us (" << (us / static_cast<double>(kIterations)) << " us/block)" << std::endl;
+              << " us (" << (static_cast<double>(us) / static_cast<double>(kIterations)) << " us/block)" << std::endl;
 
-    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
+    auto const ms = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
     EXPECT_LT(ms, 10) << "Write throughput too slow: " << ms << " ms for " << kIterations << " blocks";
 }
 
@@ -79,16 +79,16 @@ TEST(PerformanceBenchmarks, SharedCaptureBufferReadThroughput)
 
     std::vector<float> readBuf(kReadSize);
 
-    auto start = std::chrono::steady_clock::now();
+    auto const start = std::chrono::steady_clock::now();
     for (int i = 0; i < kIterations; ++i)
         (void) buffer.readBlocking(readBuf.data(), kReadSize, 0);
-    auto elapsed = std::chrono::steady_clock::now() - start;
+    auto const elapsed = std::chrono::steady_clock::now() - start;
 
-    auto us = std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count();
+    auto const us = std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count();
     std::cout << "[PERF] SharedCaptureBuffer read: " << kIterations << " x " << kReadSize << " samples in " << us
-              << " us (" << (us / static_cast<double>(kIterations)) << " us/block)" << std::endl;
+              << " us (" << (static_cast<double>(us) / static_cast<double>(kIterations)) << " us/block)" << std::endl;
 
-    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
+    auto const ms = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
     EXPECT_LT(ms, 20) << "Read throughput too slow: " << ms << " ms for " << kIterations << " blocks";
 }
 
@@ -105,27 +105,27 @@ TEST(PerformanceBenchmarks, VisualConfigurationSerializationRoundTrip)
     config.shaderType = ShaderType::NeonGlow;
     config.bloom.enabled = true;
     config.bloom.intensity = 1.5f;
-    config.bloom.iterations = 6;
+    config.bloom.downsampleSteps = 6;
     config.trails.enabled = true;
     config.trails.decay = 0.15f;
     config.colorGrade.enabled = true;
     config.colorGrade.contrast = 1.3f;
-    auto start = std::chrono::steady_clock::now();
+    auto const start = std::chrono::steady_clock::now();
     for (int i = 0; i < kIterations; ++i)
     {
-        juce::ValueTree tree = config.toValueTree();
-        VisualConfiguration restored = VisualConfiguration::fromValueTree(tree);
+        juce::ValueTree const tree = config.toValueTree();
+        VisualConfiguration const restored = VisualConfiguration::fromValueTree(tree);
         // Prevent compiler from optimizing away the round-trip
         if (restored.bloom.intensity < -1.0f)
             std::abort();
     }
-    auto elapsed = std::chrono::steady_clock::now() - start;
+    auto const elapsed = std::chrono::steady_clock::now() - start;
 
-    auto us = std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count();
+    auto const us = std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count();
     std::cout << "[PERF] VisualConfiguration round-trip: " << kIterations << " iterations in " << us << " us ("
-              << (us / static_cast<double>(kIterations)) << " us/iter)" << std::endl;
+              << (static_cast<double>(us) / static_cast<double>(kIterations)) << " us/iter)" << std::endl;
 
-    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
+    auto const ms = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
     EXPECT_LT(ms, 500) << "Serialization too slow: " << ms << " ms for " << kIterations << " round-trips";
 }
 
@@ -145,30 +145,30 @@ TEST(PerformanceBenchmarks, OscillatorSerializationRoundTrip)
         Oscillator osc;
         osc.setName("Benchmark_" + juce::String(i));
         osc.setProcessingMode(static_cast<ProcessingMode>(i % 6));
-        osc.setColour(juce::Colour::fromHSV(static_cast<float>(i) / kIterations, 0.8f, 0.9f, 1.0f));
-        osc.setLineWidth(1.0f + (i % 10) * 0.4f);
-        osc.setOpacity(0.5f + (i % 5) * 0.1f);
+        osc.setColour(juce::Colour::fromHSV(static_cast<float>(i) / static_cast<float>(kIterations), 0.8f, 0.9f, 1.0f));
+        osc.setLineWidth(1.0f + static_cast<float>(i % 10) * 0.4f);
+        osc.setOpacity(0.5f + static_cast<float>(i % 5) * 0.1f);
         osc.setVisible(i % 3 != 0);
-        osc.setShaderId(i % 2 == 0 ? "basic" : "neon_glow");
+        osc.setVisualPresetId(i % 2 == 0 ? "default" : "neon_glow");
         oscillators.push_back(std::move(osc));
     }
 
-    auto start = std::chrono::steady_clock::now();
+    auto const start = std::chrono::steady_clock::now();
     for (int i = 0; i < kIterations; ++i)
     {
-        juce::ValueTree tree = oscillators[i].toValueTree();
-        Oscillator restored(tree);
+        juce::ValueTree const tree = oscillators[static_cast<size_t>(i)].toValueTree();
+        Oscillator const restored(tree);
         // Prevent compiler from optimizing away
         if (restored.getName().length() > 10000)
             std::abort();
     }
-    auto elapsed = std::chrono::steady_clock::now() - start;
+    auto const elapsed = std::chrono::steady_clock::now() - start;
 
-    auto us = std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count();
+    auto const us = std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count();
     std::cout << "[PERF] Oscillator round-trip: " << kIterations << " iterations in " << us << " us ("
-              << (us / static_cast<double>(kIterations)) << " us/iter)" << std::endl;
+              << (static_cast<double>(us) / static_cast<double>(kIterations)) << " us/iter)" << std::endl;
 
-    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
+    auto const ms = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
     EXPECT_LT(ms, 20) << "Oscillator serialization too slow: " << ms << " ms for " << kIterations << " round-trips";
 }
 
@@ -188,35 +188,36 @@ TEST(PerformanceBenchmarks, SeqLockWriteReadThroughput)
     meta.bpm = 120.0;
 
     // Measure write throughput
-    auto startWrite = std::chrono::steady_clock::now();
+    auto const startWrite = std::chrono::steady_clock::now();
     for (int i = 0; i < kIterations; ++i)
     {
         meta.timestamp = i;
         meta.numSamples = 512 + (i % 256);
         seqLock.write(meta);
     }
-    auto elapsedWrite = std::chrono::steady_clock::now() - startWrite;
+    auto const elapsedWrite = std::chrono::steady_clock::now() - startWrite;
 
-    auto writeUs = std::chrono::duration_cast<std::chrono::microseconds>(elapsedWrite).count();
+    auto const writeUs = std::chrono::duration_cast<std::chrono::microseconds>(elapsedWrite).count();
     std::cout << "[PERF] SeqLock write: " << kIterations << " iterations in " << writeUs << " us ("
-              << (writeUs / static_cast<double>(kIterations) * 1000.0) << " ns/write)" << std::endl;
+              << (static_cast<double>(writeUs) / static_cast<double>(kIterations) * 1000.0) << " ns/write)"
+              << std::endl;
 
     // Measure read throughput
-    auto startRead = std::chrono::steady_clock::now();
+    auto const startRead = std::chrono::steady_clock::now();
     for (int i = 0; i < kIterations; ++i)
     {
-        CaptureFrameMetadata snapshot = seqLock.readBlocking();
+        CaptureFrameMetadata const snapshot = seqLock.readBlocking();
         // Prevent compiler from optimizing away
         if (snapshot.sampleRate < 0.0)
             std::abort();
     }
-    auto elapsedRead = std::chrono::steady_clock::now() - startRead;
+    auto const elapsedRead = std::chrono::steady_clock::now() - startRead;
 
-    auto readUs = std::chrono::duration_cast<std::chrono::microseconds>(elapsedRead).count();
+    auto const readUs = std::chrono::duration_cast<std::chrono::microseconds>(elapsedRead).count();
     std::cout << "[PERF] SeqLock read: " << kIterations << " iterations in " << readUs << " us ("
-              << (readUs / static_cast<double>(kIterations) * 1000.0) << " ns/read)" << std::endl;
+              << (static_cast<double>(readUs) / static_cast<double>(kIterations) * 1000.0) << " ns/read)" << std::endl;
 
-    auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(elapsedWrite + elapsedRead).count();
+    auto const totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(elapsedWrite + elapsedRead).count();
     EXPECT_LT(totalMs, 10) << "SeqLock throughput too slow: " << totalMs << " ms for " << kIterations
                            << " write+read cycles";
 }

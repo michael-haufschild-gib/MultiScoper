@@ -26,11 +26,11 @@ TEST_F(TimingConfigEdgeTest, TimeIntervalWithNaN)
     TimingConfig config;
     config.setTimingMode(TimingMode::TIME);
 
-    float nan = std::numeric_limits<float>::quiet_NaN();
+    float const nan = std::numeric_limits<float>::quiet_NaN();
     config.setTimeInterval(nan);
 
     // jlimit with NaN behavior - document what happens
-    float result = config.timeIntervalMs;
+    float const result = config.timeIntervalMs;
     // NaN propagates through jlimit (implementation detail)
     EXPECT_TRUE(std::isnan(result) || std::isfinite(result));
 }
@@ -65,11 +65,11 @@ TEST_F(TimingConfigEdgeTest, BPMWithNaN)
     config.setTimingMode(TimingMode::MELODIC);
     config.setNoteInterval(NoteInterval::QUARTER);
 
-    float nan = std::numeric_limits<float>::quiet_NaN();
+    float const nan = std::numeric_limits<float>::quiet_NaN();
     config.setHostBPM(nan);
 
     // Check behavior with NaN BPM
-    float result = config.hostBPM;
+    float const result = config.hostBPM;
     EXPECT_TRUE(std::isnan(result) || std::isfinite(result));
 }
 
@@ -136,7 +136,7 @@ TEST_F(TimingConfigEdgeTest, IntervalInSamplesNegativeSampleRate)
     config.setTimeInterval(100.0f);
 
     // Negative sample rate produces negative samples
-    int result = config.getIntervalInSamples(-44100.0f);
+    int const result = config.getIntervalInSamples(-44100.0f);
     EXPECT_LT(result, 0);
 }
 
@@ -258,7 +258,7 @@ TEST_F(TimingConfigEdgeTest, TwelfthNoteInterval)
     config.setNoteInterval(NoteInterval::TWELFTH);
 
     // 1/12 = 1/3 of a quarter note = 500 * (1/3) = 166.67ms
-    float expected = 500.0f / 3.0f;
+    float const expected = 500.0f / 3.0f;
     EXPECT_NEAR(config.actualIntervalMs, expected, 0.01f);
 }
 
@@ -304,7 +304,7 @@ TEST_F(TimingConfigEdgeTest, TimeIntervalChangeInMelodicModeIgnored)
     config.setTimingMode(TimingMode::MELODIC);
     config.setHostBPM(120.0f);
     config.setNoteInterval(NoteInterval::QUARTER);
-    float melodicInterval = config.actualIntervalMs;
+    float const melodicInterval = config.actualIntervalMs;
 
     // Change time interval while in MELODIC mode
     config.setTimeInterval(100.0f);
@@ -318,7 +318,7 @@ TEST_F(TimingConfigEdgeTest, NoteIntervalChangeInTimeModeIgnored)
     TimingConfig config;
     config.setTimingMode(TimingMode::TIME);
     config.setTimeInterval(100.0f);
-    float timeInterval = config.actualIntervalMs;
+    float const timeInterval = config.actualIntervalMs;
 
     // Change note interval while in TIME mode
     config.setNoteInterval(NoteInterval::WHOLE);

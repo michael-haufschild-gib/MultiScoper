@@ -6,6 +6,8 @@
     executable with --gtest_list_tests to enumerate tests at build time.
 */
 
+#include "helpers/JuceAssertionGuard.h"
+
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
 
@@ -16,9 +18,17 @@
 class JuceTestEnvironment : public ::testing::Environment
 {
 public:
-    void SetUp() override { juce::initialiseJuce_GUI(); }
+    void SetUp() override
+    {
+        juce::Logger::setCurrentLogger(&multiscoper::test::JuceAssertionGuard::instance());
+        juce::initialiseJuce_GUI();
+    }
 
-    void TearDown() override { juce::shutdownJuce_GUI(); }
+    void TearDown() override
+    {
+        juce::shutdownJuce_GUI();
+        juce::Logger::setCurrentLogger(nullptr);
+    }
 };
 
 int main(int argc, char** argv)

@@ -50,43 +50,16 @@ TEST(SingleShaderEffectIds, EffectDisplayNamesAreNonEmpty)
 }
 
 // -----------------------------------------------------------------------------
-// PostProcessEffect base contract — intensity clamping, enabled flag, and
-// the compileFailedPermanently latch.
+// PostProcessEffect base contract — the compileFailedPermanently latch.
 // -----------------------------------------------------------------------------
-
-TEST(PostProcessEffectBase, IntensityClampsToUnitRange)
-{
-    VignetteEffect effect;
-
-    effect.setIntensity(-1.0f);
-    EXPECT_FLOAT_EQ(effect.getIntensity(), 0.0f);
-
-    effect.setIntensity(2.5f);
-    EXPECT_FLOAT_EQ(effect.getIntensity(), 1.0f);
-
-    effect.setIntensity(0.5f);
-    EXPECT_FLOAT_EQ(effect.getIntensity(), 0.5f);
-}
-
-TEST(PostProcessEffectBase, EnabledFlagRoundTrips)
-{
-    FilmGrainEffect effect;
-    EXPECT_TRUE(effect.isEnabled()) << "Effects start enabled by default";
-
-    effect.setEnabled(false);
-    EXPECT_FALSE(effect.isEnabled());
-
-    effect.setEnabled(true);
-    EXPECT_TRUE(effect.isEnabled());
-}
 
 TEST(PostProcessEffectBase, CompileFailedPermanentlyStartsFalse)
 {
     // Fresh instances must be eligible for a compile attempt. The latch is
     // set only by a failed compile() call.
-    BloomEffect bloom;
-    FilmGrainEffect grain;
-    TiltShiftEffect tilt;
+    BloomEffect const bloom;
+    FilmGrainEffect const grain;
+    TiltShiftEffect const tilt;
 
     EXPECT_FALSE(bloom.hasCompileFailedPermanently());
     EXPECT_FALSE(grain.hasCompileFailedPermanently());

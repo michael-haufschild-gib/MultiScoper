@@ -28,13 +28,13 @@ namespace
 {
 
 // Locate the scrolling container inside an OscillatorListComponent by its stable componentID.
-juce::Component* findListContainer(OscillatorListComponent& list)
+juce::Component* findListContainer(OscillatorListComponent const& list)
 {
-    auto* viewport = dynamic_cast<juce::Viewport*>(list.findChildWithID("oscillatorListViewport"));
+    auto const* viewport = dynamic_cast<juce::Viewport*>(list.findChildWithID("oscillatorListViewport"));
     return viewport != nullptr ? viewport->getViewedComponent() : nullptr;
 }
 
-juce::Viewport* findListViewport(OscillatorListComponent& list)
+juce::Viewport* findListViewport(OscillatorListComponent const& list)
 {
     return dynamic_cast<juce::Viewport*>(list.findChildWithID("oscillatorListViewport"));
 }
@@ -135,7 +135,7 @@ protected:
 
 TEST_F(OscillatorListComponentTest, Construction)
 {
-    OscillatorListComponent list(getThemeService(), getRegistry());
+    OscillatorListComponent const list(getThemeService(), getRegistry());
     EXPECT_EQ(multiscoper::test::TestElementRegistry::getInstance().findElement("oscillatorList"), &list);
     EXPECT_EQ(list.getDisplayedItemCount(), 0u);
 }
@@ -178,7 +178,7 @@ TEST_F(OscillatorListComponentTest, SelectionPropagatesToListener)
     list.addListener(&listener);
 
     std::vector<Oscillator> oscillators;
-    Oscillator osc1;
+    Oscillator const osc1;
     oscillators.push_back(osc1);
     list.refreshList(oscillators);
 
@@ -198,11 +198,11 @@ TEST_F(OscillatorListComponentTest, DeletionPropagatesToListener)
     list.addListener(&listener);
 
     std::vector<Oscillator> oscillators;
-    Oscillator osc1;
+    Oscillator const osc1;
     oscillators.push_back(osc1);
     list.refreshList(oscillators);
 
-    auto oscId = osc1.getId();
+    auto const oscId = osc1.getId();
     list.oscillatorDeleteRequested(oscId);
 
     EXPECT_EQ(listener.deleteCount, 1);
@@ -217,7 +217,7 @@ TEST_F(OscillatorListComponentTest, ConfigAndColorRequestsPropagate)
     RecordingListener listener;
     list.addListener(&listener);
 
-    Oscillator osc;
+    Oscillator const osc;
     list.refreshList({osc});
 
     list.oscillatorConfigRequested(osc.getId());
@@ -237,7 +237,7 @@ TEST_F(OscillatorListComponentTest, VisibilityAndModeChangesPropagate)
     RecordingListener listener;
     list.addListener(&listener);
 
-    Oscillator osc;
+    Oscillator const osc;
     list.refreshList({osc});
 
     list.oscillatorVisibilityChanged(osc.getId(), false);
@@ -279,7 +279,7 @@ TEST_F(OscillatorListComponentTest, PaneSelectionRequestPropagates)
     RecordingListener listener;
     list.addListener(&listener);
 
-    Oscillator osc;
+    Oscillator const osc;
     list.refreshList({osc});
 
     list.oscillatorPaneSelectionRequested(osc.getId());
@@ -336,7 +336,7 @@ TEST_F(OscillatorListComponentTest, EmptyStateHidesViewportWhenNoItems)
     EXPECT_EQ(list.getDisplayedItemCount(), 0u);
 
     // Populate — viewport visible.
-    Oscillator osc;
+    Oscillator const osc;
     list.refreshList({osc});
     EXPECT_TRUE(viewport->isVisible());
     EXPECT_EQ(list.getDisplayedItemCount(), 1u);

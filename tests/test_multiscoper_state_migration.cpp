@@ -40,10 +40,10 @@ juce::String loadFixtureText(const std::string& name)
     const auto path = findFixture(name);
     if (path.empty())
         return {};
-    std::ifstream file(path);
+    std::ifstream const file(path);
     std::stringstream buffer;
     buffer << file.rdbuf();
-    return juce::String(buffer.str());
+    return {buffer.str()};
 }
 
 } // namespace

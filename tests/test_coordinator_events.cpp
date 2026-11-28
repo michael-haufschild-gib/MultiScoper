@@ -24,7 +24,7 @@ TEST(ThemeCoordinatorEventTests, ThemeChangedCallsCallback)
     std::atomic<int> callbackCount{0};
     ColorTheme lastReceivedTheme;
 
-    ThemeCoordinator coordinator(mockThemeService, [&callbackCount, &lastReceivedTheme](const ColorTheme& theme) {
+    ThemeCoordinator const coordinator(mockThemeService, [&callbackCount, &lastReceivedTheme](const ColorTheme& theme) {
         ++callbackCount;
         lastReceivedTheme = theme;
     });
@@ -44,7 +44,7 @@ TEST(ThemeCoordinatorEventTests, NullCallbackHandled)
 {
     MockThemeService mockThemeService;
 
-    ThemeCoordinator coordinator(mockThemeService, nullptr);
+    ThemeCoordinator const coordinator(mockThemeService, nullptr);
 
     ColorTheme newTheme;
     newTheme.name = "Test";
@@ -64,7 +64,7 @@ TEST(LayoutCoordinatorEventTests, SidebarWidthChangedCallsCallback)
     WindowLayout layout;
     std::atomic<int> callbackCount{0};
 
-    LayoutCoordinator coordinator(layout, [&callbackCount]() { ++callbackCount; });
+    LayoutCoordinator const coordinator(layout, [&callbackCount] { ++callbackCount; });
 
     layout.setSidebarWidth(400);
 
@@ -76,7 +76,7 @@ TEST(LayoutCoordinatorEventTests, SidebarCollapseChangedCallsCallback)
     WindowLayout layout;
     std::atomic<int> callbackCount{0};
 
-    LayoutCoordinator coordinator(layout, [&callbackCount]() { ++callbackCount; });
+    LayoutCoordinator const coordinator(layout, [&callbackCount] { ++callbackCount; });
 
     layout.setSidebarCollapsed(true);
 
@@ -90,7 +90,7 @@ TEST(LayoutCoordinatorEventTests, WindowSizeChangedDoesNotCallCallback)
 
     // According to implementation, windowSizeChanged doesn't call the callback
     // (it's managed by JUCE)
-    LayoutCoordinator coordinator(layout, [&callbackCount]() { ++callbackCount; });
+    LayoutCoordinator const coordinator(layout, [&callbackCount] { ++callbackCount; });
 
     layout.setWindowWidth(1500);
 
@@ -103,7 +103,7 @@ TEST(LayoutCoordinatorEventTests, NullCallbackHandled)
 {
     WindowLayout layout;
 
-    LayoutCoordinator coordinator(layout, nullptr);
+    LayoutCoordinator const coordinator(layout, nullptr);
 
     layout.setSidebarWidth(500);
     layout.setSidebarCollapsed(true);
@@ -118,7 +118,7 @@ TEST(LayoutCoordinatorEventTests, MultipleLayoutChanges)
     WindowLayout layout;
     std::atomic<int> callbackCount{0};
 
-    LayoutCoordinator coordinator(layout, [&callbackCount]() { ++callbackCount; });
+    LayoutCoordinator const coordinator(layout, [&callbackCount] { ++callbackCount; });
 
     layout.setSidebarWidth(350);
     layout.setSidebarWidth(400);
@@ -133,9 +133,9 @@ TEST(LayoutCoordinatorEventTests, NoCallbackWhenValueUnchanged)
     WindowLayout layout;
     std::atomic<int> callbackCount{0};
 
-    LayoutCoordinator coordinator(layout, [&callbackCount]() { ++callbackCount; });
+    LayoutCoordinator const coordinator(layout, [&callbackCount] { ++callbackCount; });
 
-    int currentWidth = layout.getSidebarWidth();
+    int const currentWidth = layout.getSidebarWidth();
     layout.setSidebarWidth(currentWidth); // Same value
 
     EXPECT_EQ(callbackCount, 0);

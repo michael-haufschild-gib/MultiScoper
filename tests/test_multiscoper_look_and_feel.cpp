@@ -54,7 +54,7 @@ juce::Colour expectedAccent(const ColorTheme& theme)
 TEST(MultiScoperLookAndFeelTest, LabelTokensMapToThemeOnApply)
 {
     MultiScoperLookAndFeel laf;
-    auto theme = makeCanonicalTheme();
+    auto const theme = makeCanonicalTheme();
     laf.applyTheme(theme);
 
     EXPECT_EQ(laf.findColour(juce::Label::backgroundColourId), juce::Colours::transparentBlack);
@@ -66,7 +66,7 @@ TEST(MultiScoperLookAndFeelTest, LabelTokensMapToThemeOnApply)
 TEST(MultiScoperLookAndFeelTest, ListBoxTokensMapToTheme)
 {
     MultiScoperLookAndFeel laf;
-    auto theme = makeCanonicalTheme();
+    auto const theme = makeCanonicalTheme();
     laf.applyTheme(theme);
 
     EXPECT_EQ(laf.findColour(juce::ListBox::backgroundColourId), theme.backgroundPane);
@@ -77,7 +77,7 @@ TEST(MultiScoperLookAndFeelTest, ListBoxTokensMapToTheme)
 TEST(MultiScoperLookAndFeelTest, TextEditorFocusOutlineUsesAccent)
 {
     MultiScoperLookAndFeel laf;
-    auto theme = makeCanonicalTheme();
+    auto const theme = makeCanonicalTheme();
     laf.applyTheme(theme);
 
     const auto accent = expectedAccent(theme);
@@ -91,7 +91,7 @@ TEST(MultiScoperLookAndFeelTest, TextEditorFocusOutlineUsesAccent)
 TEST(MultiScoperLookAndFeelTest, TextEditorHighlightUsesAccentAt30PercentAlpha)
 {
     MultiScoperLookAndFeel laf;
-    auto theme = makeCanonicalTheme();
+    auto const theme = makeCanonicalTheme();
     laf.applyTheme(theme);
 
     const auto accent = expectedAccent(theme);
@@ -105,7 +105,7 @@ TEST(MultiScoperLookAndFeelTest, TextEditorHighlightUsesAccentAt30PercentAlpha)
 TEST(MultiScoperLookAndFeelTest, ComboBoxTokensMapToTheme)
 {
     MultiScoperLookAndFeel laf;
-    auto theme = makeCanonicalTheme();
+    auto const theme = makeCanonicalTheme();
     laf.applyTheme(theme);
 
     EXPECT_EQ(laf.findColour(juce::ComboBox::backgroundColourId), theme.controlBackground);
@@ -118,7 +118,7 @@ TEST(MultiScoperLookAndFeelTest, ComboBoxTokensMapToTheme)
 TEST(MultiScoperLookAndFeelTest, PopupMenuTokensMapToTheme)
 {
     MultiScoperLookAndFeel laf;
-    auto theme = makeCanonicalTheme();
+    auto const theme = makeCanonicalTheme();
     laf.applyTheme(theme);
 
     EXPECT_EQ(laf.findColour(juce::PopupMenu::backgroundColourId), theme.backgroundPane);
@@ -134,7 +134,7 @@ TEST(MultiScoperLookAndFeelTest, PopupMenuTokensMapToTheme)
 TEST(MultiScoperLookAndFeelTest, AlertWindowUsesPaneBackground)
 {
     MultiScoperLookAndFeel laf;
-    auto theme = makeCanonicalTheme();
+    auto const theme = makeCanonicalTheme();
     laf.applyTheme(theme);
 
     EXPECT_EQ(laf.findColour(juce::AlertWindow::backgroundColourId), theme.backgroundPane);
@@ -145,7 +145,7 @@ TEST(MultiScoperLookAndFeelTest, AlertWindowUsesPaneBackground)
 TEST(MultiScoperLookAndFeelTest, TextButtonUsesAccentWhenOn)
 {
     MultiScoperLookAndFeel laf;
-    auto theme = makeCanonicalTheme();
+    auto const theme = makeCanonicalTheme();
     laf.applyTheme(theme);
 
     EXPECT_EQ(laf.findColour(juce::TextButton::buttonColourId), theme.controlBackground);
@@ -160,7 +160,7 @@ TEST(MultiScoperLookAndFeelTest, TextButtonUsesAccentWhenOn)
 TEST(MultiScoperLookAndFeelTest, ToggleButtonTickUsesAccent)
 {
     MultiScoperLookAndFeel laf;
-    auto theme = makeCanonicalTheme();
+    auto const theme = makeCanonicalTheme();
     laf.applyTheme(theme);
 
     EXPECT_EQ(laf.findColour(juce::ToggleButton::textColourId), theme.textPrimary);
@@ -171,7 +171,7 @@ TEST(MultiScoperLookAndFeelTest, ToggleButtonTickUsesAccent)
 TEST(MultiScoperLookAndFeelTest, TooltipWindowUsesSecondaryBackground)
 {
     MultiScoperLookAndFeel laf;
-    auto theme = makeCanonicalTheme();
+    auto const theme = makeCanonicalTheme();
     laf.applyTheme(theme);
 
     EXPECT_EQ(laf.findColour(juce::TooltipWindow::backgroundColourId), theme.backgroundSecondary);
@@ -182,7 +182,7 @@ TEST(MultiScoperLookAndFeelTest, TooltipWindowUsesSecondaryBackground)
 TEST(MultiScoperLookAndFeelTest, ResizableWindowUsesPrimaryBackground)
 {
     MultiScoperLookAndFeel laf;
-    auto theme = makeCanonicalTheme();
+    auto const theme = makeCanonicalTheme();
     laf.applyTheme(theme);
 
     EXPECT_EQ(laf.findColour(juce::ResizableWindow::backgroundColourId), theme.backgroundPrimary);
@@ -192,7 +192,7 @@ TEST(MultiScoperLookAndFeelTest, ResizableWindowUsesPrimaryBackground)
 TEST(MultiScoperLookAndFeelTest, ScrollBarTokensMapToTheme)
 {
     MultiScoperLookAndFeel laf;
-    auto theme = makeCanonicalTheme();
+    auto const theme = makeCanonicalTheme();
     laf.applyTheme(theme);
 
     EXPECT_EQ(laf.findColour(juce::ScrollBar::backgroundColourId), juce::Colours::transparentBlack);
@@ -203,7 +203,7 @@ TEST(MultiScoperLookAndFeelTest, ScrollBarTokensMapToTheme)
 TEST(MultiScoperLookAndFeelTest, ApplyThemeIsIdempotent)
 {
     MultiScoperLookAndFeel laf;
-    auto theme = makeCanonicalTheme();
+    auto const theme = makeCanonicalTheme();
 
     laf.applyTheme(theme);
     const auto firstAccent = laf.findColour(juce::TextEditor::focusedOutlineColourId);

@@ -40,15 +40,15 @@ protected:
 // Test: Theme waveform colors
 TEST_F(ThemeManagerApplyTest, WaveformColors)
 {
-    auto* theme = getThemeManager().getTheme("Dark Professional");
+    const auto* theme = getThemeManager().getTheme("Dark Professional");
     ASSERT_NE(theme, nullptr);
 
     // Should have 64 waveform colors
     EXPECT_EQ(theme->waveformColors.size(), 64);
 
     // Getting color by index should cycle
-    auto color0 = theme->getWaveformColor(0);
-    auto color64 = theme->getWaveformColor(64);
+    auto const color0 = theme->getWaveformColor(0);
+    auto const color64 = theme->getWaveformColor(64);
     EXPECT_EQ(color0.getARGB(), color64.getARGB());
 }
 
@@ -60,7 +60,7 @@ TEST_F(ThemeManagerApplyTest, ThemeSerialization)
     original.backgroundPrimary = juce::Colour(0xFF123456);
     original.textPrimary = juce::Colour(0xFFABCDEF);
 
-    auto valueTree = original.toValueTree();
+    auto const valueTree = original.toValueTree();
 
     ColorTheme restored;
     restored.fromValueTree(valueTree);
@@ -154,7 +154,7 @@ public:
     int callCount = 0;
     ThemeManager* themeManager = nullptr;
 
-    void themeChanged(const ColorTheme&) override
+    void themeChanged(const ColorTheme& /*newTheme*/) override
     {
         callCount++;
         if (themeManager)
@@ -182,23 +182,23 @@ TEST_F(ThemeManagerApplyTest, ListenerRemovesDuringCallback)
 // Test: Get waveform color with negative index (should handle gracefully)
 TEST_F(ThemeManagerApplyTest, WaveformColorNegativeIndex)
 {
-    auto* theme = getThemeManager().getTheme("Dark Professional");
+    const auto* theme = getThemeManager().getTheme("Dark Professional");
     ASSERT_NE(theme, nullptr);
 
     // Negative index should still return a valid (non-transparent) color.
-    auto color = theme->getWaveformColor(-1);
+    auto const color = theme->getWaveformColor(-1);
     EXPECT_FALSE(color.isTransparent());
 }
 
 // Test: Get waveform color with very large index
 TEST_F(ThemeManagerApplyTest, WaveformColorLargeIndex)
 {
-    auto* theme = getThemeManager().getTheme("Dark Professional");
+    const auto* theme = getThemeManager().getTheme("Dark Professional");
     ASSERT_NE(theme, nullptr);
 
     // Should cycle properly
-    auto color0 = theme->getWaveformColor(0);
-    auto colorLarge = theme->getWaveformColor(1000000);
+    auto const color0 = theme->getWaveformColor(0);
+    auto const colorLarge = theme->getWaveformColor(1000000);
 
     // With 64 colors, index 1000000 % 64 should equal a valid cycling pattern
     EXPECT_EQ(color0.getARGB(), theme->getWaveformColor(64).getARGB());
@@ -212,7 +212,7 @@ TEST_F(ThemeManagerApplyTest, EmptyWaveformColors)
     theme.waveformColors.clear();
 
     // Should return fallback color, not crash
-    auto color = theme.getWaveformColor(0);
+    auto const color = theme.getWaveformColor(0);
     EXPECT_EQ(color.getARGB(), juce::Colours::green.getARGB());
 }
 
@@ -223,7 +223,7 @@ TEST_F(ThemeManagerApplyTest, EmptyWaveformColors)
 // Test: Theme has all required color properties
 TEST_F(ThemeManagerApplyTest, ThemeHasAllProperties)
 {
-    auto* theme = getThemeManager().getTheme("Dark Professional");
+    const auto* theme = getThemeManager().getTheme("Dark Professional");
     ASSERT_NE(theme, nullptr);
 
     // Check all color properties have valid values
@@ -244,8 +244,8 @@ TEST_F(ThemeManagerApplyTest, ClonePreservesAllProperties)
 {
     getThemeManager().cloneTheme("Dark Professional", "PropertyTest");
 
-    auto* original = getThemeManager().getTheme("Dark Professional");
-    auto* cloned = getThemeManager().getTheme("PropertyTest");
+    const auto* original = getThemeManager().getTheme("Dark Professional");
+    const auto* cloned = getThemeManager().getTheme("PropertyTest");
 
     ASSERT_NE(original, nullptr);
     ASSERT_NE(cloned, nullptr);
@@ -284,13 +284,13 @@ TEST_F(ThemeManagerApplyTest, SetGlassThemeUpdatesCurrentTheme)
 TEST_F(ThemeManagerApplyTest, SwitchBetweenGlassThemesUpdatesFields)
 {
     getThemeManager().setCurrentTheme("Glass Dark Blue");
-    float blueHue = getThemeManager().getCurrentTheme().accentHue;
+    float const blueHue = getThemeManager().getCurrentTheme().accentHue;
 
     getThemeManager().setCurrentTheme("Glass Dark Purple");
-    float purpleHue = getThemeManager().getCurrentTheme().accentHue;
+    float const purpleHue = getThemeManager().getCurrentTheme().accentHue;
 
     getThemeManager().setCurrentTheme("Glass Dark Brown");
-    float brownHue = getThemeManager().getCurrentTheme().accentHue;
+    float const brownHue = getThemeManager().getCurrentTheme().accentHue;
 
     // Each glass theme has a distinct accent hue
     EXPECT_NE(blueHue, purpleHue);
@@ -303,8 +303,8 @@ TEST_F(ThemeManagerApplyTest, ClonePreservesAccentAndSurfaceFields)
 {
     getThemeManager().cloneTheme("Glass Dark Purple", "GlassCloneTest");
 
-    auto* original = getThemeManager().getTheme("Glass Dark Purple");
-    auto* cloned = getThemeManager().getTheme("GlassCloneTest");
+    const auto* original = getThemeManager().getTheme("Glass Dark Purple");
+    const auto* cloned = getThemeManager().getTheme("GlassCloneTest");
 
     ASSERT_NE(original, nullptr);
     ASSERT_NE(cloned, nullptr);

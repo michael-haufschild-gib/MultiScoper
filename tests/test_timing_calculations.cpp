@@ -52,14 +52,14 @@ TEST_F(TimingConfigTest, IntervalInSamplesAt96000)
 TEST_F(TimingConfigTest, SmallIntervalProducesPositiveSamples)
 {
     config.setTimeInterval(TimingConfig::MIN_TIME_INTERVAL_MS);
-    int samples = config.getIntervalInSamples(44100.0f);
+    int const samples = config.getIntervalInSamples(44100.0f);
     EXPECT_GT(samples, 0);
 }
 
 TEST_F(TimingConfigTest, LargeIntervalProducesCorrectSamples)
 {
     config.setTimeInterval(TimingConfig::MAX_TIME_INTERVAL_MS);
-    int samples = config.getIntervalInSamples(44100.0f);
+    int const samples = config.getIntervalInSamples(44100.0f);
     // 4000ms * 44100 / 1000 = 176400
     EXPECT_EQ(samples, 176400);
 }
@@ -165,7 +165,7 @@ TEST_F(TimingConfigTest, NaNBpmFallsBackToDefault)
 TEST_F(TimingConfigTest, GainDbToLinearConversion)
 {
     // These verify the dB→linear formula used in waveform rendering
-    auto dbToLinear = [](float dB) { return std::pow(10.0f, dB / 20.0f); };
+    auto const dbToLinear = [](float dB) { return std::pow(10.0f, dB / 20.0f); };
 
     EXPECT_NEAR(dbToLinear(0.0f), 1.0f, 0.001f);      // Unity
     EXPECT_NEAR(dbToLinear(6.0f), 1.995f, 0.01f);     // ~2x

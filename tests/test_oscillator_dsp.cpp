@@ -32,11 +32,11 @@ TEST_F(OscillatorDspTest, AllNonStereoModesAreSingleTrace)
 {
     Oscillator osc;
 
-    const ProcessingMode singleTraceModes[] = {ProcessingMode::Mono, ProcessingMode::Mid, ProcessingMode::Side,
-                                               ProcessingMode::Left, ProcessingMode::Right};
-
-    for (auto mode : singleTraceModes)
+    for (int modeIndex = 0; modeIndex < NUM_PROCESSING_MODES; ++modeIndex)
     {
+        const auto mode = static_cast<ProcessingMode>(modeIndex);
+        if (mode == ProcessingMode::FullStereo)
+            continue;
         osc.setProcessingMode(mode);
         EXPECT_TRUE(osc.isSingleTrace()) << processingModeToString(mode).toStdString() << " should be single-trace";
     }
@@ -51,15 +51,13 @@ TEST_F(OscillatorDspTest, AllNonStereoModesAreSingleTrace)
 // and their Mid/Side oscillators are gone.
 TEST_F(OscillatorDspTest, ProcessingModeStringRoundTripForAllModes)
 {
-    const ProcessingMode allModes[] = {ProcessingMode::FullStereo, ProcessingMode::Mono, ProcessingMode::Mid,
-                                       ProcessingMode::Side,       ProcessingMode::Left, ProcessingMode::Right};
-
-    for (auto mode : allModes)
+    for (int modeIndex = 0; modeIndex < NUM_PROCESSING_MODES; ++modeIndex)
     {
-        juce::String str = processingModeToString(mode);
+        const auto mode = static_cast<ProcessingMode>(modeIndex);
+        juce::String const str = processingModeToString(mode);
         EXPECT_FALSE(str.isEmpty()) << "Mode " << static_cast<int>(mode) << " has empty string representation";
 
-        ProcessingMode roundTripped = stringToProcessingMode(str);
+        ProcessingMode const roundTripped = stringToProcessingMode(str);
         EXPECT_EQ(roundTripped, mode) << "Round-trip failed for '" << str.toStdString() << "'";
     }
 }
@@ -130,16 +128,14 @@ TEST_F(OscillatorDspTest, InfinityLineWidthClamped)
 // string (or vice versa), causing silent mode change on project reload.
 TEST_F(OscillatorDspTest, ProcessingModeSerializationRoundTrip)
 {
-    const ProcessingMode allModes[] = {ProcessingMode::FullStereo, ProcessingMode::Mono, ProcessingMode::Mid,
-                                       ProcessingMode::Side,       ProcessingMode::Left, ProcessingMode::Right};
-
-    for (auto mode : allModes)
+    for (int modeIndex = 0; modeIndex < NUM_PROCESSING_MODES; ++modeIndex)
     {
+        const auto mode = static_cast<ProcessingMode>(modeIndex);
         Oscillator original;
         original.setProcessingMode(mode);
 
-        auto valueTree = original.toValueTree();
-        Oscillator restored(valueTree);
+        auto const valueTree = original.toValueTree();
+        Oscillator const restored(valueTree);
 
         EXPECT_EQ(restored.getProcessingMode(), mode)
             << "Processing mode " << processingModeToString(mode).toStdString()

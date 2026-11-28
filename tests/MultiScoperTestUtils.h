@@ -10,44 +10,28 @@
 
 #include <juce_events/juce_events.h>
 
-#include <chrono>
-
 namespace multiscoper::test
 {
 
-/**
- * Pumps the JUCE message queue to process pending async operations.
- *
- * Use this when tests trigger callAsync() operations that need to complete
- * before assertions.
- *
- * On platforms with JUCE_MODAL_LOOPS_PERMITTED and when invoked from the
- * message thread, this uses runDispatchLoopUntil to actively process pending
- * messages. Otherwise it falls back to Thread::sleep, which still gives the
- * message thread a chance to run between sleep intervals.
- *
- * @param maxWaitMs Maximum time to pump messages (default 100ms)
- * @return Always true (signature kept bool for backward compatibility).
- */
-inline bool pumpMessageQueue(int maxWaitMs = 100)
-{
-    auto const endTime = std::chrono::steady_clock::now() + std::chrono::milliseconds(maxWaitMs);
-    constexpr int chunkMs = 10;
-
-    while (std::chrono::steady_clock::now() < endTime)
-    {
-#if JUCE_MODAL_LOOPS_PERMITTED
-        auto* mm = juce::MessageManager::getInstanceWithoutCreating();
-        if (mm && mm->isThisTheMessageThread())
-            mm->runDispatchLoopUntil(chunkMs);
-        else
-            juce::Thread::sleep(chunkMs);
-#else
-        juce::Thread::sleep(chunkMs);
+#if !JUCE_MODAL_LOOPS_PERMITTED
+    #error \
+        "MultiScoperTests must build with JUCE_MODAL_LOOPS_PERMITTED=1 (cmake/Tests.cmake) so tests can pump the message loop"
 #endif
-    }
 
-    return true;
+/**
+ * Runs the JUCE message loop for maxWaitMs so that timers and callAsync() work
+ * started by the code under test is delivered before the test asserts.
+ *
+ * Unit tests run on the message thread, so this dispatches messages itself.
+ * Called from any other thread it only sleeps, leaving the message thread free.
+ */
+inline void pumpMessageQueue(int maxWaitMs = 100)
+{
+    auto* messageManager = juce::MessageManager::getInstanceWithoutCreating();
+    if (messageManager != nullptr && messageManager->isThisTheMessageThread())
+        messageManager->runDispatchLoopUntil(maxWaitMs);
+    else
+        juce::Thread::sleep(maxWaitMs);
 }
 
 } // namespace multiscoper::test

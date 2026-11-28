@@ -21,7 +21,7 @@ TEST_F(TimingEngineTest, SerializationRoundTrip)
     engine.setTriggerThreshold(0.35f);
 
     // Serialize
-    auto valueTree = engine.toValueTree();
+    auto const valueTree = engine.toValueTree();
 
     // Create new engine and deserialize
     TimingEngine restoredEngine;
@@ -100,10 +100,10 @@ TEST_F(TimingEngineTest, AudioTrigger_UpdatesLastSyncTimestampFromHostSamplePosi
     posInfo.setTimeInSamples(2048);
     engine.updateHostInfo(posInfo);
 
-    auto lowBuffer = generateStep(64, -0.5f, -0.5f, 64);
+    auto const lowBuffer = generateStep(64, -0.5f, -0.5f, 64);
     (void) engine.processBlock(lowBuffer);
 
-    auto risingBuffer = generateStep(64, -0.5f, 0.5f, 32);
+    auto const risingBuffer = generateStep(64, -0.5f, 0.5f, 32);
     EXPECT_TRUE(engine.processBlock(risingBuffer));
     EXPECT_DOUBLE_EQ(engine.getConfig().lastSyncTimestamp, 2048.0);
 }
@@ -128,7 +128,7 @@ TEST_F(TimingEngineTest, FromValueTree_ResetsRuntimeLastSyncTimestamp)
     engine.setConfig(config);
     ASSERT_DOUBLE_EQ(engine.getConfig().lastSyncTimestamp, 8192.0);
 
-    auto persisted = engine.toValueTree();
+    auto const persisted = engine.toValueTree();
     engine.fromValueTree(persisted);
 
     // Runtime-only sync anchors should not survive persistence reloads.
@@ -151,7 +151,7 @@ TEST_F(TimingEngineTest, FromValueTree_ResetsRuntimeTriggerFlags)
 {
     engine.requestManualTrigger();
 
-    auto persisted = engine.toValueTree();
+    auto const persisted = engine.toValueTree();
     engine.fromValueTree(persisted);
 
     // Runtime-only trigger latches must not survive persistence reloads.
@@ -178,7 +178,7 @@ TEST_F(TimingEngineTest, FromValueTree_ResetsRuntimeHostTransportSnapshot)
     posInfo.setPpqPosition(32.5);
     posInfo.setIsPlaying(true);
     posInfo.setTimeInSamples(16384);
-    posInfo.setTimeSignature(juce::AudioPlayHead::TimeSignature{7, 8});
+    posInfo.setTimeSignature(juce::AudioPlayHead::TimeSignature{.numerator = 7, .denominator = 8});
     engine.updateHostInfo(posInfo);
 
     const auto hostBefore = engine.getHostInfo();
@@ -190,7 +190,7 @@ TEST_F(TimingEngineTest, FromValueTree_ResetsRuntimeHostTransportSnapshot)
     ASSERT_DOUBLE_EQ(hostBefore.ppqPosition, 32.5);
     ASSERT_DOUBLE_EQ(hostBefore.bpm, 147.0);
 
-    auto persisted = engine.toValueTree();
+    auto const persisted = engine.toValueTree();
     engine.fromValueTree(persisted);
 
     const auto hostAfter = engine.getHostInfo();
@@ -231,13 +231,13 @@ TEST_F(TimingEngineTest, FromValueTree_ResetsLevelTriggerHistoryForNextBuffer)
     engine.setWaveformTriggerMode(WaveformTriggerMode::Level);
     engine.setTriggerThreshold(0.5f);
 
-    auto lowBuffer = generateStep(64, 0.2f, 0.2f, 64);
-    auto highBuffer = generateStep(64, 0.9f, 0.9f, 64);
+    auto const lowBuffer = generateStep(64, 0.2f, 0.2f, 64);
+    auto const highBuffer = generateStep(64, 0.9f, 0.9f, 64);
     (void) engine.processBlock(lowBuffer);
     EXPECT_TRUE(engine.processBlock(highBuffer));
     EXPECT_FALSE(engine.processBlock(highBuffer));
 
-    auto persisted = engine.toValueTree();
+    auto const persisted = engine.toValueTree();
     engine.fromValueTree(persisted);
 
     // Post-load evaluation should not reuse stale "already above threshold" history.
@@ -249,11 +249,11 @@ TEST_F(TimingEngineTest, FromValueTree_ResetsRisingEdgeHistoryForNextBuffer)
     engine.setWaveformTriggerMode(WaveformTriggerMode::RisingEdge);
     engine.setTriggerThreshold(0.5f);
 
-    auto highBuffer = generateStep(64, 0.8f, 0.8f, 64);
+    auto const highBuffer = generateStep(64, 0.8f, 0.8f, 64);
     (void) engine.processBlock(highBuffer);
     EXPECT_FALSE(engine.processBlock(highBuffer));
 
-    auto persisted = engine.toValueTree();
+    auto const persisted = engine.toValueTree();
     engine.fromValueTree(persisted);
 
     // First post-load high sample should be evaluated from neutral baseline.
@@ -264,10 +264,10 @@ TEST_F(TimingEngineTest, FromValueTree_DeferredHistoryResetHasNoSideEffectsInTri
 {
     engine.setWaveformTriggerMode(WaveformTriggerMode::None);
 
-    auto buffer = generateSineWave(128, 440.0f, 0.7f, 44100.0f);
+    auto const buffer = generateSineWave(128, 440.0f, 0.7f, 44100.0f);
     EXPECT_TRUE(engine.processBlock(buffer));
 
-    auto persisted = engine.toValueTree();
+    auto const persisted = engine.toValueTree();
     engine.fromValueTree(persisted);
 
     EXPECT_TRUE(engine.processBlock(buffer));
@@ -278,10 +278,10 @@ TEST_F(TimingEngineTest, FromValueTree_DeferredHistoryResetHasNoSideEffectsInMan
 {
     engine.setWaveformTriggerMode(WaveformTriggerMode::Manual);
 
-    auto persisted = engine.toValueTree();
+    auto const persisted = engine.toValueTree();
     engine.fromValueTree(persisted);
 
-    auto buffer = generateSineWave(128, 440.0f, 0.7f, 44100.0f);
+    auto const buffer = generateSineWave(128, 440.0f, 0.7f, 44100.0f);
     EXPECT_FALSE(engine.processBlock(buffer));
 
     engine.requestManualTrigger();

@@ -9,6 +9,7 @@
 #include <juce_events/juce_events.h>
 
 #include <atomic>
+#include <cmath>
 #include <gtest/gtest.h>
 #include <thread>
 
@@ -29,7 +30,7 @@ protected:
 
         // Force synchronous dispatch for tests
         getRegistry().setDispatcher([this](std::function<void()> f) {
-            std::scoped_lock lock(dispatcherMutex);
+            std::scoped_lock const lock(dispatcherMutex);
             f();
         });
     }
@@ -41,11 +42,11 @@ protected:
 
 TEST_F(InstanceRegistrySyncTest, DeduplicationSameTrack)
 {
-    auto buffer1 = std::make_shared<SharedCaptureBuffer>();
-    auto buffer2 = std::make_shared<SharedCaptureBuffer>();
+    auto const buffer1 = std::make_shared<SharedCaptureBuffer>();
+    auto const buffer2 = std::make_shared<SharedCaptureBuffer>();
 
-    auto sourceId1 = getRegistry().registerInstance("track_1", buffer1, "Track 1");
-    auto sourceId2 = getRegistry().registerInstance("track_1", buffer2, "Track 1 Copy");
+    auto const sourceId1 = getRegistry().registerInstance("track_1", buffer1, "Track 1");
+    auto const sourceId2 = getRegistry().registerInstance("track_1", buffer2, "Track 1 Copy");
 
     // Should return the same source ID
     EXPECT_EQ(sourceId1, sourceId2);
@@ -54,11 +55,11 @@ TEST_F(InstanceRegistrySyncTest, DeduplicationSameTrack)
 
 TEST_F(InstanceRegistrySyncTest, DeduplicationRefreshesBufferAndMetadataForExistingTrack)
 {
-    auto primaryBuffer = std::make_shared<SharedCaptureBuffer>();
-    auto duplicateBuffer = std::make_shared<SharedCaptureBuffer>();
+    auto const primaryBuffer = std::make_shared<SharedCaptureBuffer>();
+    auto const duplicateBuffer = std::make_shared<SharedCaptureBuffer>();
 
-    auto sourceId = getRegistry().registerInstance("track_primary", primaryBuffer, "Primary Track");
-    auto dedupedId = getRegistry().registerInstance("track_primary", duplicateBuffer, "Backup Track");
+    auto const sourceId = getRegistry().registerInstance("track_primary", primaryBuffer, "Primary Track");
+    auto const dedupedId = getRegistry().registerInstance("track_primary", duplicateBuffer, "Backup Track");
 
     EXPECT_EQ(sourceId, dedupedId);
     EXPECT_EQ(getRegistry().getSourceCount(), 1);
@@ -75,14 +76,14 @@ TEST_F(InstanceRegistrySyncTest, DeduplicationPreservesBufferOnNullReRegistratio
     // silently erases the registry's weak_ref to the primary buffer
     // even though the caller still owns it. Parallels the name-preserves-
     // on-empty rule — null should preserve, not erase.
-    auto primaryBuffer = std::make_shared<SharedCaptureBuffer>();
-    auto sourceId = getRegistry().registerInstance("track_preserve", primaryBuffer, "Primary", 2, 48000.0);
+    auto const primaryBuffer = std::make_shared<SharedCaptureBuffer>();
+    auto const sourceId = getRegistry().registerInstance("track_preserve", primaryBuffer, "Primary", 2, 48000.0);
     ASSERT_TRUE(sourceId.isValid());
     EXPECT_EQ(getRegistry().getCaptureBuffer(sourceId), primaryBuffer);
 
     // Re-register with null buffer to update metadata only (e.g. sample-rate
     // bump on prepareToPlay). Buffer must survive the call.
-    auto reReg = getRegistry().registerInstance("track_preserve", nullptr, "Primary Renamed", 1, 96000.0);
+    auto const reReg = getRegistry().registerInstance("track_preserve", nullptr, "Primary Renamed", 1, 96000.0);
     EXPECT_EQ(reReg, sourceId);
     EXPECT_EQ(getRegistry().getCaptureBuffer(sourceId), primaryBuffer)
         << "Null re-registration must preserve the existing buffer";
@@ -98,15 +99,15 @@ TEST_F(InstanceRegistrySyncTest, DeduplicationPromotesNewBufferWhenPrimaryExpire
 {
     SourceId sourceId;
     {
-        auto primaryBuffer = std::make_shared<SharedCaptureBuffer>();
+        auto const primaryBuffer = std::make_shared<SharedCaptureBuffer>();
         sourceId = getRegistry().registerInstance("track_failover", primaryBuffer, "Primary Track");
         ASSERT_TRUE(sourceId.isValid());
     }
 
     EXPECT_EQ(getRegistry().getCaptureBuffer(sourceId), nullptr);
 
-    auto replacementBuffer = std::make_shared<SharedCaptureBuffer>();
-    auto dedupedId = getRegistry().registerInstance("track_failover", replacementBuffer, "Replacement Track");
+    auto const replacementBuffer = std::make_shared<SharedCaptureBuffer>();
+    auto const dedupedId = getRegistry().registerInstance("track_failover", replacementBuffer, "Replacement Track");
 
     EXPECT_EQ(sourceId, dedupedId);
     EXPECT_EQ(getRegistry().getCaptureBuffer(sourceId), replacementBuffer);
@@ -150,8 +151,8 @@ TEST_F(InstanceRegistrySyncTest, ListenerNotifications)
     TestRegistryListener listener;
     getRegistry().addListener(&listener);
 
-    auto buffer = std::make_shared<SharedCaptureBuffer>();
-    auto sourceId = getRegistry().registerInstance("track_1", buffer, "Track 1");
+    auto const buffer = std::make_shared<SharedCaptureBuffer>();
+    auto const sourceId = getRegistry().registerInstance("track_1", buffer, "Track 1");
 
     EXPECT_EQ(listener.addedCount, 1);
     EXPECT_EQ(listener.lastSourceId, sourceId);
@@ -175,7 +176,7 @@ TEST_F(InstanceRegistrySyncTest, MultipleListeners)
     getRegistry().addListener(&listener2);
     getRegistry().addListener(&listener3);
 
-    auto buffer = std::make_shared<SharedCaptureBuffer>();
+    auto const buffer = std::make_shared<SharedCaptureBuffer>();
     (void) getRegistry().registerInstance("track_multi", buffer, "Multi Track");
 
     EXPECT_EQ(listener1.addedCount, 1);
@@ -198,7 +199,7 @@ TEST_F(InstanceRegistrySyncTest, RemoveListenerTwice)
     getRegistry().removeListener(&listener);
 
     // Registering should not notify removed listener
-    auto buffer = std::make_shared<SharedCaptureBuffer>();
+    auto const buffer = std::make_shared<SharedCaptureBuffer>();
     (void) getRegistry().registerInstance("track_removed", buffer, "Track");
 
     EXPECT_EQ(listener.addedCount, 0);
@@ -214,14 +215,14 @@ public:
 
     explicit SelfRemovingListener(InstanceRegistry& registry) : registry_(registry) {}
 
-    void sourceAdded(const SourceId&) override
+    void sourceAdded(const SourceId& /*sourceId*/) override
     {
         callCount++;
         registry_.removeListener(this);
     }
 
-    void sourceRemoved(const SourceId&) override { callCount++; }
-    void sourceUpdated(const SourceId&) override { callCount++; }
+    void sourceRemoved(const SourceId& /*sourceId*/) override { callCount++; }
+    void sourceUpdated(const SourceId& /*sourceId*/) override { callCount++; }
 };
 
 TEST_F(InstanceRegistrySyncTest, ListenerRemovesDuringCallback)
@@ -229,8 +230,8 @@ TEST_F(InstanceRegistrySyncTest, ListenerRemovesDuringCallback)
     SelfRemovingListener listener(getRegistry());
     getRegistry().addListener(&listener);
 
-    auto buffer1 = std::make_shared<SharedCaptureBuffer>();
-    auto buffer2 = std::make_shared<SharedCaptureBuffer>();
+    auto const buffer1 = std::make_shared<SharedCaptureBuffer>();
+    auto const buffer2 = std::make_shared<SharedCaptureBuffer>();
 
     (void) getRegistry().registerInstance("track_self1", buffer1, "Track 1");
     (void) getRegistry().registerInstance("track_self2", buffer2, "Track 2");
@@ -251,18 +252,20 @@ TEST_F(InstanceRegistrySyncTest, ConcurrentRegistration)
     std::atomic<int> successCount{0};
 
     // Pre-create buffers
+    buffers.reserve(static_cast<size_t>(numThreads) * static_cast<size_t>(registrationsPerThread));
     for (int i = 0; i < numThreads * registrationsPerThread; ++i)
     {
         buffers.push_back(std::make_shared<SharedCaptureBuffer>());
     }
 
+    threads.reserve(numThreads);
     for (int t = 0; t < numThreads; ++t)
     {
-        threads.emplace_back([this, t, &buffers, &successCount]() {
+        threads.emplace_back([this, t, &buffers, &successCount] {
             for (int i = 0; i < registrationsPerThread; ++i)
             {
-                int idx = t * registrationsPerThread + i;
-                auto sourceId =
+                int const idx = t * registrationsPerThread + i;
+                auto const sourceId =
                     getRegistry().registerInstance("concurrent_track_" + juce::String(idx),
                                                    buffers[static_cast<size_t>(idx)], "Track " + juce::String(idx));
 
@@ -286,11 +289,26 @@ TEST_F(InstanceRegistrySyncTest, ConcurrentRegistration)
     EXPECT_EQ(successCount.load(), std::min(64, numThreads * registrationsPerThread));
 }
 
+namespace
+{
+
+/// The writer in ConcurrentReadWriteDataIntegrity sets name "Name_N" together with sampleRate 44100 + N,
+/// so a read whose name and rate disagree saw two different updates.
+bool isTornNameAndRate(const SourceInfo& info)
+{
+    if (!info.name.startsWith("Name_"))
+        return false;
+    double const expectedRate = 44100.0 + static_cast<double>(info.name.getTrailingIntValue());
+    return std::abs(info.sampleRate - expectedRate) > 0.01;
+}
+
+} // namespace
+
 TEST_F(InstanceRegistrySyncTest, ConcurrentReadWriteDataIntegrity)
 {
     // Bug caught: reader seeing partially-updated source info (e.g., new name
     // but old sampleRate) due to non-atomic update of SourceInfo fields.
-    auto buffer = std::make_shared<SharedCaptureBuffer>();
+    auto const buffer = std::make_shared<SharedCaptureBuffer>();
     auto sourceId = getRegistry().registerInstance("concurrent_rw", buffer, "RW Track", 2, 44100.0);
 
     std::atomic<bool> stopFlag{false};
@@ -299,31 +317,20 @@ TEST_F(InstanceRegistrySyncTest, ConcurrentReadWriteDataIntegrity)
     std::atomic<int> inconsistentCount{0};
 
     // Reader thread: verifies name and sampleRate are from the same update
-    std::thread reader([this, &stopFlag, &readCount, &inconsistentCount, &sourceId]() {
+    std::thread reader([this, &stopFlag, &readCount, &inconsistentCount, &sourceId] {
         while (!stopFlag.load())
         {
-            auto info = getRegistry().getSource(sourceId);
-            if (info.has_value())
+            if (auto const info = getRegistry().getSource(sourceId))
             {
-                // The writer sets name = "Name_N" and sampleRate = 44100 + N
-                // If we see "Name_5" then sampleRate should be 44105.0
-                juce::String name = info->name;
-                if (name.startsWith("Name_"))
-                {
-                    int n = name.getTrailingIntValue();
-                    double expectedRate = 44100.0 + static_cast<double>(n);
-                    if (std::abs(info->sampleRate - expectedRate) > 0.01)
-                    {
-                        inconsistentCount.fetch_add(1, std::memory_order_relaxed);
-                    }
-                }
+                if (isTornNameAndRate(*info))
+                    inconsistentCount.fetch_add(1, std::memory_order_relaxed);
                 readCount.fetch_add(1, std::memory_order_relaxed);
             }
         }
     });
 
     // Writer thread: updates with correlated name + sampleRate
-    std::thread writer([this, &stopFlag, &updateCount, &sourceId]() {
+    std::thread writer([this, &stopFlag, &updateCount, &sourceId] {
         for (int i = 0; i < 200; ++i)
         {
             getRegistry().updateSource(sourceId, "Name_" + juce::String(i), (i % 2) + 1,
@@ -356,26 +363,26 @@ TEST_F(InstanceRegistrySyncTest, ConcurrentRegisterUnregister)
     std::atomic<int> registerSuccess{0};
     std::atomic<int> unregisterCalls{0};
 
-    std::thread registerThread([this, &registerSuccess]() {
+    std::thread registerThread([this, &registerSuccess] {
         for (int i = 0; i < iterations; ++i)
         {
-            auto buffer = std::make_shared<SharedCaptureBuffer>();
-            auto sourceId = getRegistry().registerInstance("churn_track_" + juce::String(i % 10), buffer, "Track");
+            auto const buffer = std::make_shared<SharedCaptureBuffer>();
+            auto const sourceId =
+                getRegistry().registerInstance("churn_track_" + juce::String(i % 10), buffer, "Track");
 
             if (sourceId.isValid())
                 registerSuccess.fetch_add(1, std::memory_order_relaxed);
         }
     });
 
-    std::thread unregisterThread([this, &unregisterCalls]() {
+    std::thread unregisterThread([this, &unregisterCalls] {
         for (int i = 0; i < iterations; ++i)
         {
-            auto sources = getRegistry().getAllSources();
-            for (const auto& source : sources)
+            auto const sources = getRegistry().getAllSources();
+            if (!sources.empty())
             {
-                getRegistry().unregisterInstance(source.sourceId);
+                getRegistry().unregisterInstance(sources.front().sourceId);
                 unregisterCalls.fetch_add(1, std::memory_order_relaxed);
-                break;
             }
         }
     });
@@ -386,7 +393,7 @@ TEST_F(InstanceRegistrySyncTest, ConcurrentRegisterUnregister)
     EXPECT_GT(registerSuccess.load(), 10) << "Too few registrations succeeded under contention";
 
     // Final state should be consistent: sourceCount should match actual entries
-    auto allSources = getRegistry().getAllSources();
+    auto const allSources = getRegistry().getAllSources();
     EXPECT_EQ(allSources.size(), getRegistry().getSourceCount())
         << "getAllSources().size() and getSourceCount() diverged after concurrent churn";
 }
@@ -401,9 +408,9 @@ TEST_F(InstanceRegistrySyncTest, GetAllSourcesSnapshotConsistency)
     std::vector<SourceId> ids;
     for (int i = 0; i < 10; ++i)
     {
-        auto buffer = std::make_shared<SharedCaptureBuffer>();
-        auto id = getRegistry().registerInstance("snapshot_track_" + juce::String(i), buffer,
-                                                 "Track_" + juce::String(i), 2, 44100.0);
+        auto const buffer = std::make_shared<SharedCaptureBuffer>();
+        auto const id = getRegistry().registerInstance("snapshot_track_" + juce::String(i), buffer,
+                                                       "Track_" + juce::String(i), 2, 44100.0);
         ids.push_back(id);
     }
 
@@ -411,11 +418,11 @@ TEST_F(InstanceRegistrySyncTest, GetAllSourcesSnapshotConsistency)
     std::atomic<int> snapshotCount{0};
 
     // Reader: takes snapshots and verifies all entries exist
-    std::thread reader([this, &running, &snapshotCount]() {
+    std::thread reader([this, &running, &snapshotCount] {
         while (running.load(std::memory_order_relaxed))
         {
-            auto sources = getRegistry().getAllSources();
-            size_t count = getRegistry().getSourceCount();
+            auto const sources = getRegistry().getAllSources();
+            size_t const count = getRegistry().getSourceCount();
             // Snapshot size should be consistent with count
             // (may differ slightly due to concurrent modification, but
             // should never have garbage entries)
@@ -437,8 +444,8 @@ TEST_F(InstanceRegistrySyncTest, GetAllSourcesSnapshotConsistency)
             getRegistry().unregisterInstance(ids.back());
             ids.pop_back();
         }
-        auto buffer = std::make_shared<SharedCaptureBuffer>();
-        auto newId =
+        auto const buffer = std::make_shared<SharedCaptureBuffer>();
+        auto const newId =
             getRegistry().registerInstance("snapshot_new_" + juce::String(cycle), buffer, "New_" + juce::String(cycle));
         if (newId.isValid())
             ids.push_back(newId);

@@ -36,7 +36,7 @@ private:
 
 TEST_F(MultiScoperButtonTest, DefaultConstructionState)
 {
-    MultiScoperButton button(getThemeManager());
+    MultiScoperButton button(getThemeManager()); // TooltipClient::getTooltip() is not const
 
     EXPECT_EQ(button.getVariant(), ButtonVariant::Primary);
     EXPECT_TRUE(button.isEnabled());
@@ -58,7 +58,7 @@ TEST_F(MultiScoperButtonTest, TriggerClickInvokesOnClick)
 {
     MultiScoperButton button(getThemeManager());
     int clickCount = 0;
-    button.onClick = [&]() { clickCount++; };
+    button.onClick = [&] { clickCount++; };
 
     button.triggerClick();
     EXPECT_EQ(clickCount, 1);
@@ -76,7 +76,7 @@ TEST_F(MultiScoperButtonTest, TriggerClickWithNullCallbackDoesNotCrash)
     button.triggerClick(); // Should not crash with null callback
 
     // Button should remain functional: set a new callback and verify it fires
-    button.onClick = [&]() { secondClickCount++; };
+    button.onClick = [&] { secondClickCount++; };
     button.triggerClick();
     EXPECT_EQ(secondClickCount, 1);
 }
@@ -92,7 +92,7 @@ TEST_F(MultiScoperButtonTest, TriggerClickOnDisabledButtonDoesNotFire)
     button.setToggleable(true);
     int clickCount = 0;
     int toggleCount = 0;
-    button.onClick = [&]() { clickCount++; };
+    button.onClick = [&] { clickCount++; };
     button.onToggle = [&](bool) { toggleCount++; };
 
     button.setEnabled(false);
@@ -164,15 +164,15 @@ TEST_F(MultiScoperButtonTest, ToggleOnOffCycle)
 
 TEST_F(MultiScoperButtonTest, LongerTextProducesWiderButton)
 {
-    MultiScoperButton shortBtn(getThemeManager(), "Hi");
-    MultiScoperButton longBtn(getThemeManager(), "This Is A Much Longer Button Label");
+    MultiScoperButton const shortBtn(getThemeManager(), "Hi");
+    MultiScoperButton const longBtn(getThemeManager(), "This Is A Much Longer Button Label");
 
     EXPECT_GT(longBtn.getPreferredWidth(), shortBtn.getPreferredWidth());
 }
 
 TEST_F(MultiScoperButtonTest, PreferredSizeIsPositive)
 {
-    MultiScoperButton button(getThemeManager(), "Test");
+    MultiScoperButton const button(getThemeManager(), "Test");
     EXPECT_GT(button.getPreferredWidth(), 0);
     EXPECT_GT(button.getPreferredHeight(), 0);
 }
@@ -204,8 +204,8 @@ TEST_F(MultiScoperButtonTest, AllVariantsAccepted)
 {
     MultiScoperButton button(getThemeManager());
 
-    for (auto variant : {ButtonVariant::Primary, ButtonVariant::Secondary, ButtonVariant::Danger, ButtonVariant::Ghost,
-                         ButtonVariant::Icon})
+    for (auto const variant : {ButtonVariant::Primary, ButtonVariant::Secondary, ButtonVariant::Danger,
+                               ButtonVariant::Ghost, ButtonVariant::Icon})
     {
         button.setVariant(variant);
         EXPECT_EQ(button.getVariant(), variant);
@@ -244,7 +244,7 @@ TEST_F(MultiScoperButtonTest, ThemeChangePreservesAllState)
     button.setToggleable(true);
     button.setToggled(true, false);
     button.setTooltip("Help text");
-    juce::KeyPress shortcut('s', juce::ModifierKeys::commandModifier, 0);
+    juce::KeyPress const shortcut('s', juce::ModifierKeys::commandModifier, 0);
     button.setShortcut(shortcut);
 
     ColorTheme newTheme;
@@ -256,4 +256,17 @@ TEST_F(MultiScoperButtonTest, ThemeChangePreservesAllState)
     EXPECT_TRUE(button.isToggled());
     EXPECT_EQ(button.getTooltip(), juce::String("Help text"));
     EXPECT_TRUE(button.getShortcut().isValid());
+}
+
+// Bug caught: a fixed 16 px text padding truncated short labels on compact buttons
+// ("New", "Clone" and "Delete" in the theme editor showed as "N...", "C...", "D...").
+TEST_F(MultiScoperButtonTest, PaddingGivesWayBeforeAShortLabelIsTruncated)
+{
+    MultiScoperButton clone(getThemeManager(), "Clone");
+    clone.setSize(54, 25);
+    EXPECT_FALSE(clone.isLabelTruncated());
+
+    MultiScoperButton tooLong(getThemeManager(), "Configuration");
+    tooLong.setSize(30, 25);
+    EXPECT_TRUE(tooLong.isLabelTruncated()) << "text wider than the button is still reported";
 }

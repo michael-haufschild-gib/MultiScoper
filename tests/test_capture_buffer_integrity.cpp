@@ -40,7 +40,7 @@ TEST_F(CaptureBufferIntegrityTest, MultipleWrapsPreserveExactSampleValues)
     std::vector<float> out(kBlock);
     ASSERT_EQ(buffer->readBlocking(out.data(), kBlock, 0), kBlock);
     for (int i = 0; i < kBlock; ++i)
-        EXPECT_NEAR(out[i], lastDC, 0.001f) << "Sample " << i << " wrong after wraps";
+        EXPECT_NEAR(out[static_cast<size_t>(i)], lastDC, 0.001f) << "Sample " << i << " wrong after wraps";
 }
 
 TEST_F(CaptureBufferIntegrityTest, StereoChannelSeparationAllSamples)
@@ -55,14 +55,15 @@ TEST_F(CaptureBufferIntegrityTest, StereoChannelSeparationAllSamples)
     }
     buffer->write(buf, CaptureFrameMetadata{});
 
-    std::vector<float> L(kN), R(kN);
+    std::vector<float> L(kN);
+    std::vector<float> R(kN);
     ASSERT_EQ(buffer->readBlocking(L.data(), kN, 0), kN);
     ASSERT_EQ(buffer->readBlocking(R.data(), kN, 1), kN);
 
     for (int i = 0; i < kN; ++i)
     {
-        EXPECT_NEAR(L[i], 0.3f, 0.001f) << "L[" << i << "] crosstalk";
-        EXPECT_NEAR(R[i], -0.4f, 0.001f) << "R[" << i << "] crosstalk";
+        EXPECT_NEAR(L[static_cast<size_t>(i)], 0.3f, 0.001f) << "L[" << i << "] crosstalk";
+        EXPECT_NEAR(R[static_cast<size_t>(i)], -0.4f, 0.001f) << "R[" << i << "] crosstalk";
     }
 }
 
@@ -76,13 +77,13 @@ TEST_F(CaptureBufferIntegrityTest, ClearProducesSilenceOnRead)
     EXPECT_EQ(buffer->readBlocking(out.data(), 512, 0), 0);
 
     // Write new data and verify no bleed-through
-    CaptureFrameMetadata m;
+    CaptureFrameMetadata const m;
     buffer->write(generateDC(100, 0.1f), m);
 
     std::vector<float> fresh(100);
     ASSERT_EQ(buffer->readBlocking(fresh.data(), 100, 0), 100);
     for (int i = 0; i < 100; ++i)
-        EXPECT_NEAR(fresh[i], 0.1f, 0.001f) << "Stale data at " << i;
+        EXPECT_NEAR(fresh[static_cast<size_t>(i)], 0.1f, 0.001f) << "Stale data at " << i;
 }
 
 TEST_F(CaptureBufferIntegrityTest, MetadataUpdatedByWrite)
@@ -94,7 +95,7 @@ TEST_F(CaptureBufferIntegrityTest, MetadataUpdatedByWrite)
     m.numSamples = 0;   // wrong — write should set
 
     buffer->write(generateDC(256, 0.5f), m);
-    auto ret = buffer->getLatestMetadata();
+    auto const ret = buffer->getLatestMetadata();
 
     EXPECT_EQ(ret.numSamples, 256);
     EXPECT_EQ(ret.numChannels, 2);
@@ -121,7 +122,7 @@ TEST_F(CaptureBufferIntegrityTest, PeakLevelAccurateAcrossRingWrap)
     peakBuf.setSample(0, kBlock / 2, 0.95f); // single spike
     buffer->write(peakBuf, CaptureFrameMetadata{});
 
-    float peak = buffer->getPeakLevel(0, kBlock);
+    float const peak = buffer->getPeakLevel(0, kBlock);
     EXPECT_NEAR(peak, 0.95f, 0.001f) << "Peak missed after ring wrap";
 }
 
@@ -131,7 +132,7 @@ TEST_F(CaptureBufferIntegrityTest, RMSAccurateForKnownSignal)
     constexpr float kLevel = 0.7f;
     buffer->write(generateDC(512, kLevel), CaptureFrameMetadata{});
 
-    float rms = buffer->getRMSLevel(0, 512);
+    float const rms = buffer->getRMSLevel(0, 512);
     EXPECT_NEAR(rms, kLevel, 0.001f) << "RMS of DC signal should equal the DC level";
 }
 
@@ -146,7 +147,7 @@ TEST_F(CaptureBufferIntegrityTest, PeakLevelAllNegativeSignal)
     }
     buffer->write(negBuf, CaptureFrameMetadata{});
 
-    float peak = buffer->getPeakLevel(0, 100);
+    float const peak = buffer->getPeakLevel(0, 100);
     EXPECT_NEAR(peak, 0.6f, 0.001f) << "Peak must use absolute value for negative signals";
 }
 
@@ -163,11 +164,12 @@ TEST_F(CaptureBufferIntegrityTest, WriteExcessChannelsCapsAtMax)
         for (int i = 0; i < 64; ++i)
             fourCh.setSample(ch, i, static_cast<float>(ch) * 0.25f);
 
-    CaptureFrameMetadata meta{};
+    CaptureFrameMetadata const meta{};
     buffer->write(fourCh, meta);
 
     // Only channels 0 and 1 should be stored
-    std::vector<float> ch0(64), ch1(64);
+    std::vector<float> ch0(64);
+    std::vector<float> ch1(64);
     ASSERT_EQ(buffer->readBlocking(ch0.data(), 64, 0), 64);
     ASSERT_EQ(buffer->readBlocking(ch1.data(), 64, 1), 64);
 
@@ -175,7 +177,7 @@ TEST_F(CaptureBufferIntegrityTest, WriteExcessChannelsCapsAtMax)
     EXPECT_NEAR(ch1[0], 0.25f, 0.001f); // channel 1: 1 * 0.25
 
     // Metadata should report capped channel count
-    auto retMeta = buffer->getLatestMetadata();
+    auto const retMeta = buffer->getLatestMetadata();
     EXPECT_EQ(retMeta.numChannels, 2);
 }
 
@@ -213,19 +215,19 @@ TEST_F(CaptureBufferIntegrityTest, AudioBufferReadCrossChannelConsistency)
     juce::AudioBuffer<float> stereo(2, kN);
     for (int i = 0; i < kN; ++i)
     {
-        float val = static_cast<float>(i) / static_cast<float>(kN);
+        float const val = static_cast<float>(i) / static_cast<float>(kN);
         stereo.setSample(0, i, val);
         stereo.setSample(1, i, 1.0f - val); // L + R = 1.0 at every sample
     }
     buffer->write(stereo, CaptureFrameMetadata{});
 
     juce::AudioBuffer<float> output(2, kN);
-    int read = buffer->readBlocking(output, kN);
+    int const read = buffer->readBlocking(output, kN);
     ASSERT_EQ(read, kN);
 
     for (int i = 0; i < kN; ++i)
     {
-        float sum = output.getSample(0, i) + output.getSample(1, i);
+        float const sum = output.getSample(0, i) + output.getSample(1, i);
         EXPECT_NEAR(sum, 1.0f, 0.001f) << "Cross-channel invariant violated at sample " << i
                                        << " (L=" << output.getSample(0, i) << " R=" << output.getSample(1, i) << ")";
     }

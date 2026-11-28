@@ -83,8 +83,8 @@ TEST_F(PaneDragStateEdgeTest, SetDropTargetOverwritesPreviousTarget)
 {
     state.startDrag(PaneId::generate(), 0, 0, {0, 0});
 
-    PaneId target1 = PaneId::generate();
-    PaneId target2 = PaneId::generate();
+    PaneId const target1 = PaneId::generate();
+    PaneId const target2 = PaneId::generate();
 
     state.setDropTarget(target1, 1, 0, true);
     EXPECT_EQ(state.dropTargetPaneId, target1);

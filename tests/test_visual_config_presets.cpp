@@ -26,8 +26,8 @@ TEST_F(VisualConfigPresetTest, SerializationRoundTrip)
     original.trails.enabled = true;
     original.trails.decay = 0.05f;
 
-    auto tree = original.toValueTree();
-    auto restored = VisualConfiguration::fromValueTree(tree);
+    auto const tree = original.toValueTree();
+    auto const restored = VisualConfiguration::fromValueTree(tree);
 
     EXPECT_EQ(restored.shaderType, original.shaderType);
     EXPECT_FLOAT_EQ(restored.compositeOpacity, original.compositeOpacity);
@@ -42,15 +42,15 @@ TEST_F(VisualConfigPresetTest, SerializationRoundTrip)
 
 TEST_F(VisualConfigPresetTest, DeserializeInvalidTree)
 {
-    juce::ValueTree invalidTree("WrongType");
-    auto config = VisualConfiguration::fromValueTree(invalidTree);
+    juce::ValueTree const invalidTree("WrongType");
+    auto const config = VisualConfiguration::fromValueTree(invalidTree);
     EXPECT_EQ(config.shaderType, ShaderType::Basic2D);
 }
 
 TEST_F(VisualConfigPresetTest, DeserializeEmptyTree)
 {
-    juce::ValueTree emptyTree;
-    auto config = VisualConfiguration::fromValueTree(emptyTree);
+    juce::ValueTree const emptyTree;
+    auto const config = VisualConfiguration::fromValueTree(emptyTree);
     EXPECT_EQ(config.shaderType, ShaderType::Basic2D);
 }
 
@@ -66,8 +66,8 @@ TEST_F(VisualConfigPresetTest, SerializationPreservesAllPostProcessing)
     original.chromaticAberration.enabled = true;
     original.tiltShift.enabled = true;
 
-    auto tree = original.toValueTree();
-    auto restored = VisualConfiguration::fromValueTree(tree);
+    auto const tree = original.toValueTree();
+    auto const restored = VisualConfiguration::fromValueTree(tree);
 
     EXPECT_TRUE(restored.bloom.enabled);
     EXPECT_TRUE(restored.radialBlur.enabled);
@@ -84,8 +84,8 @@ TEST_F(VisualConfigPresetTest, SerializationPreservesPresetId)
     VisualConfiguration original;
     original.presetId = "custom_preset_42";
 
-    auto tree = original.toValueTree();
-    auto restored = VisualConfiguration::fromValueTree(tree);
+    auto const tree = original.toValueTree();
+    auto const restored = VisualConfiguration::fromValueTree(tree);
 
     EXPECT_EQ(restored.presetId, original.presetId);
 }
@@ -102,8 +102,8 @@ TEST_F(VisualConfigPresetTest, SerializationPreservesColorGradeDetails)
     original.colorGrade.shadows = juce::Colour(0xFF112233);
     original.colorGrade.highlights = juce::Colour(0xFFAABBCC);
 
-    auto tree = original.toValueTree();
-    auto restored = VisualConfiguration::fromValueTree(tree);
+    auto const tree = original.toValueTree();
+    auto const restored = VisualConfiguration::fromValueTree(tree);
 
     EXPECT_FLOAT_EQ(restored.colorGrade.brightness, original.colorGrade.brightness);
     EXPECT_FLOAT_EQ(restored.colorGrade.contrast, original.colorGrade.contrast);
@@ -122,11 +122,11 @@ TEST_F(VisualConfigPresetTest, DeserializeWithNaNEffectParameters)
 
     juce::ValueTree bloomTree("Bloom");
     bloomTree.setProperty("enabled", true, nullptr);
-    bloomTree.setProperty("intensity", std::numeric_limits<float>::quiet_NaN(), nullptr);
-    bloomTree.setProperty("threshold", std::numeric_limits<float>::infinity(), nullptr);
+    bloomTree.setProperty("intensity", std::numeric_limits<double>::quiet_NaN(), nullptr);
+    bloomTree.setProperty("threshold", std::numeric_limits<double>::infinity(), nullptr);
     tree.addChild(bloomTree, -1, nullptr);
 
-    auto config = VisualConfiguration::fromValueTree(tree);
+    auto const config = VisualConfiguration::fromValueTree(tree);
 
     // All values should be finite after validation
     EXPECT_TRUE(std::isfinite(config.compositeOpacity));
@@ -142,7 +142,7 @@ TEST_F(VisualConfigPresetTest, DeserializeWithMissingChildNodes)
     tree.setProperty("compositeOpacity", 0.5f, nullptr);
     // No child nodes for Bloom, Trails, etc.
 
-    auto config = VisualConfiguration::fromValueTree(tree);
+    auto const config = VisualConfiguration::fromValueTree(tree);
 
     EXPECT_EQ(config.shaderType, ShaderType::NeonGlow);
     EXPECT_FLOAT_EQ(config.compositeOpacity, 0.5f);
@@ -162,12 +162,12 @@ TEST_F(VisualConfigPresetTest, SerializationIdempotencyAcrossMultipleRoundTrips)
     config.colorGrade.temperature = 0.31415f;
 
     // First round-trip
-    auto tree1 = config.toValueTree();
-    auto config2 = VisualConfiguration::fromValueTree(tree1);
+    auto const tree1 = config.toValueTree();
+    auto const config2 = VisualConfiguration::fromValueTree(tree1);
 
     // Second round-trip
-    auto tree2 = config2.toValueTree();
-    auto config3 = VisualConfiguration::fromValueTree(tree2);
+    auto const tree2 = config2.toValueTree();
+    auto const config3 = VisualConfiguration::fromValueTree(tree2);
 
     EXPECT_FLOAT_EQ(config.bloom.intensity, config3.bloom.intensity);
     EXPECT_FLOAT_EQ(config.colorGrade.temperature, config3.colorGrade.temperature);
@@ -175,7 +175,7 @@ TEST_F(VisualConfigPresetTest, SerializationIdempotencyAcrossMultipleRoundTrips)
 
 TEST_F(VisualConfigPresetTest, GetAvailablePresets)
 {
-    auto presets = VisualConfiguration::getAvailablePresets();
+    auto const presets = VisualConfiguration::getAvailablePresets();
 
     EXPECT_FALSE(presets.empty());
 

@@ -35,14 +35,14 @@ TEST_F(StatePersistenceLoadTest, InvalidXmlHandling)
 TEST_F(StatePersistenceLoadTest, XmlWithMissingChildNodes)
 {
     // Valid MultiScoperState but missing all child nodes
-    juce::String minimalXml = "<MultiScoperState version=\"3\"/>";
+    juce::String const minimalXml = "<MultiScoperState version=\"3\"/>";
     EXPECT_TRUE(state->fromXmlString(minimalXml));
 
     // Should have empty oscillators
     EXPECT_TRUE(state->getOscillators().empty());
 
     // Adding oscillator should still work (creates Oscillators node)
-    auto osc = OscillatorBuilder().withName("Test").build();
+    auto const osc = OscillatorBuilder().withName("Test").build();
     state->addOscillator(osc);
     EXPECT_EQ(state->getOscillators().size(), 1);
 }
@@ -71,7 +71,7 @@ TEST_F(StatePersistenceLoadTest, SetColumnLayoutAfterMissingChildNodesCreatesLay
 TEST_F(StatePersistenceLoadTest, XmlWithPartialChildNodes)
 {
     // Has Oscillators but missing Layout and Theme
-    juce::String partialXml = R"(
+    juce::String const partialXml = R"(
         <MultiScoperState version="3">
             <Oscillators/>
         </MultiScoperState>
@@ -86,7 +86,7 @@ TEST_F(StatePersistenceLoadTest, XmlWithPartialChildNodes)
 TEST_F(StatePersistenceLoadTest, CorruptedOscillatorDataRecovery)
 {
     // Oscillator with invalid/missing properties
-    juce::String xmlWithBadOsc = R"(
+    juce::String const xmlWithBadOsc = R"(
         <MultiScoperState version="3">
             <Oscillators>
                 <Oscillator/>
@@ -97,21 +97,21 @@ TEST_F(StatePersistenceLoadTest, CorruptedOscillatorDataRecovery)
     EXPECT_TRUE(state->fromXmlString(xmlWithBadOsc));
 
     // Should load what it can
-    auto oscillators = state->getOscillators();
+    auto const oscillators = state->getOscillators();
     EXPECT_GE(oscillators.size(), 1);
 }
 
 // Test: Construct from valid XML
 TEST_F(StatePersistenceLoadTest, ConstructFromValidXml)
 {
-    juce::String xml = R"(
+    juce::String const xml = R"(
         <MultiScoperState version="3">
             <Oscillators/>
             <Theme themeName="Constructed Theme"/>
         </MultiScoperState>
     )";
 
-    MultiScoperState state(xml);
+    MultiScoperState const state(xml);
 
     EXPECT_EQ(state.getThemeName(), "Constructed Theme");
 }
@@ -119,7 +119,7 @@ TEST_F(StatePersistenceLoadTest, ConstructFromValidXml)
 // Test: Construct from invalid XML
 TEST_F(StatePersistenceLoadTest, ConstructFromInvalidXml)
 {
-    MultiScoperState state("invalid xml content");
+    MultiScoperState const state("invalid xml content");
 
     // Should have default state
     EXPECT_EQ(state.getSchemaVersion(), MultiScoperState::CURRENT_SCHEMA_VERSION);
@@ -129,7 +129,7 @@ TEST_F(StatePersistenceLoadTest, ConstructFromInvalidXml)
 // Test: Construct from empty string
 TEST_F(StatePersistenceLoadTest, ConstructFromEmptyString)
 {
-    MultiScoperState state("");
+    MultiScoperState const state("");
 
     // Should have default state
     EXPECT_EQ(state.getSchemaVersion(), MultiScoperState::CURRENT_SCHEMA_VERSION);
@@ -149,7 +149,6 @@ TEST_F(StatePersistenceLoadTest, SidebarDefaults)
 {
     EXPECT_EQ(state->getSidebarWidth(), 300);
     EXPECT_FALSE(state->isSidebarCollapsed());
-    EXPECT_TRUE(state->isStatusBarVisible());
 }
 
 // Note: GlobalPreferences tests are in test_global_preferences.cpp

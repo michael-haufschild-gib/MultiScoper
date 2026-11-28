@@ -20,8 +20,8 @@ protected:
 // Test: Oscillator ID generation
 TEST_F(OscillatorCoreTest, IdGeneration)
 {
-    Oscillator osc1;
-    Oscillator osc2;
+    Oscillator const osc1;
+    Oscillator const osc2;
 
     EXPECT_TRUE(osc1.getId().isValid());
     EXPECT_TRUE(osc2.getId().isValid());
@@ -31,13 +31,12 @@ TEST_F(OscillatorCoreTest, IdGeneration)
 // Test: Default values
 TEST_F(OscillatorCoreTest, DefaultValues)
 {
-    Oscillator osc;
+    Oscillator const osc;
 
     EXPECT_EQ(osc.getProcessingMode(), ProcessingMode::FullStereo);
     EXPECT_TRUE(osc.isVisible());
     EXPECT_EQ(osc.getOpacity(), 1.0f);
     EXPECT_EQ(osc.getOrderIndex(), 0);
-    EXPECT_EQ(osc.getShaderId(), "basic");
     EXPECT_EQ(osc.getVisualPresetId(), "default");
 }
 
@@ -46,7 +45,7 @@ TEST_F(OscillatorCoreTest, SettersAndGetters)
 {
     Oscillator osc;
 
-    SourceId sourceId = SourceId::generate();
+    SourceId const sourceId = SourceId::generate();
     osc.setSourceId(sourceId);
     EXPECT_EQ(osc.getSourceId(), sourceId);
 
@@ -65,7 +64,7 @@ TEST_F(OscillatorCoreTest, SettersAndGetters)
     osc.setName("Test Oscillator");
     EXPECT_EQ(osc.getName(), "Test Oscillator");
 
-    PaneId paneId = PaneId::generate();
+    PaneId const paneId = PaneId::generate();
     osc.setPaneId(paneId);
     EXPECT_EQ(osc.getPaneId(), paneId);
 
@@ -99,7 +98,7 @@ TEST_F(OscillatorCoreTest, NonFiniteDisplayValuesFallbackToDefaults)
     state.setProperty("opacity", std::numeric_limits<float>::quiet_NaN(), nullptr);
     state.setProperty("lineWidth", std::numeric_limits<float>::quiet_NaN(), nullptr);
 
-    Oscillator restored(state);
+    Oscillator const restored(state);
     EXPECT_TRUE(std::isfinite(restored.getOpacity()));
     EXPECT_TRUE(std::isfinite(restored.getLineWidth()));
     EXPECT_FLOAT_EQ(restored.getOpacity(), 1.0f);
@@ -113,7 +112,7 @@ TEST_F(OscillatorCoreTest, EffectiveColour)
     osc.setColour(juce::Colour(0xFF00FF00));
     osc.setOpacity(0.5f);
 
-    auto effective = osc.getEffectiveColour();
+    auto const effective = osc.getEffectiveColour();
     EXPECT_EQ(effective.getRed(), 0);
     EXPECT_EQ(effective.getGreen(), 255);
     EXPECT_EQ(effective.getBlue(), 0);
@@ -133,9 +132,9 @@ TEST_F(OscillatorCoreTest, SerializationRoundTrip)
     original.setVisible(false);
     original.setName("Test");
 
-    auto valueTree = original.toValueTree();
+    auto const valueTree = original.toValueTree();
 
-    Oscillator restored(valueTree);
+    Oscillator const restored(valueTree);
 
     EXPECT_EQ(restored.getSourceId(), original.getSourceId());
     EXPECT_EQ(restored.getProcessingMode(), original.getProcessingMode());
@@ -157,7 +156,7 @@ TEST_F(OscillatorCoreTest, SchemaV1Migration)
     v1State.setProperty("sourceId", "source-123", nullptr);
     v1State.setProperty("processingMode", "Mono", nullptr);
 
-    Oscillator osc(v1State);
+    Oscillator const osc(v1State);
 
     // With valid sourceId, should migrate to ACTIVE state
     EXPECT_EQ(osc.getState(), OscillatorState::ACTIVE);
@@ -171,7 +170,7 @@ TEST_F(OscillatorCoreTest, SchemaV1MigrationNoSource)
     v1State.setProperty("sourceId", "", nullptr);
     v1State.setProperty("processingMode", "Mono", nullptr);
 
-    Oscillator osc(v1State);
+    Oscillator const osc(v1State);
 
     // With empty sourceId, should migrate to NO_SOURCE state
     EXPECT_EQ(osc.getState(), OscillatorState::NO_SOURCE);
@@ -184,7 +183,7 @@ TEST_F(OscillatorCoreTest, DeserializeWrongType)
     wrongType.setProperty("id", "test-id", nullptr);
 
     Oscillator osc;
-    OscillatorId originalId = osc.getId();
+    OscillatorId const originalId = osc.getId();
     osc.fromValueTree(wrongType);
 
     // Should not load from wrong type
@@ -193,10 +192,10 @@ TEST_F(OscillatorCoreTest, DeserializeWrongType)
 
 TEST_F(OscillatorCoreTest, DeserializeWithMissingProperties)
 {
-    juce::ValueTree minimal("Oscillator");
+    juce::ValueTree const minimal("Oscillator");
     // Only has the type, no properties
 
-    Oscillator osc(minimal);
+    Oscillator const osc(minimal);
 
     // Should have defaults
     EXPECT_EQ(osc.getProcessingMode(), ProcessingMode::FullStereo);
@@ -227,7 +226,7 @@ TEST_F(OscillatorCoreTest, DeserializeWithOutOfRangeValues)
     state.setProperty("lineWidth", 1000.0f, nullptr);
     state.setProperty("opacity", 5.0f, nullptr);
 
-    Oscillator osc(state);
+    Oscillator const osc(state);
 
     // Values should be clamped
     EXPECT_EQ(osc.getLineWidth(), Oscillator::MAX_LINE_WIDTH);
@@ -241,7 +240,7 @@ TEST_F(OscillatorCoreTest, DeserializeInvalidStateValueRecoversFromSourceId)
     state.setProperty("sourceId", "source-123", nullptr);
     state.setProperty("oscillatorState", 999, nullptr); // invalid enum value
 
-    Oscillator osc(state);
+    Oscillator const osc(state);
 
     EXPECT_EQ(osc.getState(), OscillatorState::ACTIVE);
     EXPECT_TRUE(osc.hasSource());
@@ -254,7 +253,7 @@ TEST_F(OscillatorCoreTest, DeserializeActiveStateWithoutSourceNormalizesToNoSour
     state.setProperty("sourceId", "", nullptr);
     state.setProperty("oscillatorState", static_cast<int>(OscillatorState::ACTIVE), nullptr);
 
-    Oscillator osc(state);
+    Oscillator const osc(state);
 
     EXPECT_EQ(osc.getState(), OscillatorState::NO_SOURCE);
     EXPECT_TRUE(osc.isNoSource());
@@ -268,7 +267,7 @@ TEST_F(OscillatorCoreTest, DeserializeNoSourceStateWithSourceNormalizesToActive)
     state.setProperty("sourceId", "source-123", nullptr);
     state.setProperty("oscillatorState", static_cast<int>(OscillatorState::NO_SOURCE), nullptr);
 
-    Oscillator osc(state);
+    Oscillator const osc(state);
 
     EXPECT_EQ(osc.getState(), OscillatorState::ACTIVE);
     EXPECT_TRUE(osc.hasSource());
@@ -292,15 +291,15 @@ TEST_F(OscillatorCoreTest, ExtremeOrderIndexLarge)
 // Test: Invalid OscillatorId handling
 TEST_F(OscillatorCoreTest, InvalidOscillatorId)
 {
-    OscillatorId invalid = OscillatorId::invalid();
+    OscillatorId const invalid = OscillatorId::invalid();
     EXPECT_FALSE(invalid.isValid());
     EXPECT_TRUE(invalid.id.isEmpty());
 }
 
 TEST_F(OscillatorCoreTest, OscillatorIdEquality)
 {
-    OscillatorId id1 = OscillatorId::generate();
-    OscillatorId id2 = OscillatorId::generate();
+    OscillatorId const id1 = OscillatorId::generate();
+    OscillatorId const id2 = OscillatorId::generate();
     OscillatorId id1Copy;
     id1Copy.id = id1.id;
 
@@ -320,6 +319,29 @@ TEST_F(OscillatorCoreTest, NameMaxLength)
 
     osc.setName(longName);
     EXPECT_EQ(osc.getName().length(), Oscillator::MAX_NAME_LENGTH);
+}
+
+// Names reach the product from API calls and hand-edited sessions as well as typing,
+// and every place that shows one is a single-line label or text field.
+TEST_F(OscillatorCoreTest, NameIsStoredAsOneLine)
+{
+    Oscillator osc;
+    osc.setName("line1\nline2\r\nline3\tend");
+    EXPECT_EQ(osc.getName(), "line1 line2 line3 end") << "each run of control characters becomes one space";
+
+    osc.setName("  A & <B> \"C\"  ");
+    EXPECT_EQ(osc.getName(), "  A & <B> \"C\"  ") << "printable text, spacing included, is kept";
+}
+
+TEST_F(OscillatorCoreTest, RestoredNameIsOneLineAndWithinTheLengthLimit)
+{
+    juce::ValueTree state("Oscillator");
+    state.setProperty(StateIds::Name, "Kick\nSnare " + juce::String::repeatedString("X", 40), nullptr);
+
+    Oscillator const osc(state);
+
+    EXPECT_EQ(osc.getName().length(), Oscillator::MAX_NAME_LENGTH);
+    EXPECT_TRUE(osc.getName().startsWith("Kick Snare X"));
 }
 
 TEST_F(OscillatorCoreTest, NameMinLength)
@@ -348,7 +370,7 @@ TEST_F(OscillatorCoreTest, NameExactlyMaxLength)
 // Test: TimeWindow optional handling
 TEST_F(OscillatorCoreTest, TimeWindowDefault)
 {
-    Oscillator osc;
+    Oscillator const osc;
     EXPECT_FALSE(osc.getTimeWindow().has_value());
 }
 
@@ -375,8 +397,8 @@ TEST_F(OscillatorCoreTest, TimeWindowSerializationRoundTrip)
     Oscillator original;
     original.setTimeWindow(2.5f);
 
-    auto valueTree = original.toValueTree();
-    Oscillator restored(valueTree);
+    auto const valueTree = original.toValueTree();
+    Oscillator const restored(valueTree);
 
     EXPECT_TRUE(restored.getTimeWindow().has_value());
     EXPECT_FLOAT_EQ(restored.getTimeWindow().value(), 2.5f);
@@ -384,11 +406,11 @@ TEST_F(OscillatorCoreTest, TimeWindowSerializationRoundTrip)
 
 TEST_F(OscillatorCoreTest, TimeWindowNullSerializationRoundTrip)
 {
-    Oscillator original;
+    Oscillator const original;
     // TimeWindow is not set (nullopt)
 
-    auto valueTree = original.toValueTree();
-    Oscillator restored(valueTree);
+    auto const valueTree = original.toValueTree();
+    Oscillator const restored(valueTree);
 
     EXPECT_FALSE(restored.getTimeWindow().has_value());
 }
@@ -397,7 +419,7 @@ TEST_F(OscillatorCoreTest, TimeWindowNullSerializationRoundTrip)
 TEST_F(OscillatorCoreTest, ClearSource)
 {
     Oscillator osc;
-    SourceId sourceId = SourceId::generate();
+    SourceId const sourceId = SourceId::generate();
     osc.setSourceId(sourceId);
 
     EXPECT_TRUE(osc.hasSource());
@@ -443,12 +465,12 @@ TEST_F(OscillatorCoreTest, ClearSourcePreservesConfiguration)
 // Test: Hash functions for IDs
 TEST_F(OscillatorCoreTest, OscillatorIdHash)
 {
-    OscillatorIdHash hasher;
-    OscillatorId id1 = OscillatorId::generate();
-    OscillatorId id2 = OscillatorId::generate();
+    OscillatorIdHash const hasher;
+    OscillatorId const id1 = OscillatorId::generate();
+    OscillatorId const id2 = OscillatorId::generate();
 
-    size_t hash1 = hasher(id1);
-    size_t hash2 = hasher(id2);
+    size_t const hash1 = hasher(id1);
+    size_t const hash2 = hasher(id2);
 
     // Hashes should be different (with very high probability)
     EXPECT_NE(hash1, hash2);

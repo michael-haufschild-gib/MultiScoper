@@ -6,6 +6,7 @@
 #include "core/SharedCaptureBuffer.h"
 
 #include "helpers/AudioBufferBuilder.h"
+#include "helpers/ConcurrentCapture.h"
 
 #include <atomic>
 #include <cmath>
@@ -35,16 +36,17 @@ TEST_F(CaptureBufferConcurrentTest, TryLockDropsWriteUnderContention)
     // Each thread runs a fixed iteration count instead of sleeping.
     // The w1/w2 counters track attempts (write() returns immediately on lock failure).
     constexpr int kIterations = 500;
-    std::atomic<int> w1{0}, w2{0};
+    std::atomic<int> w1{0};
+    std::atomic<int> w2{0};
 
-    std::thread writer1([&]() {
+    std::thread writer1([&] {
         for (int i = 0; i < kIterations; ++i)
         {
             buffer->write(generateDCBuffer(64, 0.3f), CaptureFrameMetadata{}, true);
             w1.fetch_add(1, std::memory_order_relaxed);
         }
     });
-    std::thread writer2([&]() {
+    std::thread writer2([&] {
         for (int i = 0; i < kIterations; ++i)
         {
             buffer->write(generateDCBuffer(64, 0.7f), CaptureFrameMetadata{}, true);
@@ -69,18 +71,18 @@ TEST_F(CaptureBufferConcurrentTest, OversizedWriteUnderConcurrency)
     // Seed the buffer so reader has data from the start
     buffer->write(generateDCBuffer(256, 0.42f), CaptureFrameMetadata{});
 
-    std::thread writer([&]() {
+    std::thread writer([&] {
         while (running.load(std::memory_order_relaxed))
         {
             buffer->write(generateDCBuffer(256, 0.42f), CaptureFrameMetadata{});
             wc.fetch_add(1, std::memory_order_relaxed);
         }
     });
-    std::thread reader([&]() {
+    std::thread reader([&] {
         std::vector<float> out(128);
         for (int i = 0; i < kReaderIterations; ++i)
         {
-            int n = buffer->readBlocking(out.data(), 128, 0);
+            int const n = buffer->readBlocking(out.data(), 128, 0);
             for (int j = 0; j < n; ++j)
                 EXPECT_NEAR(out[static_cast<size_t>(j)], 0.42f, 0.001f);
         }
@@ -95,54 +97,20 @@ TEST_F(CaptureBufferConcurrentTest, OversizedWriteUnderConcurrency)
 TEST_F(CaptureBufferConcurrentTest, StereoChannelConsistency)
 {
     constexpr int kBlock = 64;
-    constexpr int kReaderIterations = 500;
-    std::atomic<bool> running{true};
-    std::atomic<int> wc{0}, mismatch{0};
-
+    constexpr int kReads = 500;
     buffer->write(generateDCBuffer(kBlock, 0.5f), CaptureFrameMetadata{});
+    DcBlockWriter writer(*buffer, kBlock, 500, 0.002f);
 
-    std::thread writer([&]() {
-        int i = 0;
-        while (running.load(std::memory_order_relaxed))
-        {
-            float dc = static_cast<float>(i % 500) * 0.002f;
-            juce::AudioBuffer<float> buf(2, kBlock);
-            for (int s = 0; s < kBlock; ++s)
-            {
-                buf.setSample(0, s, dc);
-                buf.setSample(1, s, dc);
-            }
-            buffer->write(buf, CaptureFrameMetadata{});
-            wc.fetch_add(1, std::memory_order_relaxed);
-            ++i;
-        }
-    });
+    // The AudioBuffer overload reads both channels within one epoch check
+    int mismatched = 0;
+    juce::AudioBuffer<float> out(2, kBlock);
+    for (int i = 0; i < kReads; ++i)
+        if (buffer->readBlocking(out, kBlock) == kBlock && !channelsMatch(out, 0.001f))
+            ++mismatched;
+    writer.stop();
 
-    // AudioBuffer overload reads both channels within one epoch check
-    std::thread reader([&]() {
-        juce::AudioBuffer<float> out(2, kBlock);
-        for (int i = 0; i < kReaderIterations; ++i)
-        {
-            if (buffer->readBlocking(out, kBlock) == kBlock)
-            {
-                for (int s = 0; s < kBlock; ++s)
-                {
-                    if (std::abs(out.getSample(0, s) - out.getSample(1, s)) > 0.001f)
-                    {
-                        mismatch.fetch_add(1, std::memory_order_relaxed);
-                        break;
-                    }
-                }
-            }
-        }
-    });
-
-    reader.join();
-    running.store(false, std::memory_order_relaxed);
-    writer.join();
-
-    EXPECT_GT(wc.load(), 10);
-    EXPECT_EQ(mismatch.load(), 0) << "Stereo channels were desynchronized";
+    EXPECT_GT(writer.blocksWritten(), 10);
+    EXPECT_EQ(mismatched, 0) << "Stereo channels were desynchronized";
 }
 
 TEST_F(CaptureBufferConcurrentTest, AnalysisMethodsReturnValidResults)
@@ -153,10 +121,11 @@ TEST_F(CaptureBufferConcurrentTest, AnalysisMethodsReturnValidResults)
 
     constexpr int kTargetIterations = 500;
     std::atomic<bool> running{true};
-    std::atomic<int> wc{0}, invalid{0};
+    std::atomic<int> wc{0};
+    std::atomic<int> invalid{0};
     std::atomic<int> analysisCompleted{0};
 
-    std::thread writer([&]() {
+    std::thread writer([&] {
         while (running.load(std::memory_order_relaxed))
         {
             buffer->write(generateDCBuffer(128, 0.5f), CaptureFrameMetadata{});
@@ -166,11 +135,11 @@ TEST_F(CaptureBufferConcurrentTest, AnalysisMethodsReturnValidResults)
 
     // Iteration-based: run a fixed number of analysis rounds instead of
     // relying on wall-clock time which varies under CI load.
-    std::thread analyzer([&]() {
+    std::thread analyzer([&] {
         for (int i = 0; i < kTargetIterations; ++i)
         {
-            float peak = buffer->getPeakLevel(0, 64);
-            float rms = buffer->getRMSLevel(0, 64);
+            float const peak = buffer->getPeakLevel(0, 64);
+            float const rms = buffer->getRMSLevel(0, 64);
             // Each method independently validates its epoch, so peak and rms
             // may come from different snapshots. Only check individual validity.
             if (peak < 0.0f || !std::isfinite(peak))

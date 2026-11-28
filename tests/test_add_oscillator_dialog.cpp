@@ -6,13 +6,34 @@
 
 #include "core/Oscillator.h"
 #include "core/Pane.h"
-#include "core/Source.h"
+#include "core/SourceId.h"
+#include "ui/components/MultiScoperButton.h"
+#include "ui/components/MultiScoperDropdown.h"
+#include "ui/components/MultiScoperTextField.h"
 #include "ui/dialogs/AddOscillatorDialog.h"
 #include "ui/theme/ThemeManager.h"
 
 #include <gtest/gtest.h>
+#include <optional>
 
 using namespace multiscoper;
+
+namespace
+{
+/// The dialog's child with this test id, as T.
+template <typename T>
+T* findPart(juce::Component& root, const juce::String& testId)
+{
+    for (auto* child : root.getChildren())
+    {
+        if (auto const* support = dynamic_cast<TestIdSupport const*>(child); support && support->getTestId() == testId)
+            return dynamic_cast<T*>(child);
+        if (auto* found = findPart<T>(*child, testId))
+            return found;
+    }
+    return nullptr;
+}
+} // namespace
 
 class AddOscillatorDialogTest : public ::testing::Test
 {
@@ -67,7 +88,7 @@ protected:
 
     void TearDown() override
     {
-        dialog_.reset();
+        dialog_ = nullptr;
         themeManager_.reset();
     }
 
@@ -99,7 +120,7 @@ TEST_F(AddOscillatorDialogTest, DialogHasValidPreferredDimensions)
 // The test ID would be set when running with the test harness
 TEST_F(AddOscillatorDialogTest, DialogHasTestIdSupport)
 {
-    auto testId = dialog_->getTestId();
+    auto const testId = dialog_->getTestId();
     // In unit tests MULTISCOPER_REGISTER_TEST_ID is a no-op, so testId is empty
     // Verify the method returns without error and dimensions are valid
     EXPECT_GT(dialog_->getPreferredWidth(), 0);
@@ -115,7 +136,7 @@ TEST_F(AddOscillatorDialogTest, DialogCanBeReset)
     setupDialogWithCallback([&callbackCount](const AddOscillatorDialog::Result&) { callbackCount++; });
 
     // Reset
-    dialog_->reset();
+    (*dialog_).reset();
 
     // Set up again
     setupDialogWithCallback([&callbackCount](const AddOscillatorDialog::Result&) { callbackCount++; });
@@ -124,14 +145,54 @@ TEST_F(AddOscillatorDialogTest, DialogCanBeReset)
     EXPECT_EQ(callbackCount, 0);
 }
 
-// Test: Dialog source list contains expected sources
-TEST_F(AddOscillatorDialogTest, SourcesPopulatedCorrectly)
+TEST_F(AddOscillatorDialogTest, ListsEverySourceByName)
 {
     setupDialogWithCallback([](const AddOscillatorDialog::Result&) {});
 
-    // Verify we passed 3 sources
-    EXPECT_EQ(testSources_.size(), 3u);
-    // No crash means sources were accepted
+    auto* sources = findPart<MultiScoperDropdown>(*dialog_, "addOscillatorDialog_sourceDropdown");
+    ASSERT_NE(sources, nullptr);
+    ASSERT_EQ(sources->getNumItems(), 3);
+    EXPECT_EQ(sources->getItem(0).label, "Track 1");
+    EXPECT_EQ(sources->getItem(2).label, "Bass");
+    EXPECT_EQ(sources->getSelectedIndex(), -1) << "with no suggestion the user picks the source";
+}
+
+// Bug caught: the dialog always opened on "Select source...", although the track the plugin sits
+// on is the usual choice; OK then only said "Please select a source."
+TEST_F(AddOscillatorDialogTest, OpensOnTheSuggestedSourceSoOkAddsItAtOnce)
+{
+    std::optional<AddOscillatorDialog::Result> added;
+    dialog_->setData(testSources_, testPanes_, SourceId{"source_3"});
+    dialog_->setOnComplete([&added](const AddOscillatorDialog::Result& result) { added = result; });
+
+    auto* sources = findPart<MultiScoperDropdown>(*dialog_, "addOscillatorDialog_sourceDropdown");
+    auto* name = findPart<MultiScoperTextField>(*dialog_, "addOscillatorDialog_nameField");
+    ASSERT_NE(sources, nullptr);
+    ASSERT_NE(name, nullptr);
+    EXPECT_EQ(sources->getSelectedIndex(), 2);
+    EXPECT_EQ(name->getText(), "Bass") << "the name follows the source, as when picked by hand";
+
+    auto* ok = findPart<MultiScoperButton>(*dialog_, "addOscillatorDialog_okBtn");
+    ASSERT_NE(ok, nullptr);
+    ok->triggerClick();
+    ASSERT_TRUE(added.has_value());
+    EXPECT_EQ(added->sourceId, SourceId{"source_3"});
+    EXPECT_EQ(added->name, "Bass");
+}
+
+TEST_F(AddOscillatorDialogTest, ASuggestionThatIsNotListedLeavesTheChoiceOpen)
+{
+    std::optional<AddOscillatorDialog::Result> added;
+    dialog_->setData(testSources_, testPanes_, SourceId{"gone"});
+    dialog_->setOnComplete([&added](const AddOscillatorDialog::Result& result) { added = result; });
+
+    auto* sources = findPart<MultiScoperDropdown>(*dialog_, "addOscillatorDialog_sourceDropdown");
+    ASSERT_NE(sources, nullptr);
+    EXPECT_EQ(sources->getSelectedIndex(), -1);
+    auto* ok = findPart<MultiScoperButton>(*dialog_, "addOscillatorDialog_okBtn");
+    ASSERT_NE(ok, nullptr);
+    ok->triggerClick();
+    EXPECT_FALSE(added.has_value()) << "OK without a source adds nothing";
 }
 
 // Test: Dialog pane list contains expected panes plus "New pane" option
@@ -159,7 +220,7 @@ TEST_F(AddOscillatorDialogTest, ThemeChangesApplied)
 // Test: Dialog handles empty sources list
 TEST_F(AddOscillatorDialogTest, HandlesEmptySourcesList)
 {
-    std::vector<SourceInfo> emptySources;
+    std::vector<SourceInfo> const emptySources;
 
     dialog_->setData(emptySources, testPanes_);
 
@@ -171,7 +232,7 @@ TEST_F(AddOscillatorDialogTest, HandlesEmptySourcesList)
 // Test: Dialog handles empty panes list
 TEST_F(AddOscillatorDialogTest, HandlesEmptyPanesList)
 {
-    std::vector<Pane> emptyPanes;
+    std::vector<Pane> const emptyPanes;
 
     dialog_->setData(testSources_, emptyPanes);
 
@@ -183,7 +244,7 @@ TEST_F(AddOscillatorDialogTest, HandlesEmptyPanesList)
 // Test: Result struct has correct default values
 TEST_F(AddOscillatorDialogTest, ResultStructDefaults)
 {
-    AddOscillatorDialog::Result result;
+    AddOscillatorDialog::Result const result;
 
     // Verify default values
     EXPECT_TRUE(result.sourceId.id.isEmpty());
@@ -199,7 +260,7 @@ TEST_F(AddOscillatorDialogTest, PaintDoesNotCrash)
 {
     setupDialogWithCallback([](const AddOscillatorDialog::Result&) {});
 
-    juce::Image image(juce::Image::ARGB, 400, 500, true);
+    juce::Image const image(juce::Image::ARGB, 400, 500, true);
     juce::Graphics g(image);
 
     dialog_->paint(g);
@@ -257,10 +318,11 @@ TEST_F(AddOscillatorDialogTest, CancelCallbackCalled)
     bool cancelCalled = false;
 
     dialog_->setData(testSources_, testPanes_);
-    dialog_->setOnCancel([&cancelCalled]() { cancelCalled = true; });
+    dialog_->setOnCancel([&cancelCalled] { cancelCalled = true; });
 
-    // The cancel callback would be triggered by the cancel button click
-    // We can't easily simulate that without more test infrastructure
-    // but we verify the callback can be set
-    EXPECT_FALSE(cancelCalled); // Not called yet
+    auto* cancel = findPart<MultiScoperButton>(*dialog_, "addOscillatorDialog_cancelBtn");
+    ASSERT_NE(cancel, nullptr);
+    EXPECT_FALSE(cancelCalled);
+    cancel->triggerClick();
+    EXPECT_TRUE(cancelCalled);
 }

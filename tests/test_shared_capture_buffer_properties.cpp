@@ -143,7 +143,7 @@ RC_GTEST_PROP(SharedCaptureBufferProperties, ChannelsAreIndependent, ())
     // the property actually detects cross-channel contamination.
     for (std::size_t i = 0; i < n; ++i)
     {
-        if (rightSeq[i] == leftSeq[i])
+        if (juce::exactlyEqual(rightSeq[i], leftSeq[i]))
             rightSeq[i] = leftSeq[i] + 0.5f;
     }
 

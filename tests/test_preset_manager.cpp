@@ -32,7 +32,7 @@ protected:
 
 TEST_F(PresetManagerTest, BuiltInPresetsAvailable)
 {
-    auto presets = manager_->getAvailablePresets();
+    auto const presets = manager_->getAvailablePresets();
 
     ASSERT_GE(presets.size(), 2u);
 
@@ -52,10 +52,11 @@ TEST_F(PresetManagerTest, BuiltInPresetsAvailable)
 
 TEST_F(PresetManagerTest, LoadBuiltInPreset)
 {
-    auto config = manager_->loadPreset("vector_scope");
+    auto const config = manager_->loadPreset("vector_scope");
     EXPECT_TRUE(config.bloom.enabled);
-    EXPECT_TRUE(config.trails.enabled);
     EXPECT_TRUE(config.filmGrain.enabled);
+    EXPECT_TRUE(config.colorGrade.enabled);
+    EXPECT_FALSE(config.trails.enabled) << "persistence smears a rolling display into a solid block";
 }
 
 TEST_F(PresetManagerTest, SaveAndLoadUserPreset)
@@ -68,7 +69,7 @@ TEST_F(PresetManagerTest, SaveAndLoadUserPreset)
     ASSERT_TRUE(id.has_value());
     EXPECT_EQ(*id, "user_my_custom_preset");
 
-    auto presets = manager_->getAvailablePresets();
+    auto const presets = manager_->getAvailablePresets();
     bool found = false;
     for (const auto& p : presets)
     {
@@ -80,7 +81,7 @@ TEST_F(PresetManagerTest, SaveAndLoadUserPreset)
     }
     EXPECT_TRUE(found);
 
-    auto loaded = manager_->loadPreset(*id);
+    auto const loaded = manager_->loadPreset(*id);
     EXPECT_EQ(loaded.shaderType, ShaderType::NeonGlow);
     EXPECT_TRUE(loaded.bloom.enabled);
     EXPECT_FLOAT_EQ(loaded.bloom.intensity, 1.8f);
@@ -113,7 +114,7 @@ TEST_F(PresetManagerTest, ExportAndImportPreset)
     auto id = manager_->saveUserPreset("Exportable", config);
     ASSERT_TRUE(id.has_value());
 
-    auto exportFile = tempDir_.getChildFile("test_export.oscpreset");
+    auto const exportFile = tempDir_.getChildFile("test_export.oscpreset");
     ASSERT_TRUE(manager_->exportPreset(*id, exportFile));
     EXPECT_TRUE(exportFile.existsAsFile());
 
@@ -123,7 +124,7 @@ TEST_F(PresetManagerTest, ExportAndImportPreset)
     ASSERT_TRUE(manager_->importPreset(exportFile));
     EXPECT_TRUE(manager_->isUserPreset(*id));
 
-    auto loaded = manager_->loadPreset(*id);
+    auto const loaded = manager_->loadPreset(*id);
     EXPECT_EQ(loaded.shaderType, ShaderType::DualOutline);
     EXPECT_TRUE(loaded.chromaticAberration.enabled);
     EXPECT_FLOAT_EQ(loaded.chromaticAberration.intensity, 0.015f);
@@ -133,7 +134,7 @@ TEST_F(PresetManagerTest, ExportAndImportPreset)
 
 TEST_F(PresetManagerTest, SaveEmptyNameFails)
 {
-    VisualConfiguration config;
+    VisualConfiguration const config;
     EXPECT_FALSE(manager_->saveUserPreset("", config).has_value());
 }
 
@@ -148,14 +149,14 @@ TEST_F(PresetManagerTest, RenameUserPreset)
     EXPECT_FALSE(manager_->isUserPreset(*id));
     EXPECT_TRUE(manager_->isUserPreset("user_newname"));
 
-    auto loaded = manager_->loadPreset("user_newname");
+    auto const loaded = manager_->loadPreset("user_newname");
     EXPECT_EQ(loaded.shaderType, ShaderType::GradientFill);
 }
 
 TEST_F(PresetManagerTest, RenameRefusesExistingTarget)
 {
-    VisualConfiguration a;
-    VisualConfiguration b;
+    VisualConfiguration const a;
+    VisualConfiguration const b;
     auto idA = manager_->saveUserPreset("Alpha", a);
     auto idB = manager_->saveUserPreset("Beta", b);
     ASSERT_TRUE(idA.has_value());
@@ -180,10 +181,10 @@ TEST_F(PresetManagerTest, ImportCannotShadowBuiltInId)
     auto id = manager_->saveUserPreset("TamperSource", config);
     ASSERT_TRUE(id.has_value());
 
-    auto exportFile = tempDir_.getChildFile("tampered.oscpreset");
+    auto const exportFile = tempDir_.getChildFile("tampered.oscpreset");
     ASSERT_TRUE(manager_->exportPreset(*id, exportFile));
 
-    auto xml = juce::XmlDocument::parse(exportFile);
+    auto const xml = juce::XmlDocument::parse(exportFile);
     ASSERT_NE(xml, nullptr);
     auto tree = juce::ValueTree::fromXml(*xml);
     tree.setProperty("presetId", "default", nullptr);
@@ -196,7 +197,7 @@ TEST_F(PresetManagerTest, ImportCannotShadowBuiltInId)
 
     // The untouched built-in "default" must not be shadowed.
     EXPECT_FALSE(tempDir_.getChildFile("default.oscpreset").existsAsFile());
-    auto builtIn = manager_->loadPreset("default");
+    auto const builtIn = manager_->loadPreset("default");
     EXPECT_FALSE(builtIn.bloom.enabled);
     EXPECT_EQ(builtIn.shaderType, ShaderType::Basic2D);
 
@@ -211,7 +212,7 @@ TEST_F(PresetManagerTest, ImportRefusesExistingUserPresetCollision)
     auto id = manager_->saveUserPreset("Dup", config);
     ASSERT_TRUE(id.has_value());
 
-    auto exportFile = tempDir_.getChildFile("dup.oscpreset");
+    auto const exportFile = tempDir_.getChildFile("dup.oscpreset");
     ASSERT_TRUE(manager_->exportPreset(*id, exportFile));
 
     // Existing user preset with the same derived ID must block the import.
@@ -228,7 +229,7 @@ TEST_F(PresetManagerTest, PresetExistsReportsBuiltInsAndUser)
     EXPECT_TRUE(manager_->presetExists("vector_scope"));
     EXPECT_FALSE(manager_->presetExists("not_a_real_id"));
 
-    VisualConfiguration config;
+    VisualConfiguration const config;
     auto id = manager_->saveUserPreset("Existing", config);
     ASSERT_TRUE(id.has_value());
     EXPECT_TRUE(manager_->presetExists(*id));

@@ -17,7 +17,7 @@ protected:
 
 TEST_F(EaseAnimationTest, DefaultConstruction)
 {
-    SpringAnimation anim;
+    SpringAnimation const anim;
 
     EXPECT_FLOAT_EQ(anim.position, 0.0f);
     EXPECT_FLOAT_EQ(anim.velocity, 0.0f);
@@ -26,7 +26,7 @@ TEST_F(EaseAnimationTest, DefaultConstruction)
 
 TEST_F(EaseAnimationTest, ParameterizedConstruction)
 {
-    SpringAnimation anim(100.0f, 10.0f, 1.0f);
+    SpringAnimation const anim(100.0f, 10.0f, 1.0f);
 
     EXPECT_FLOAT_EQ(anim.stiffness, 100.0f);
     EXPECT_FLOAT_EQ(anim.damping, 10.0f);
@@ -35,14 +35,14 @@ TEST_F(EaseAnimationTest, ParameterizedConstruction)
 
 TEST_F(EaseAnimationTest, Presets)
 {
-    auto fast = SpringPresets::fast();
+    auto const fast = SpringPresets::fast();
     EXPECT_GT(fast.stiffness, 0.0f);
 
-    auto medium = SpringPresets::medium();
+    auto const medium = SpringPresets::medium();
     EXPECT_GT(medium.stiffness, 0.0f);
     EXPECT_LT(medium.stiffness, fast.stiffness);
 
-    auto slow = SpringPresets::slow();
+    auto const slow = SpringPresets::slow();
     EXPECT_GT(slow.stiffness, 0.0f);
     EXPECT_LT(slow.stiffness, medium.stiffness);
 }
@@ -90,7 +90,7 @@ TEST_F(EaseAnimationTest, UpdateMovesTowardTarget)
     anim.position = 0.0f;
     anim.setTarget(100.0f);
 
-    float initialPosition = anim.position;
+    float const initialPosition = anim.position;
     anim.update(1.0f / 60.0f);
 
     EXPECT_GT(anim.position, initialPosition);
@@ -165,7 +165,7 @@ TEST_F(EaseAnimationTest, ZeroDeltaTime)
     anim.position = 0.0f;
     anim.setTarget(100.0f);
 
-    float initialPosition = anim.position;
+    float const initialPosition = anim.position;
     anim.update(0.0f);
 
     EXPECT_FLOAT_EQ(anim.position, initialPosition);
@@ -177,7 +177,7 @@ TEST_F(EaseAnimationTest, NegativeDeltaTime)
     anim.position = 0.0f;
     anim.setTarget(100.0f);
 
-    float initialPosition = anim.position;
+    float const initialPosition = anim.position;
     anim.update(-1.0f);
 
     EXPECT_FLOAT_EQ(anim.position, initialPosition);

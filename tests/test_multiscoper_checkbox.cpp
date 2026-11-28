@@ -36,7 +36,7 @@ private:
 
 TEST_F(MultiScoperCheckboxTest, DefaultConstructionState)
 {
-    MultiScoperCheckbox checkbox(getThemeManager());
+    MultiScoperCheckbox const checkbox(getThemeManager());
 
     EXPECT_EQ(checkbox.getState(), CheckState::Unchecked);
     EXPECT_FALSE(checkbox.isChecked());
@@ -156,8 +156,8 @@ TEST_F(MultiScoperCheckboxTest, StateCallbackReceivesAllTransitions)
 
 TEST_F(MultiScoperCheckboxTest, LabelIncreasesPreferredWidth)
 {
-    MultiScoperCheckbox noLabel(getThemeManager());
-    MultiScoperCheckbox withLabel(getThemeManager(), "A Reasonably Long Checkbox Label");
+    MultiScoperCheckbox const noLabel(getThemeManager());
+    MultiScoperCheckbox const withLabel(getThemeManager(), "A Reasonably Long Checkbox Label");
 
     EXPECT_GT(withLabel.getPreferredWidth(), noLabel.getPreferredWidth());
 }

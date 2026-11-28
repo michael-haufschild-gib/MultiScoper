@@ -31,7 +31,7 @@ TEST_F(StatePersistenceSaveTest, DefaultStateInitialization)
 // Test: Add oscillator
 TEST_F(StatePersistenceSaveTest, AddOscillator)
 {
-    auto osc = OscillatorBuilder().withName("Test Oscillator").asMid().build();
+    auto const osc = OscillatorBuilder().withName("Test Oscillator").asMid().build();
 
     state->addOscillator(osc);
 
@@ -44,8 +44,8 @@ TEST_F(StatePersistenceSaveTest, AddOscillator)
 // Test: Remove oscillator
 TEST_F(StatePersistenceSaveTest, RemoveOscillator)
 {
-    auto osc1 = OscillatorBuilder().withName("Osc 1").build();
-    auto osc2 = OscillatorBuilder().withName("Osc 2").build();
+    auto const osc1 = OscillatorBuilder().withName("Osc 1").build();
+    auto const osc2 = OscillatorBuilder().withName("Osc 2").build();
 
     state->addOscillator(osc1);
     state->addOscillator(osc2);
@@ -79,7 +79,7 @@ TEST_F(StatePersistenceSaveTest, UpdateOscillator)
 // Test: Get oscillator by ID
 TEST_F(StatePersistenceSaveTest, GetOscillatorById)
 {
-    auto osc = OscillatorBuilder().withName("Target Oscillator").build();
+    auto const osc = OscillatorBuilder().withName("Target Oscillator").build();
     state->addOscillator(osc);
 
     auto retrieved = state->getOscillator(osc.getId());
@@ -87,7 +87,7 @@ TEST_F(StatePersistenceSaveTest, GetOscillatorById)
     EXPECT_EQ(retrieved->getName(), "Target Oscillator");
 
     // Nonexistent ID
-    auto notFound = state->getOscillator(OscillatorId::generate());
+    auto const notFound = state->getOscillator(OscillatorId::generate());
     EXPECT_FALSE(notFound.has_value());
 }
 
@@ -119,7 +119,7 @@ TEST_F(StatePersistenceSaveTest, XmlSerializationRoundTrip)
             .buildUnique();
 
     // Serialize to XML
-    juce::String xmlString = state->toXmlString();
+    juce::String const xmlString = state->toXmlString();
     EXPECT_FALSE(xmlString.isEmpty());
 
     // Restore from XML
@@ -130,11 +130,12 @@ TEST_F(StatePersistenceSaveTest, XmlSerializationRoundTrip)
     EXPECT_EQ(restored.getThemeName(), "High Contrast");
     EXPECT_EQ(restored.getColumnLayout(), ColumnLayout::Double);
 
-    auto oscillators = restored.getOscillators();
+    auto const oscillators = restored.getOscillators();
     EXPECT_EQ(oscillators.size(), 2);
 
     // Find oscillators by name (order may vary)
-    bool foundOsc1 = false, foundOsc2 = false;
+    bool foundOsc1 = false;
+    bool foundOsc2 = false;
     for (const auto& osc : oscillators)
     {
         if (osc.getName() == "Oscillator 1")
@@ -160,7 +161,8 @@ TEST_F(StatePersistenceSaveTest, PaneLayoutManagerIntegration)
 {
     auto& layoutManager = state->getLayoutManager();
 
-    Pane pane1, pane2;
+    Pane pane1;
+    Pane pane2;
     pane1.setName("Pane 1");
     pane1.setOrderIndex(0);
     pane2.setName("Pane 2");
@@ -172,7 +174,7 @@ TEST_F(StatePersistenceSaveTest, PaneLayoutManagerIntegration)
     EXPECT_EQ(layoutManager.getPaneCount(), 2);
 
     // Serialize and restore
-    juce::String xmlString = state->toXmlString();
+    juce::String const xmlString = state->toXmlString();
 
     MultiScoperState restored;
     (void) restored.fromXmlString(xmlString);
@@ -184,7 +186,7 @@ TEST_F(StatePersistenceSaveTest, PaneLayoutManagerIntegration)
 // Test: Multiple oscillators with same source
 TEST_F(StatePersistenceSaveTest, MultipleOscillatorsSameSource)
 {
-    SourceId sharedSource = SourceId::generate();
+    SourceId const sharedSource = SourceId::generate();
 
     auto state =
         StateBuilder()
@@ -193,7 +195,7 @@ TEST_F(StatePersistenceSaveTest, MultipleOscillatorsSameSource)
             .withOscillator(OscillatorBuilder().withSourceId(sharedSource).asMono().withName("Mono View").build())
             .buildUnique();
 
-    auto oscillators = state->getOscillators();
+    auto const oscillators = state->getOscillators();
     EXPECT_EQ(oscillators.size(), 3);
 
     // All should reference the same source
@@ -214,7 +216,7 @@ TEST_F(StatePersistenceSaveTest, MultipleOscillatorsSameSource)
 // Test: Schema version in serialized state
 TEST_F(StatePersistenceSaveTest, SchemaVersionInSerializedState)
 {
-    juce::String xmlString = state->toXmlString();
+    juce::String const xmlString = state->toXmlString();
 
     // Version should be present
     EXPECT_TRUE(xmlString.contains("version"));
@@ -225,7 +227,7 @@ TEST_F(StatePersistenceSaveTest, DisplayOptionsPersistence)
 {
     auto original = StateBuilder().withoutGrid().withoutAutoScaling().withGainDb(-12.0f).buildUnique();
 
-    juce::String xml = original->toXmlString();
+    juce::String const xml = original->toXmlString();
 
     MultiScoperState restored;
     EXPECT_TRUE(restored.fromXmlString(xml));
@@ -238,16 +240,15 @@ TEST_F(StatePersistenceSaveTest, DisplayOptionsPersistence)
 // Test: Sidebar persistence
 TEST_F(StatePersistenceSaveTest, SidebarPersistence)
 {
-    auto original = StateBuilder().withSidebarWidth(400).withCollapsedSidebar().withoutStatusBar().buildUnique();
+    auto original = StateBuilder().withSidebarWidth(400).withCollapsedSidebar().buildUnique();
 
-    juce::String xml = original->toXmlString();
+    juce::String const xml = original->toXmlString();
 
     MultiScoperState restored;
     EXPECT_TRUE(restored.fromXmlString(xml));
 
     EXPECT_EQ(restored.getSidebarWidth(), 400);
     EXPECT_TRUE(restored.isSidebarCollapsed());
-    EXPECT_FALSE(restored.isStatusBarVisible());
 }
 
 // Test: Many oscillators
@@ -258,7 +259,7 @@ TEST_F(StatePersistenceSaveTest, ManyOscillators)
     EXPECT_EQ(state->getOscillators().size(), 100);
 
     // Serialize and restore
-    juce::String xml = state->toXmlString();
+    juce::String const xml = state->toXmlString();
     EXPECT_FALSE(xml.isEmpty());
 
     MultiScoperState restored;
@@ -278,7 +279,7 @@ TEST_F(StatePersistenceSaveTest, LongThemeName)
     EXPECT_EQ(state->getThemeName(), longName);
 
     // Should persist correctly
-    juce::String xml = state->toXmlString();
+    juce::String const xml = state->toXmlString();
     MultiScoperState restored;
     EXPECT_TRUE(restored.fromXmlString(xml));
     EXPECT_EQ(restored.getThemeName(), longName);
@@ -289,7 +290,7 @@ TEST_F(StatePersistenceSaveTest, SpecialCharactersInThemeName)
 {
     state->setThemeName("Theme <with> \"special\" & 'chars'");
 
-    juce::String xml = state->toXmlString();
+    juce::String const xml = state->toXmlString();
     MultiScoperState restored;
     EXPECT_TRUE(restored.fromXmlString(xml));
 
@@ -304,11 +305,22 @@ public:
     int childAddedCount = 0;
     int childRemovedCount = 0;
 
-    void valueTreePropertyChanged(juce::ValueTree&, const juce::Identifier&) override { propertyChangedCount++; }
+    void valueTreePropertyChanged(juce::ValueTree& /*treeWhosePropertyHasChanged*/,
+                                  const juce::Identifier& /*property*/) override
+    {
+        propertyChangedCount++;
+    }
 
-    void valueTreeChildAdded(juce::ValueTree&, juce::ValueTree&) override { childAddedCount++; }
+    void valueTreeChildAdded(juce::ValueTree& /*parentTree*/, juce::ValueTree& /*childWhichHasBeenAdded*/) override
+    {
+        childAddedCount++;
+    }
 
-    void valueTreeChildRemoved(juce::ValueTree&, juce::ValueTree&, int) override { childRemovedCount++; }
+    void valueTreeChildRemoved(juce::ValueTree& /*parentTree*/, juce::ValueTree& /*childWhichHasBeenRemoved*/,
+                               int /*indexFromWhichChildWasRemoved*/) override
+    {
+        childRemovedCount++;
+    }
 };
 
 TEST_F(StatePersistenceSaveTest, ListenerNotifications)
@@ -322,7 +334,7 @@ TEST_F(StatePersistenceSaveTest, ListenerNotifications)
     EXPECT_GT(listener.propertyChangedCount, 0);
 
     // Add oscillator
-    auto osc = OscillatorBuilder().build();
+    auto const osc = OscillatorBuilder().build();
     state->addOscillator(osc);
     EXPECT_GT(listener.childAddedCount, 0);
 
@@ -339,7 +351,7 @@ TEST_F(StatePersistenceSaveTest, RemoveListenerStopsNotifications)
 
     state->addListener(&listener);
     state->setThemeName("Theme 1");
-    int countAfterFirst = listener.propertyChangedCount;
+    int const countAfterFirst = listener.propertyChangedCount;
 
     state->removeListener(&listener);
     state->setThemeName("Theme 2");

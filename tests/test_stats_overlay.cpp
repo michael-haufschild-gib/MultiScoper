@@ -34,7 +34,7 @@ TEST_F(StatsOverlayTest, UpdateStatsWithSingleOscillator)
 
     overlay.updateStats(stats);
 
-    juce::String text = overlay.getDisplayedText();
+    juce::String const text = overlay.getDisplayedText();
 
     // Check for key strings
     EXPECT_TRUE(text.contains("Osc1"));
@@ -58,7 +58,7 @@ TEST_F(StatsOverlayTest, UpdateStatsWithMultipleOscillators)
 
     overlay.updateStats(stats);
 
-    juce::String text = overlay.getDisplayedText();
+    juce::String const text = overlay.getDisplayedText();
 
     // Check headers
     EXPECT_TRUE(text.contains("Osc1"));
@@ -72,7 +72,7 @@ TEST_F(StatsOverlayTest, UpdateStatsWithMultipleOscillators)
 TEST_F(StatsOverlayTest, ResetCallback)
 {
     bool resetCalled = false;
-    overlay.onResetStats = [&]() { resetCalled = true; };
+    overlay.onResetStats = [&] { resetCalled = true; };
 
     // Find and click the reset button
     // The button is a child component. Since we don't have easy access to internal children via public API except by
@@ -117,7 +117,7 @@ TEST_F(StatsOverlayTest, MaxPeakDbDisplayed)
 
     overlay.updateStats(stats);
 
-    juce::String text = overlay.getDisplayedText();
+    juce::String const text = overlay.getDisplayedText();
     EXPECT_TRUE(text.contains("Max Pk"));
     EXPECT_TRUE(text.contains("-0.5 dB")); // max of L/R
 }
@@ -140,7 +140,7 @@ TEST_F(StatsOverlayTest, FormattingChecks)
     stats.push_back(os);
     overlay.updateStats(stats);
 
-    juce::String text = overlay.getDisplayedText();
+    juce::String const text = overlay.getDisplayedText();
     EXPECT_TRUE(text.contains("-inf"));
     EXPECT_TRUE(text.contains("50.0%"));
     EXPECT_TRUE(text.contains("150 ms"));

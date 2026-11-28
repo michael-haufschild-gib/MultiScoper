@@ -47,7 +47,7 @@ protected:
     void TearDown() override
     {
         // Reset in reverse order
-        processor.reset();
+        processor = nullptr;
         memoryBudgetManager_.reset();
         shaderRegistry_.reset();
         themeManager_.reset();
@@ -99,7 +99,7 @@ TEST_F(PluginProcessorStateTest, StateInformation_InvalidXml)
     processor->prepareToPlay(44100.0, 512);
 
     // Store original timing mode
-    auto originalMode = processor->getTimingEngine().getConfig().timingMode;
+    auto const originalMode = processor->getTimingEngine().getConfig().timingMode;
 
     // Restore from invalid XML - should not crash
     const char* invalidXml = "not valid xml <><>";
@@ -151,7 +151,7 @@ TEST_F(PluginProcessorStateTest, StateInformation_ContainsTimingState)
     processor->getStateInformation(savedState);
 
     // Convert to string and check for timing data
-    juce::String stateXml =
+    juce::String const stateXml =
         juce::String::createStringFromData(savedState.getData(), static_cast<int>(savedState.getSize()));
 
     EXPECT_TRUE(stateXml.contains("Timing") || stateXml.contains("timing"));
@@ -230,7 +230,8 @@ TEST_F(PluginProcessorStateTest, StateInformation_MissingTimingNodeClearsRuntime
     processor->getStateInformation(savedState);
     ASSERT_GT(savedState.getSize(), 0u);
 
-    auto xmlText = juce::String::createStringFromData(savedState.getData(), static_cast<int>(savedState.getSize()));
+    auto const xmlText =
+        juce::String::createStringFromData(savedState.getData(), static_cast<int>(savedState.getSize()));
     auto xml = juce::XmlDocument::parse(xmlText);
     ASSERT_NE(xml, nullptr);
 
@@ -239,8 +240,8 @@ TEST_F(PluginProcessorStateTest, StateInformation_MissingTimingNodeClearsRuntime
     ASSERT_NE(timingNode, nullptr);
     xml->removeChildElement(timingNode, true);
 
-    auto modifiedXml = xml->toString();
-    processor->setStateInformation(modifiedXml.toRawUTF8(), modifiedXml.getNumBytesAsUTF8());
+    auto const modifiedXml = xml->toString();
+    processor->setStateInformation(modifiedXml.toRawUTF8(), static_cast<int>(modifiedXml.getNumBytesAsUTF8()));
     pumpMessageQueue(200);
 
     // Runtime-only timing state must be neutralized even when Timing node is absent.
@@ -290,7 +291,7 @@ TEST_F(PluginProcessorStateTest, StateAccessDuringProcessing)
     std::atomic<bool> running{true};
 
     // Thread that processes audio
-    std::thread audioThread([this, &running]() {
+    std::thread audioThread([this, &running] {
         while (running)
         {
             juce::AudioBuffer<float> buffer(2, 256);
@@ -301,13 +302,13 @@ TEST_F(PluginProcessorStateTest, StateAccessDuringProcessing)
     });
 
     // Thread that accesses state
-    std::thread stateThread([this, &running]() {
+    std::thread stateThread([this, &running] {
         while (running)
         {
             juce::MemoryBlock stateData;
             processor->getStateInformation(stateData);
 
-            auto& engine = processor->getTimingEngine();
+            auto const& engine = processor->getTimingEngine();
             (void) engine.getConfig();
         }
     });

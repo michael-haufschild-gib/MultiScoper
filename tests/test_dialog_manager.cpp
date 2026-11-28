@@ -82,10 +82,10 @@ TEST_F(DialogManagerTest, ConstructsWithoutShowingAnyDialog)
 TEST_F(DialogManagerTest, ShowConfigPopupMarksVisibleForThatOscillator)
 {
     // Force the synchronous show/hide path — without a message loop, the
-    // animated spring never reaches its target and isShowing() stays false.
-    ScopedReducedMotion reducedMotion;
+    // animated spring never reaches its target and isOpen() stays false.
+    ScopedReducedMotion const reducedMotion;
 
-    auto osc = makeOscillator("Kick");
+    auto const osc = makeOscillator("Kick");
 
     std::vector<std::pair<PaneId, juce::String>> panes;
     panes.emplace_back(PaneId::generate(), juce::String("Pane 1"));
@@ -95,7 +95,7 @@ TEST_F(DialogManagerTest, ShowConfigPopupMarksVisibleForThatOscillator)
     EXPECT_TRUE(manager_->isConfigPopupVisibleFor(osc.getId()));
 
     // A different oscillator id must not match.
-    auto otherId = OscillatorId::generate();
+    auto const otherId = OscillatorId::generate();
     EXPECT_FALSE(manager_->isConfigPopupVisibleFor(otherId));
 }
 
@@ -104,10 +104,10 @@ TEST_F(DialogManagerTest, CloseConfigPopupHidesTheDialogAndFiresListenerExactlyO
     // Force synchronous hide so we can observe the close listener without
     // pumping a message loop. This is the same mechanism DialogManager uses
     // in production under reduced-motion.
-    ScopedReducedMotion reducedMotion;
+    ScopedReducedMotion const reducedMotion;
 
-    auto osc = makeOscillator("Snare");
-    std::vector<std::pair<PaneId, juce::String>> panes{{PaneId::generate(), "Pane 1"}};
+    auto const osc = makeOscillator("Snare");
+    std::vector<std::pair<PaneId, juce::String>> const panes{{PaneId::generate(), "Pane 1"}};
 
     CountingConfigListener listener;
     manager_->addConfigPopupListener(&listener);
@@ -125,14 +125,14 @@ TEST_F(DialogManagerTest, CloseConfigPopupHidesTheDialogAndFiresListenerExactlyO
 
 TEST_F(DialogManagerTest, RemovedListenerNoLongerReceivesCloseNotifications)
 {
-    ScopedReducedMotion reducedMotion;
+    ScopedReducedMotion const reducedMotion;
 
     CountingConfigListener listener;
     manager_->addConfigPopupListener(&listener);
     manager_->removeConfigPopupListener(&listener);
 
-    auto osc = makeOscillator("HiHat");
-    std::vector<std::pair<PaneId, juce::String>> panes{{PaneId::generate(), "Pane 1"}};
+    auto const osc = makeOscillator("HiHat");
+    std::vector<std::pair<PaneId, juce::String>> const panes{{PaneId::generate(), "Pane 1"}};
 
     manager_->showConfigPopup(osc, panes);
     manager_->closeConfigPopup();
@@ -143,11 +143,11 @@ TEST_F(DialogManagerTest, RemovedListenerNoLongerReceivesCloseNotifications)
 
 TEST_F(DialogManagerTest, ShowConfigPopupTwiceForDifferentOscillatorsSwapsState)
 {
-    ScopedReducedMotion reducedMotion;
+    ScopedReducedMotion const reducedMotion;
 
-    auto oscA = makeOscillator("A");
-    auto oscB = makeOscillator("B");
-    std::vector<std::pair<PaneId, juce::String>> panes{{PaneId::generate(), "Pane 1"}};
+    auto const oscA = makeOscillator("A");
+    auto const oscB = makeOscillator("B");
+    std::vector<std::pair<PaneId, juce::String>> const panes{{PaneId::generate(), "Pane 1"}};
 
     manager_->showConfigPopup(oscA, panes);
     ASSERT_TRUE(manager_->isConfigPopupVisibleFor(oscA.getId()));
@@ -161,11 +161,11 @@ TEST_F(DialogManagerTest, ShowConfigPopupTwiceForDifferentOscillatorsSwapsState)
 
 TEST_F(DialogManagerTest, ParentDestructionTearsDownModalsSynchronously)
 {
-    ScopedReducedMotion reducedMotion;
+    ScopedReducedMotion const reducedMotion;
 
     // Open the config popup.
-    auto osc = makeOscillator("Clap");
-    std::vector<std::pair<PaneId, juce::String>> panes{{PaneId::generate(), "Pane 1"}};
+    auto const osc = makeOscillator("Clap");
+    std::vector<std::pair<PaneId, juce::String>> const panes{{PaneId::generate(), "Pane 1"}};
     manager_->showConfigPopup(osc, panes);
     ASSERT_TRUE(manager_->isConfigPopupVisibleFor(osc.getId()));
 

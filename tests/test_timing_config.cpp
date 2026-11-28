@@ -20,7 +20,7 @@ protected:
 
 TEST_F(TimingConfigTest, DefaultValues)
 {
-    TimingConfig config;
+    TimingConfig const config;
 
     EXPECT_EQ(config.timingMode, TimingMode::TIME);
     EXPECT_EQ(config.triggerMode, TriggerMode::FREE_RUNNING);
@@ -131,7 +131,7 @@ TEST_F(TimingConfigTest, MelodicModeTripletQuarter)
     config.setNoteInterval(NoteInterval::TRIPLET_QUARTER);
 
     // At 120 BPM, quarter triplet = 500 * (2/3) = 333.33ms
-    float expected = 500.0f * (2.0f / 3.0f);
+    float const expected = 500.0f * (2.0f / 3.0f);
     EXPECT_NEAR(config.actualIntervalMs, expected, 0.01f);
 }
 
@@ -224,7 +224,7 @@ TEST_F(TimingConfigTest, SerializationRoundTrip)
     original.calculateActualInterval();
 
     // Serialize
-    auto tree = original.toValueTree();
+    auto const tree = original.toValueTree();
 
     // Deserialize
     TimingConfig restored;
@@ -377,7 +377,7 @@ TEST_F(TimingConfigTest, DeserializeEmptyValueTree)
     original.timingMode = TimingMode::MELODIC;
     original.hostBPM = 180.0f;
 
-    juce::ValueTree empty;
+    juce::ValueTree const empty;
     original.fromValueTree(empty);
 
     // State should be unchanged when ValueTree is invalid
@@ -387,7 +387,7 @@ TEST_F(TimingConfigTest, DeserializeEmptyValueTree)
 
 TEST_F(TimingConfigTest, DeserializeValueTreeMissingProperties)
 {
-    juce::ValueTree tree("TimingConfig");
+    juce::ValueTree const tree("TimingConfig");
     // No properties set
 
     TimingConfig config;

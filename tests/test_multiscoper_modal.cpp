@@ -30,22 +30,22 @@ private:
 
 TEST_F(MultiScoperModalTest, DefaultConstruction)
 {
-    MultiScoperModal modal(getThemeManager());
+    MultiScoperModal const modal(getThemeManager());
 
-    EXPECT_FALSE(modal.isShowing());
+    EXPECT_FALSE(modal.isOpen());
     EXPECT_TRUE(modal.getTitle().isEmpty());
 }
 
 TEST_F(MultiScoperModalTest, ConstructionWithTitle)
 {
-    MultiScoperModal modal(getThemeManager(), "Confirm Action");
+    MultiScoperModal const modal(getThemeManager(), "Confirm Action");
 
     EXPECT_EQ(modal.getTitle(), juce::String("Confirm Action"));
 }
 
 TEST_F(MultiScoperModalTest, ConstructionWithTitleAndTestId)
 {
-    MultiScoperModal modal(getThemeManager(), "Confirm", "modal-1");
+    MultiScoperModal const modal(getThemeManager(), "Confirm", "modal-1");
 
     EXPECT_EQ(modal.getTitle(), juce::String("Confirm"));
 }
@@ -213,7 +213,7 @@ TEST_F(MultiScoperModalTest, HideImmediateFiresOnCloseAndHides)
     MultiScoperModal modal(getThemeManager());
 
     int closeCount = 0;
-    modal.onClose = [&closeCount]() { ++closeCount; };
+    modal.onClose = [&closeCount] { ++closeCount; };
 
     modal.show(&parent);
     ASSERT_TRUE(modal.isVisible());
@@ -229,7 +229,7 @@ TEST_F(MultiScoperModalTest, HideImmediateOnUnshownModalIsNoOp)
     MultiScoperModal modal(getThemeManager());
 
     int closeCount = 0;
-    modal.onClose = [&closeCount]() { ++closeCount; };
+    modal.onClose = [&closeCount] { ++closeCount; };
 
     // Unshown modal: hideNotified_ starts false, so the first hideImmediate
     // fires onClose exactly once.  Second call is a no-op (hideNotified_ guard).
@@ -247,7 +247,7 @@ TEST_F(MultiScoperModalTest, HideOnNotVisibleModalFallsThroughToImmediate)
     MultiScoperModal modal(getThemeManager());
 
     int closeCount = 0;
-    modal.onClose = [&closeCount]() { ++closeCount; };
+    modal.onClose = [&closeCount] { ++closeCount; };
 
     // hide() on a modal that was never shown should take the synchronous fallback
     // path (see MultiScoperModal::hide — isVisible() false routes to hideImmediate),
@@ -267,7 +267,7 @@ TEST_F(MultiScoperModalTest, EscapeKeyFiresOnCloseWhenCloseOnEscapeIsTrue)
     // Force the synchronous hide path — the animated path relies on a JUCE timer
     // that never fires in unit tests (no message loop pump). Reduced-motion is a
     // real code branch, not a test hack: hide() routes to hideImmediate() under it.
-    ScopedReducedMotion reducedMotion;
+    ScopedReducedMotion const reducedMotion;
 
     juce::Component parent;
     parent.setSize(400, 300);
@@ -276,7 +276,7 @@ TEST_F(MultiScoperModalTest, EscapeKeyFiresOnCloseWhenCloseOnEscapeIsTrue)
     modal.setCloseOnEscape(true);
 
     int closeCount = 0;
-    modal.onClose = [&closeCount]() { ++closeCount; };
+    modal.onClose = [&closeCount] { ++closeCount; };
 
     modal.show(&parent);
     ASSERT_TRUE(modal.isVisible());
@@ -298,7 +298,7 @@ TEST_F(MultiScoperModalTest, EscapeKeyIgnoredWhenCloseOnEscapeIsFalse)
     modal.setCloseOnEscape(false);
 
     int closeCount = 0;
-    modal.onClose = [&closeCount]() { ++closeCount; };
+    modal.onClose = [&closeCount] { ++closeCount; };
 
     modal.show(&parent);
     ASSERT_TRUE(modal.isVisible());
@@ -315,7 +315,7 @@ TEST_F(MultiScoperModalTest, OnCloseRequestedReturningFalseVetosHide)
     // Force synchronous hide so a regression that calls hide() (instead of
     // requestClose()) is immediately observable — the animated path would
     // keep isVisible() true and defer onClose until a timer runs.
-    ScopedReducedMotion reducedMotion;
+    ScopedReducedMotion const reducedMotion;
 
     juce::Component parent;
     parent.setSize(400, 300);
@@ -324,13 +324,13 @@ TEST_F(MultiScoperModalTest, OnCloseRequestedReturningFalseVetosHide)
     modal.setCloseOnEscape(true);
 
     int vetoCount = 0;
-    modal.onCloseRequested = [&vetoCount]() {
+    modal.onCloseRequested = [&vetoCount] {
         ++vetoCount;
         return false; // veto
     };
 
     int closeCount = 0;
-    modal.onClose = [&closeCount]() { ++closeCount; };
+    modal.onClose = [&closeCount] { ++closeCount; };
 
     modal.show(&parent);
     ASSERT_TRUE(modal.isVisible());
@@ -347,7 +347,7 @@ TEST_F(MultiScoperModalTest, OnCloseRequestedReturningFalseVetosHide)
 TEST_F(MultiScoperModalTest, OnCloseRequestedReturningTrueAllowsHide)
 {
     // Force synchronous hide; see EscapeKeyFiresOnCloseWhenCloseOnEscapeIsTrue.
-    ScopedReducedMotion reducedMotion;
+    ScopedReducedMotion const reducedMotion;
 
     juce::Component parent;
     parent.setSize(400, 300);
@@ -356,13 +356,13 @@ TEST_F(MultiScoperModalTest, OnCloseRequestedReturningTrueAllowsHide)
     modal.setCloseOnEscape(true);
 
     int requestCount = 0;
-    modal.onCloseRequested = [&requestCount]() {
+    modal.onCloseRequested = [&requestCount] {
         ++requestCount;
         return true; // allow
     };
 
     int closeCount = 0;
-    modal.onClose = [&closeCount]() { ++closeCount; };
+    modal.onClose = [&closeCount] { ++closeCount; };
 
     modal.show(&parent);
     modal.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
@@ -421,7 +421,7 @@ TEST_F(MultiScoperModalTest, ThemeChangePreservesConfiguration)
 
 TEST_F(MultiScoperModalTest, WantsKeyboardFocus)
 {
-    MultiScoperModal modal(getThemeManager());
+    MultiScoperModal const modal(getThemeManager());
 
     // Modal should capture focus for keyboard navigation
     EXPECT_TRUE(modal.getWantsKeyboardFocus());

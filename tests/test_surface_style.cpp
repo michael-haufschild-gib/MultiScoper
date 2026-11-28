@@ -45,7 +45,7 @@ protected:
 
 TEST_F(SurfaceStyleTest, BgGlassIsOpaqueBackgroundPane)
 {
-    auto theme = makeTestTheme();
+    auto const theme = makeTestTheme();
     SurfaceStyle surface;
     surface.computeFrom(theme);
 
@@ -57,7 +57,7 @@ TEST_F(SurfaceStyleTest, BgGlassIsOpaqueBackgroundPane)
 
 TEST_F(SurfaceStyleTest, BgPanelIsOpaqueBackgroundPane)
 {
-    auto theme = makeTestTheme();
+    auto const theme = makeTestTheme();
     SurfaceStyle surface;
     surface.computeFrom(theme);
 
@@ -71,11 +71,11 @@ TEST_F(SurfaceStyleTest, BgPanelIsOpaqueBackgroundPane)
 
 TEST_F(SurfaceStyleTest, AccentColorDerivedFromHueSatLight)
 {
-    auto theme = makeTestTheme();
+    auto const theme = makeTestTheme();
     SurfaceStyle surface;
     surface.computeFrom(theme);
 
-    auto expected =
+    auto const expected =
         juce::Colour::fromHSV(theme.accentHue / 360.0f, theme.accentSaturation, theme.accentLightness, 1.0f);
 
     EXPECT_EQ(surface.accent.getRed(), expected.getRed());
@@ -86,7 +86,7 @@ TEST_F(SurfaceStyleTest, AccentColorDerivedFromHueSatLight)
 
 TEST_F(SurfaceStyleTest, AccentSubtleHas15PercentAlpha)
 {
-    auto theme = makeTestTheme();
+    auto const theme = makeTestTheme();
     SurfaceStyle surface;
     surface.computeFrom(theme);
 
@@ -98,7 +98,7 @@ TEST_F(SurfaceStyleTest, AccentSubtleHas15PercentAlpha)
 
 TEST_F(SurfaceStyleTest, AccentMutedHas35PercentAlpha)
 {
-    auto theme = makeTestTheme();
+    auto const theme = makeTestTheme();
     SurfaceStyle surface;
     surface.computeFrom(theme);
 
@@ -112,7 +112,7 @@ TEST_F(SurfaceStyleTest, AccentMutedHas35PercentAlpha)
 
 TEST_F(SurfaceStyleTest, BorderSubtleAlphaMatchesTheme)
 {
-    auto theme = makeTestTheme();
+    auto const theme = makeTestTheme();
     SurfaceStyle surface;
     surface.computeFrom(theme);
 
@@ -122,7 +122,7 @@ TEST_F(SurfaceStyleTest, BorderSubtleAlphaMatchesTheme)
 
 TEST_F(SurfaceStyleTest, BorderDefaultAlphaMatchesTheme)
 {
-    auto theme = makeTestTheme();
+    auto const theme = makeTestTheme();
     SurfaceStyle surface;
     surface.computeFrom(theme);
 
@@ -132,7 +132,7 @@ TEST_F(SurfaceStyleTest, BorderDefaultAlphaMatchesTheme)
 
 TEST_F(SurfaceStyleTest, BorderStrongAlphaMatchesTheme)
 {
-    auto theme = makeTestTheme();
+    auto const theme = makeTestTheme();
     SurfaceStyle surface;
     surface.computeFrom(theme);
 
@@ -142,7 +142,7 @@ TEST_F(SurfaceStyleTest, BorderStrongAlphaMatchesTheme)
 
 TEST_F(SurfaceStyleTest, BorderAlphaOrderingSubtleLessThanDefaultLessThanStrong)
 {
-    auto theme = makeTestTheme();
+    auto const theme = makeTestTheme();
     SurfaceStyle surface;
     surface.computeFrom(theme);
 
@@ -158,7 +158,7 @@ TEST_F(SurfaceStyleTest, BorderAlphaOrderingSubtleLessThanDefaultLessThanStrong)
 
 TEST_F(SurfaceStyleTest, BgHoverDerivedFromTextPrimaryAtLowAlpha)
 {
-    auto theme = makeTestTheme();
+    auto const theme = makeTestTheme();
     SurfaceStyle surface;
     surface.computeFrom(theme);
 
@@ -170,7 +170,7 @@ TEST_F(SurfaceStyleTest, BgHoverDerivedFromTextPrimaryAtLowAlpha)
 
 TEST_F(SurfaceStyleTest, BgActiveDerivedFromTextPrimaryAtHigherAlpha)
 {
-    auto theme = makeTestTheme();
+    auto const theme = makeTestTheme();
     SurfaceStyle surface;
     surface.computeFrom(theme);
 
@@ -182,7 +182,7 @@ TEST_F(SurfaceStyleTest, BgActiveDerivedFromTextPrimaryAtHigherAlpha)
 
 TEST_F(SurfaceStyleTest, BgActiveIsStrongerThanBgHover)
 {
-    auto theme = makeTestTheme();
+    auto const theme = makeTestTheme();
     SurfaceStyle surface;
     surface.computeFrom(theme);
 
@@ -239,36 +239,46 @@ TEST_F(SurfaceStyleTest, DifferentHuesProduceDifferentAccentColors)
 // System theme surface style: every system theme produces valid output
 // =============================================================================
 
-TEST_F(SurfaceStyleTest, AllSystemThemesProduceValidSurfaceStyle)
+struct SystemThemeCase
 {
-    auto testTheme = [](const ColorTheme& theme) {
-        SurfaceStyle surface;
-        surface.computeFrom(theme);
+    const char* name;
+    ColorTheme (*create)();
+};
 
-        // Flat surfaces must be opaque.
-        EXPECT_NEAR(surface.bgGlass.getFloatAlpha(), 1.0f, 0.01f)
-            << "Theme '" << theme.name << "' bgGlass is not opaque";
-        EXPECT_NEAR(surface.bgPanel.getFloatAlpha(), 1.0f, 0.01f)
-            << "Theme '" << theme.name << "' bgPanel is not opaque";
+class SystemThemeSurfaceTest : public ::testing::TestWithParam<SystemThemeCase>
+{
+protected:
+    void SetUp() override { surface.computeFrom(GetParam().create()); }
 
-        // Accent must be fully opaque (tints are expressed via accentSubtle/Muted).
-        EXPECT_NEAR(surface.accent.getFloatAlpha(), 1.0f, 0.01f) << "Theme '" << theme.name << "' accent is not opaque";
+    SurfaceStyle surface;
+};
 
-        EXPECT_GE(surface.shadowIntensity, 0.0f);
-
-        EXPECT_LE(surface.borderSubtle.getFloatAlpha(), surface.borderDefault.getFloatAlpha())
-            << "Theme '" << theme.name << "' violates border ordering";
-        EXPECT_LE(surface.borderDefault.getFloatAlpha(), surface.borderStrong.getFloatAlpha())
-            << "Theme '" << theme.name << "' violates border ordering";
-    };
-
-    testTheme(SystemThemes::createDarkProfessional());
-    testTheme(SystemThemes::createClassicGreen());
-    testTheme(SystemThemes::createClassicAmber());
-    testTheme(SystemThemes::createHighContrast());
-    testTheme(SystemThemes::createLightMode());
-    testTheme(SystemThemes::createGlassDarkBlue());
-    testTheme(SystemThemes::createGlassDarkPurple());
-    testTheme(SystemThemes::createGlassDarkBrown());
-    testTheme(SystemThemes::createGlassDarkBlack());
+TEST_P(SystemThemeSurfaceTest, SurfacesAndAccentAreOpaque)
+{
+    // Flat surfaces must be opaque; tints are expressed via accentSubtle/Muted, never a translucent accent.
+    EXPECT_NEAR(surface.bgGlass.getFloatAlpha(), 1.0f, 0.01f);
+    EXPECT_NEAR(surface.bgPanel.getFloatAlpha(), 1.0f, 0.01f);
+    EXPECT_NEAR(surface.accent.getFloatAlpha(), 1.0f, 0.01f);
 }
+
+TEST_P(SystemThemeSurfaceTest, BordersStrengthenInOrder)
+{
+    EXPECT_LE(surface.borderSubtle.getFloatAlpha(), surface.borderDefault.getFloatAlpha());
+    EXPECT_LE(surface.borderDefault.getFloatAlpha(), surface.borderStrong.getFloatAlpha());
+}
+
+TEST_P(SystemThemeSurfaceTest, ShadowIntensityIsNotNegative) { EXPECT_GE(surface.shadowIntensity, 0.0f); }
+
+INSTANTIATE_TEST_SUITE_P(EverySystemTheme, SystemThemeSurfaceTest,
+                         ::testing::Values(SystemThemeCase{"DarkProfessional", &SystemThemes::createDarkProfessional},
+                                           SystemThemeCase{"ClassicGreen", &SystemThemes::createClassicGreen},
+                                           SystemThemeCase{"ClassicAmber", &SystemThemes::createClassicAmber},
+                                           SystemThemeCase{"HighContrast", &SystemThemes::createHighContrast},
+                                           SystemThemeCase{"LightMode", &SystemThemes::createLightMode},
+                                           SystemThemeCase{"GlassDarkBlue", &SystemThemes::createGlassDarkBlue},
+                                           SystemThemeCase{"GlassDarkPurple", &SystemThemes::createGlassDarkPurple},
+                                           SystemThemeCase{"GlassDarkBrown", &SystemThemes::createGlassDarkBrown},
+                                           SystemThemeCase{"GlassDarkBlack", &SystemThemes::createGlassDarkBlack}),
+                         [](const ::testing::TestParamInfo<SystemThemeCase>& paramInfo) {
+                             return std::string(paramInfo.param.name);
+                         });

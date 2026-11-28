@@ -12,10 +12,12 @@
 #include "ui/managers/PerformanceMetricsController.h"
 
 #include "MultiScoperTestFixtures.h"
+#include "helpers/EditorFinders.h"
 #include "tools/PluginEditor_Adapters.h"
 
 #include <gtest/gtest.h>
 #include <limits>
+#include <utility>
 
 using namespace multiscoper;
 using namespace multiscoper::test;
@@ -24,11 +26,11 @@ namespace
 {
 int parseCountLabel(const juce::String& labelText)
 {
-    auto digits = labelText.retainCharacters("0123456789");
+    auto const digits = labelText.retainCharacters("0123456789");
     return digits.isNotEmpty() ? digits.getIntValue() : -1;
 }
 
-juce::Label* findOscillatorCountLabel(StatusBarComponent* statusBar)
+juce::Label* findOscillatorCountLabel(StatusBarComponent const* statusBar)
 {
     if (!statusBar)
         return nullptr;
@@ -47,7 +49,7 @@ juce::Label* findOscillatorCountLabel(StatusBarComponent* statusBar)
     return nullptr;
 }
 
-juce::Label* findMemoryUsageLabel(StatusBarComponent* statusBar)
+juce::Label* findMemoryUsageLabel(StatusBarComponent const* statusBar)
 {
     if (!statusBar)
         return nullptr;
@@ -61,23 +63,6 @@ juce::Label* findMemoryUsageLabel(StatusBarComponent* statusBar)
         const auto text = label->getText();
         if (text.startsWithIgnoreCase("Mem:"))
             return label;
-    }
-
-    return nullptr;
-}
-
-TimingSidebarSection* findTimingSection(juce::Component& root)
-{
-    if (auto* section = dynamic_cast<TimingSidebarSection*>(&root))
-        return section;
-
-    for (auto* child : root.getChildren())
-    {
-        if (child == nullptr)
-            continue;
-
-        if (auto* section = findTimingSection(*child))
-            return section;
     }
 
     return nullptr;
@@ -100,15 +85,13 @@ OptionsSection* findOptionsSection(juce::Component& root)
     return nullptr;
 }
 
-juce::Label* findTimingBpmDisplayLabel(TimingSidebarSection& timingSection)
+juce::Label* findTimingBpmDisplayLabel(TimingSidebarSection const& timingSection)
 {
     for (auto* child : timingSection.getChildren())
     {
-        if (auto* label = dynamic_cast<juce::Label*>(child))
-        {
-            if (label->getText().containsChar('.'))
-                return label;
-        }
+        if (auto* label = dynamic_cast<juce::Label*>(child); label && label->getText().containsChar('.'))
+
+            return label;
     }
 
     return nullptr;
@@ -116,11 +99,9 @@ juce::Label* findTimingBpmDisplayLabel(TimingSidebarSection& timingSection)
 
 MultiScoperToggle* findToggleByLabel(juce::Component& root, const juce::String& label)
 {
-    if (auto* toggle = dynamic_cast<MultiScoperToggle*>(&root))
-    {
-        if (toggle->getLabel() == label)
-            return toggle;
-    }
+    if (auto* toggle = dynamic_cast<MultiScoperToggle*>(&root); toggle && (toggle->getLabel() == label))
+
+        return toggle;
 
     for (auto* child : root.getChildren())
     {
@@ -169,7 +150,7 @@ TEST_F(PluginEditorTest, InitialLayoutCreatesPaneComponentsMatchingState)
     editor->resized();
     pumpMessageQueue(50);
 
-    auto expectedPaneCount = processor->getState().getLayoutManager().getPaneCount();
+    auto const expectedPaneCount = processor->getState().getLayoutManager().getPaneCount();
     EXPECT_EQ(editor->getPaneComponents().size(), expectedPaneCount);
 }
 
@@ -206,7 +187,7 @@ TEST_F(PluginEditorTest, SidebarTogglePropagatesCollapsedState)
 {
     createEditor();
 
-    bool initialCollapsed = processor->getState().isSidebarCollapsed();
+    bool const initialCollapsed = processor->getState().isSidebarCollapsed();
 
     editor->toggleSidebar();
     pumpMessageQueue(50);
@@ -224,7 +205,7 @@ TEST_F(PluginEditorTest, DisplayOptionsApplyToAllExistingPaneComponents)
     createEditor();
     pumpMessageQueue(50);
 
-    auto& paneComponents = editor->getPaneComponents();
+    const auto& paneComponents = editor->getPaneComponents();
     ASSERT_GE(paneComponents.size(), 1u) << "Need at least one pane for this test";
 
     // setShowGridForAllPanes/setAutoScaleForAllPanes propagate to individual
@@ -246,7 +227,7 @@ TEST_F(PluginEditorTest, RefreshPanelsRecreatesPaneComponentsFromState)
     createEditor();
 
     auto& state = processor->getState();
-    auto initialPaneCount = editor->getPaneComponents().size();
+    auto const initialPaneCount = editor->getPaneComponents().size();
 
     // Add a new pane to state, then refresh
     Pane newPane;
@@ -262,7 +243,8 @@ TEST_F(PluginEditorTest, RefreshPanelsRecreatesPaneComponentsFromState)
 TEST_F(PluginEditorTest, StatusBarOscillatorCountUpdatesPromptlyAfterAdd)
 {
     StatusBarComponent statusBar(processor->getThemeService());
-    PerformanceMetricsController metricsController(*processor, processor->getInstanceRegistry(), statusBar);
+    PerformanceMetricsController metricsController(*processor, processor->getInstanceRegistry(), statusBar,
+                                                   [] { return std::uint64_t{0}; });
 
     auto* countLabel = findOscillatorCountLabel(&statusBar);
     ASSERT_NE(countLabel, nullptr);
@@ -285,7 +267,8 @@ TEST_F(PluginEditorTest, StatusBarOscillatorCountUpdatesPromptlyAfterAdd)
 TEST_F(PluginEditorTest, StatusBarMemoryUsageUpdatesPromptlyAfterQualityChange)
 {
     StatusBarComponent statusBar(processor->getThemeService());
-    PerformanceMetricsController metricsController(*processor, processor->getInstanceRegistry(), statusBar);
+    PerformanceMetricsController metricsController(*processor, processor->getInstanceRegistry(), statusBar,
+                                                   [] { return std::uint64_t{0}; });
     auto* memoryLabel = findMemoryUsageLabel(&statusBar);
     ASSERT_NE(memoryLabel, nullptr);
 
@@ -328,7 +311,7 @@ TEST_F(PluginEditorTest, DenseSingleColumnLayoutMaintainsMinimumPaneHeight)
         paneIds.push_back(pane.getId());
     }
 
-    for (int i = 0; i < static_cast<int>(paneIds.size()); ++i)
+    for (int i = 0; std::cmp_less(i, paneIds.size()); ++i)
     {
         layoutManager.movePaneToColumn(paneIds[static_cast<size_t>(i)], 0, i);
     }
@@ -384,8 +367,8 @@ TEST_F(PluginEditorTest, TimingSectionChangesPropagateToTimingEngine)
     timingSection->setInternalBPM(97.5f);
     pumpMessageQueue(20);
 
-    auto timingConfig = processor->getTimingEngine().toEntityConfig();
-    auto engineConfig = processor->getTimingEngine().getConfig();
+    auto const timingConfig = processor->getTimingEngine().toEntityConfig();
+    auto const engineConfig = processor->getTimingEngine().getConfig();
     EXPECT_EQ(timingConfig.timingMode, TimingMode::MELODIC);
     EXPECT_EQ(timingConfig.noteInterval, NoteInterval::HALF);
     EXPECT_NEAR(engineConfig.internalBPM, 97.5f, 0.05f);
@@ -448,19 +431,19 @@ TEST_F(PluginEditorTest, DisconnectedSourceRemainsDisconnectedWhenSourceListChan
     controller->updateOscillatorSource(oscillatorId, SourceId::noSource());
     pumpMessageQueue(60);
 
-    auto afterDisconnect = processor->getState().getOscillators();
+    auto const afterDisconnect = processor->getState().getOscillators();
     const auto* disconnectedOsc = findOscillatorById(afterDisconnect, oscillatorId);
     ASSERT_NE(disconnectedOsc, nullptr);
     ASSERT_TRUE(disconnectedOsc->getSourceId().isNoSource());
 
-    auto externalBuffer = std::make_shared<SharedCaptureBuffer>();
-    auto externalSourceId = getRegistry().registerInstance("external_disconnect_regression_track", externalBuffer,
-                                                           "External Disconnect Regression", 2, 44100.0);
+    auto const externalBuffer = std::make_shared<SharedCaptureBuffer>();
+    auto const externalSourceId = getRegistry().registerInstance("external_disconnect_regression_track", externalBuffer,
+                                                                 "External Disconnect Regression", 2, 44100.0);
     ASSERT_TRUE(externalSourceId.isValid());
 
     pumpMessageQueue(80);
 
-    auto afterSourceUpdate = processor->getState().getOscillators();
+    auto const afterSourceUpdate = processor->getState().getOscillators();
     const auto* updatedOsc = findOscillatorById(afterSourceUpdate, oscillatorId);
     ASSERT_NE(updatedOsc, nullptr);
     EXPECT_TRUE(updatedOsc->getSourceId().isNoSource());
@@ -493,7 +476,7 @@ TEST_F(PluginEditorTest, ConstructionReconcilesLegacyInvalidSourceToOwnTrack)
     createEditor();
     pumpMessageQueue(80);
 
-    auto postConstructionOscillators = state.getOscillators();
+    auto const postConstructionOscillators = state.getOscillators();
     const auto* reconciledOscillator = findOscillatorById(postConstructionOscillators, staleOscillatorId);
     ASSERT_NE(reconciledOscillator, nullptr);
     EXPECT_EQ(reconciledOscillator->getSourceId(), processor->getSourceId());

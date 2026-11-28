@@ -45,7 +45,7 @@ protected:
 
     void TearDown() override
     {
-        processor.reset();
+        processor = nullptr;
         memoryBudgetManager_.reset();
         presetManager_.reset();
         shaderRegistry_.reset();
@@ -68,7 +68,9 @@ protected:
         juce::AudioBuffer<float> buffer(numChannels, numSamples);
         for (int ch = 0; ch < numChannels; ++ch)
             for (int i = 0; i < numSamples; ++i)
-                buffer.setSample(ch, i, std::sin(2.0f * juce::MathConstants<float>::pi * frequency * i / sampleRate));
+                buffer.setSample(
+                    ch, i,
+                    std::sin(2.0f * juce::MathConstants<float>::pi * frequency * static_cast<float>(i) / sampleRate));
         return buffer;
     }
 };
@@ -110,11 +112,11 @@ TEST_F(PluginProcessorAudioTest, ProcessBlockCapturesAudioWithCorrectMetadata)
     juce::MidiBuffer midi;
     processor->processBlock(buffer, midi);
 
-    auto captureBuffer = processor->getCaptureBuffer();
+    auto const captureBuffer = processor->getCaptureBuffer();
     ASSERT_NE(captureBuffer, nullptr);
     EXPECT_GT(captureBuffer->getAvailableSamples(), 0u);
 
-    auto metadata = captureBuffer->getLatestMetadata();
+    auto const metadata = captureBuffer->getLatestMetadata();
     EXPECT_LE(metadata.sampleRate, 44100.0);
     EXPECT_EQ(metadata.numChannels, 2);
     EXPECT_GT(metadata.numSamples, 0);
@@ -197,7 +199,7 @@ TEST_F(PluginProcessorAudioTest, NaNInAudioDoesNotCorruptProcessorState)
     processor->processBlock(buffer, midi);
 
     // CPU usage must remain finite
-    float cpu = processor->getCpuUsage();
+    float const cpu = processor->getCpuUsage();
     EXPECT_TRUE(std::isfinite(cpu)) << "NaN in audio corrupted CPU usage tracking";
 
     // Sample rate must remain valid
@@ -273,7 +275,7 @@ TEST_F(PluginProcessorAudioTest, ReleaseAndRePrepareIsSafe)
     for (int i = 0; i < 512; ++i)
         EXPECT_FLOAT_EQ(buffer2.getSample(0, i), 0.3f);
 
-    auto captureBuffer = processor->getCaptureBuffer();
+    auto const captureBuffer = processor->getCaptureBuffer();
     ASSERT_NE(captureBuffer, nullptr);
     EXPECT_GT(captureBuffer->getAvailableSamples(), 0u);
 }
@@ -320,17 +322,17 @@ TEST_F(PluginProcessorAudioTest, VaryingBufferSizesMaintainValidState)
 {
     processor->prepareToPlay(44100.0, 2048);
 
-    std::vector<int> sizes = {32, 64, 128, 256, 512, 1024, 2048, 512, 256, 128, 64};
+    std::vector<int> const sizes = {32, 64, 128, 256, 512, 1024, 2048, 512, 256, 128, 64};
 
     juce::MidiBuffer midi;
-    for (int size : sizes)
+    for (int const size : sizes)
     {
         auto buffer = generateTestBuffer(2, size);
         processor->processBlock(buffer, midi);
     }
 
     EXPECT_DOUBLE_EQ(processor->getSampleRate(), 44100.0);
-    auto captureBuffer = processor->getCaptureBuffer();
+    auto const captureBuffer = processor->getCaptureBuffer();
     ASSERT_NE(captureBuffer, nullptr);
     EXPECT_GT(captureBuffer->getAvailableSamples(), 0u);
 }
@@ -352,7 +354,7 @@ TEST_F(PluginProcessorAudioTest, CpuUsageRemainsValidAfterManyBlocks)
         processor->processBlock(buffer, midi);
     }
 
-    float cpuUsage = processor->getCpuUsage();
+    float const cpuUsage = processor->getCpuUsage();
     EXPECT_GE(cpuUsage, 0.0f);
     EXPECT_LT(cpuUsage, 100.0f) << "CPU usage should be a reasonable percentage";
     EXPECT_TRUE(std::isfinite(cpuUsage));
@@ -375,7 +377,7 @@ TEST_F(PluginProcessorAudioTest, SequentialBlocksAccumulateInCapture)
         processor->processBlock(buffer, midi);
     }
 
-    auto captureBuffer = processor->getCaptureBuffer();
+    auto const captureBuffer = processor->getCaptureBuffer();
     ASSERT_NE(captureBuffer, nullptr);
 
     // After 100 blocks of 256 samples, capture should have data

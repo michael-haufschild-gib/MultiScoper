@@ -69,7 +69,7 @@ TEST_F(TimingEngineTest, HostInfoUpdate_PPQPosition)
 TEST_F(TimingEngineTest, HostInfoUpdate_TimeSignature)
 {
     juce::AudioPlayHead::PositionInfo posInfo;
-    posInfo.setTimeSignature(juce::AudioPlayHead::TimeSignature{6, 8});
+    posInfo.setTimeSignature(juce::AudioPlayHead::TimeSignature{.numerator = 6, .denominator = 8});
 
     engine.updateHostInfo(posInfo);
 

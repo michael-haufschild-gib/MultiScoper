@@ -5,6 +5,7 @@
 
 #include "core/dsp/TimingConfig.h"
 #include "ui/components/MultiScoperAccordion.h"
+#include "ui/components/MultiScoperToggle.h"
 #include "ui/layout/sections/DynamicHeightContent.h"
 #include "ui/layout/sections/OptionsSection.h"
 #include "ui/layout/sections/TimingSidebarSection.h"
@@ -12,7 +13,9 @@
 
 #include "TestElementRegistry.h"
 
+#include <array>
 #include <gtest/gtest.h>
+#include <vector>
 
 using namespace multiscoper;
 
@@ -151,7 +154,7 @@ TEST_F(AccordionSectionTest, PreferredHeightIncludesContentWhenExpanded)
     // MultiScoperAccordionSection::getPreferredHeight uses expandSpring_.position
     // With animate=false, position is set instantly.
 
-    int expectedHeight = section_->getHeaderHeight() + content_->getHeight();
+    int const expectedHeight = section_->getHeaderHeight() + content_->getHeight();
     EXPECT_EQ(section_->getPreferredHeight(), expectedHeight);
 }
 
@@ -191,7 +194,7 @@ TEST_F(AccordionContainerTest, RemovingSectionKeepsSingleExpandBehaviorForRemain
 }
 
 // ============================================================================
-// OptionsSection Tests (Existing tests remain largely the same)
+// OptionsSection Tests
 // ============================================================================
 
 class OptionsSectionTest : public ::testing::Test
@@ -216,9 +219,6 @@ protected:
     std::unique_ptr<OptionsSection> section_;
 };
 
-// ... (OptionsSection unit tests reused from original file - abbreviated for brevity, assumed passed or unchanged)
-// NOTE: I will include them to ensure coverage.
-
 TEST_F(OptionsSectionTest, DefaultGainIsZero) { EXPECT_FLOAT_EQ(section_->getGainDb(), 0.0f); }
 
 TEST_F(OptionsSectionTest, QualityPresetDropdownStartsDisabledWhenAutoAdjustEnabled)
@@ -230,7 +230,55 @@ TEST_F(OptionsSectionTest, QualityPresetDropdownStartsDisabledWhenAutoAdjustEnab
     EXPECT_FALSE(qualityDropdown->isEnabled());
 }
 
-// ... other OptionsSection tests ...
+namespace
+{
+MultiScoperDropdown* bufferDropdown()
+{
+    return dynamic_cast<MultiScoperDropdown*>(
+        multiscoper::test::TestElementRegistry::getInstance().findElement("sidebar_options_bufferDurationDropdown"));
+}
+
+struct BufferDurationRecorder : OptionsSection::Listener
+{
+    std::vector<BufferDuration> received;
+    void bufferDurationChanged(BufferDuration duration) override { received.push_back(duration); }
+};
+} // namespace
+
+// The dropdown read "Medium (5s)" for a 4 s capture and had no entry for 30 s, so a
+// session saved at 30 s showed no selection.
+TEST_F(OptionsSectionTest, BufferDropdownOffersEveryLengthTheCaptureKeepsLabelledWithIt)
+{
+    auto* dropdown = bufferDropdown();
+    ASSERT_NE(dropdown, nullptr);
+    ASSERT_EQ(dropdown->getNumItems(), 4);
+    const std::array<juce::String, 4> expected{"1 second", "4 seconds", "10 seconds", "30 seconds"};
+    for (int i = 0; i < 4; ++i)
+    {
+        EXPECT_EQ(dropdown->getItem(i).label, expected[static_cast<size_t>(i)]);
+        EXPECT_FLOAT_EQ(bufferDurationToSeconds(static_cast<BufferDuration>(i)),
+                        dropdown->getItem(i).label.getFloatValue())
+            << "the label states the length the capture keeps";
+    }
+    EXPECT_EQ(dropdown->getSelectedLabel(), "4 seconds") << "default";
+}
+
+TEST_F(OptionsSectionTest, RecalledThirtySecondBufferIsShownAndPickingALengthReportsIt)
+{
+    auto* dropdown = bufferDropdown();
+    ASSERT_NE(dropdown, nullptr);
+    section_->setBufferDuration(BufferDuration::VeryLong);
+    EXPECT_EQ(dropdown->getSelectedLabel(), "30 seconds");
+
+    BufferDurationRecorder recorder;
+    section_->addListener(&recorder);
+    dropdown->setSelectedIndex(2);
+    section_->removeListener(&recorder);
+
+    ASSERT_EQ(recorder.received.size(), 1u);
+    EXPECT_EQ(recorder.received[0], BufferDuration::Long);
+    EXPECT_EQ(section_->getBufferDuration(), BufferDuration::Long);
+}
 
 // ============================================================================
 // Integration Tests: MultiScoperAccordionSection with OptionsSection
@@ -314,11 +362,11 @@ protected:
 TEST_F(AccordionTimingSectionTest, QueriesDynamicContentHeight)
 {
     // Get preferred height from TimingSidebarSection directly
-    int timingPreferredHeight = timing_->getPreferredHeight();
+    int const timingPreferredHeight = timing_->getPreferredHeight();
 
     // AccordionSection's preferred height when expanded should be header + content
     accordionSection_->setExpanded(true, false);
-    int accordionHeight = accordionSection_->getPreferredHeight();
+    int const accordionHeight = accordionSection_->getPreferredHeight();
 
     EXPECT_EQ(accordionHeight, accordionSection_->getHeaderHeight() + timingPreferredHeight);
 }
@@ -329,10 +377,10 @@ TEST_F(AccordionTimingSectionTest, TimingModeChangeAffectsPreferredHeight)
     accordionSection_->setExpanded(true, false);
 
     timing_->setTimingMode(TimingMode::TIME);
-    int timeHeight = accordionSection_->getPreferredHeight();
+    int const timeHeight = accordionSection_->getPreferredHeight();
 
     timing_->setTimingMode(TimingMode::MELODIC);
-    int melodicHeight = accordionSection_->getPreferredHeight();
+    int const melodicHeight = accordionSection_->getPreferredHeight();
 
     // Just verify they are calculated and include header
     EXPECT_GT(timeHeight, accordionSection_->getHeaderHeight());
@@ -346,7 +394,25 @@ TEST_F(AccordionTimingSectionTest, CallbackWiredUpCorrectly)
     // Since we don't have a parent here, we can't verify parent->resized() call easily.
     // However, we can check if the callback is set on the content.
 
-    DynamicHeightContent* dynamicContent = dynamic_cast<DynamicHeightContent*>(timing_.get());
+    auto* dynamicContent = dynamic_cast<DynamicHeightContent*>(timing_.get());
     ASSERT_NE(dynamicContent, nullptr);
     EXPECT_TRUE(dynamicContent->onPreferredHeightChanged != nullptr);
+}
+
+// Bug caught: in MELODIC mode the BPM row gave the host-sync toggle a fixed 70 px, which cut its
+// label to "S..." next to the switch.
+TEST_F(AccordionTimingSectionTest, TheHostSyncToggleShowsItsWholeLabel)
+{
+    timing_->setBounds(0, 0, 230, 400);
+    timing_->setTimingMode(TimingMode::MELODIC);
+
+    MultiScoperToggle* sync = nullptr;
+    for (auto* child : timing_->getChildren())
+        if (auto* toggle = dynamic_cast<MultiScoperToggle*>(child); toggle && toggle->getLabel() == "Sync")
+            sync = toggle;
+    ASSERT_NE(sync, nullptr);
+    ASSERT_TRUE(sync->isVisible());
+    EXPECT_GE(sync->getWidth(), sync->getPreferredWidth()) << "the label is cut";
+    EXPECT_LE(sync->getRight(), timing_->getWidth()) << "the toggle runs off the sidebar";
+    EXPECT_TRUE(sync->getTooltip().isNotEmpty()) << "the tooltip says what syncing does";
 }

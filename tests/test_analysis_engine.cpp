@@ -18,12 +18,13 @@ protected:
     double sampleRate = 44100.0;
 
     // Helper to generate sine wave
-    void generateSine(juce::AudioBuffer<float>& buffer, int channel, float frequency, float amplitude)
+    void generateSine(juce::AudioBuffer<float>& buffer, int channel, float frequency, float amplitude) const
     {
         auto* data = buffer.getWritePointer(channel);
         for (int i = 0; i < buffer.getNumSamples(); ++i)
         {
-            data[i] = amplitude * std::sin(2.0f * juce::MathConstants<float>::pi * frequency * i / sampleRate);
+            data[i] = amplitude * std::sin(2.0f * juce::MathConstants<float>::pi * frequency * static_cast<float>(i) /
+                                           static_cast<float>(sampleRate));
         }
     }
 
@@ -224,7 +225,7 @@ TEST_F(AnalysisEngineTest, AttackDetection)
 
     for (int i = 0; i < rampSamples; ++i)
     {
-        float t = static_cast<float>(i) / static_cast<float>(rampSamples);
+        float const t = static_cast<float>(i) / static_cast<float>(rampSamples);
         data[i] = startLevel + (endLevel - startLevel) * t;
     }
     for (int i = rampSamples; i < attackBuffer.getNumSamples(); ++i)
@@ -242,7 +243,7 @@ TEST_F(AnalysisEngineTest, AttackDetection)
     // - Plateau detection adds ~2ms
     // - Total expected: ~5-15ms depending on exact onset timing
 
-    float attack = metrics.left.attackTimeMs.load();
+    float const attack = metrics.left.attackTimeMs.load();
     EXPECT_GT(attack, 0.0f);
     // Allow margin for envelope follower timing and onset detection
     EXPECT_NEAR(attack, 10.0f, 8.0f);

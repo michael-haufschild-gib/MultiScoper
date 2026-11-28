@@ -35,7 +35,7 @@ TEST_F(AnimationSettingsPersistenceTest, ScopedReducedMotion)
     EXPECT_FALSE(AnimationSettings::prefersReducedMotion());
 
     {
-        ScopedReducedMotion scope;
+        ScopedReducedMotion const scope;
         EXPECT_TRUE(AnimationSettings::prefersReducedMotion());
     }
 
@@ -52,11 +52,11 @@ TEST_F(AnimationSettingsPersistenceTest, NestedScopedReducedMotion_DocumentLimit
     EXPECT_FALSE(AnimationSettings::prefersReducedMotion());
 
     {
-        ScopedReducedMotion outer;
+        ScopedReducedMotion const outer;
         EXPECT_TRUE(AnimationSettings::prefersReducedMotion());
 
         {
-            ScopedReducedMotion inner;
+            ScopedReducedMotion const inner;
             EXPECT_TRUE(AnimationSettings::prefersReducedMotion());
         } // inner destructor calls clearOverride()
 
@@ -76,7 +76,7 @@ TEST_F(AnimationSettingsPersistenceTest, ScopedReducedMotion_AfterManualOverride
     EXPECT_FALSE(AnimationSettings::prefersReducedMotion());
 
     {
-        ScopedReducedMotion scope;
+        ScopedReducedMotion const scope;
         // Scope overrides to reduce motion
         EXPECT_TRUE(AnimationSettings::prefersReducedMotion());
     }
@@ -95,7 +95,7 @@ TEST_F(AnimationSettingsPersistenceTest, MultipleScopesSequential)
     {
         EXPECT_FALSE(AnimationSettings::prefersReducedMotion());
         {
-            ScopedReducedMotion scope;
+            ScopedReducedMotion const scope;
             EXPECT_TRUE(AnimationSettings::prefersReducedMotion());
         }
         EXPECT_FALSE(AnimationSettings::prefersReducedMotion());
@@ -108,14 +108,15 @@ TEST_F(AnimationSettingsPersistenceTest, ConcurrentAppPreferenceChanges)
     std::vector<std::thread> threads;
     std::atomic<int> iterations{0};
 
+    threads.reserve(4);
     for (int t = 0; t < 4; ++t)
     {
-        threads.emplace_back([&iterations, t]() {
+        threads.emplace_back([&iterations, t] {
             for (int i = 0; i < 100; ++i)
             {
                 AnimationSettings::setAppPreference(t % 2 == 0);
                 // Read should always succeed without crash/UB
-                bool result = AnimationSettings::prefersReducedMotion();
+                bool const result = AnimationSettings::prefersReducedMotion();
                 (void) result;
                 iterations++;
             }
@@ -136,9 +137,10 @@ TEST_F(AnimationSettingsPersistenceTest, ConcurrentOverrideChanges)
     std::vector<std::thread> threads;
     std::atomic<int> iterations{0};
 
+    threads.reserve(4);
     for (int t = 0; t < 4; ++t)
     {
-        threads.emplace_back([&iterations, t]() {
+        threads.emplace_back([&iterations, t] {
             for (int i = 0; i < 100; ++i)
             {
                 if (i % 3 == 0)
@@ -149,7 +151,7 @@ TEST_F(AnimationSettingsPersistenceTest, ConcurrentOverrideChanges)
                     AnimationSettings::setAppPreference(i % 2 == 0);
 
                 // All reads should be valid (no torn reads)
-                bool result = AnimationSettings::prefersReducedMotion();
+                bool const result = AnimationSettings::prefersReducedMotion();
                 (void) result;
                 iterations++;
             }
@@ -171,7 +173,7 @@ TEST_F(AnimationSettingsPersistenceTest, ConcurrentReadWhileWriting)
     std::atomic<int> readCount{0};
 
     // Writer thread
-    std::thread writer([&running]() {
+    std::thread writer([&running] {
         while (running)
         {
             AnimationSettings::setAppPreference(true);
@@ -183,9 +185,10 @@ TEST_F(AnimationSettingsPersistenceTest, ConcurrentReadWhileWriting)
 
     // Reader threads
     std::vector<std::thread> readers;
+    readers.reserve(3);
     for (int i = 0; i < 3; ++i)
     {
-        readers.emplace_back([&running, &readCount]() {
+        readers.emplace_back([&running, &readCount] {
             while (running)
             {
                 AnimationSettings::prefersReducedMotion();

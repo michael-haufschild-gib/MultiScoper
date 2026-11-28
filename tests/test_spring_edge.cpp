@@ -69,7 +69,7 @@ TEST_F(EaseEdgeTest, VerySmallDeltaTime)
     anim.position = 0.0f;
     anim.setTarget(1.0f);
 
-    float initialPosition = anim.position;
+    float const initialPosition = anim.position;
 
     anim.update(1e-10f);
 
@@ -130,7 +130,7 @@ TEST_F(EaseEdgeTest, NegativeTarget)
 // Test: Position never overshoots (monotonic for all stiffness)
 TEST_F(EaseEdgeTest, MonotonicForAllStiffness)
 {
-    for (float stiffness : {10.0f, 100.0f, 500.0f, 1000.0f, 2000.0f})
+    for (float const stiffness : {10.0f, 100.0f, 500.0f, 1000.0f, 2000.0f})
     {
         SpringAnimation anim(stiffness, 0.0f, 1.0f);
         anim.position = 0.0f;
@@ -264,6 +264,6 @@ TEST_F(EaseAnimationGroupTest, ManyAnimations)
 
 TEST_F(EaseAnimationGroupTest, DefaultPreset)
 {
-    auto& anim = getGroup().add("test");
+    auto const& anim = getGroup().add("test");
     EXPECT_EQ(anim.stiffness, SpringPresets::medium().stiffness);
 }

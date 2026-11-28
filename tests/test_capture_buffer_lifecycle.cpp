@@ -29,15 +29,15 @@ protected:
 // Test: Write after clear
 TEST_F(CaptureBufferLifecycleTest, WriteAfterClear)
 {
-    auto testBuf = generateTestBuffer(100, 0.5f);
-    CaptureFrameMetadata meta;
+    auto const testBuf = generateTestBuffer(100, 0.5f);
+    CaptureFrameMetadata const meta;
     buffer->write(testBuf, meta);
 
     buffer->clear();
     EXPECT_EQ(buffer->getAvailableSamples(), 0u);
 
     // Write new data
-    auto testBuf2 = generateTestBuffer(50, 0.8f);
+    auto const testBuf2 = generateTestBuffer(50, 0.8f);
     buffer->write(testBuf2, meta);
 
     EXPECT_EQ(buffer->getAvailableSamples(), 50u);
@@ -52,8 +52,8 @@ TEST_F(CaptureBufferLifecycleTest, MultipleClears)
 {
     for (int i = 0; i < 10; ++i)
     {
-        auto testBuf = generateTestBuffer(100, 0.5f);
-        CaptureFrameMetadata meta;
+        auto const testBuf = generateTestBuffer(100, 0.5f);
+        CaptureFrameMetadata const meta;
         buffer->write(testBuf, meta);
         buffer->clear();
     }

@@ -134,7 +134,7 @@ TEST_F(SpringModeTest, EaseOutIgnoresVelocityForSettled)
 
 TEST_F(SpringModeTest, SpringSwitchPresetUsesSpringMode)
 {
-    auto s = SpringPresets::springSwitch();
+    auto const s = SpringPresets::springSwitch();
     EXPECT_EQ(s.mode, SpringMode::Spring);
     EXPECT_NEAR(s.stiffness, 700.0f, 0.01f);
     EXPECT_NEAR(s.damping, 30.0f, 0.01f);
@@ -142,7 +142,7 @@ TEST_F(SpringModeTest, SpringSwitchPresetUsesSpringMode)
 
 TEST_F(SpringModeTest, SpringIndicatorPresetUsesSpringMode)
 {
-    auto s = SpringPresets::springIndicator();
+    auto const s = SpringPresets::springIndicator();
     EXPECT_EQ(s.mode, SpringMode::Spring);
     EXPECT_NEAR(s.stiffness, 500.0f, 0.01f);
     EXPECT_NEAR(s.damping, 30.0f, 0.01f);
@@ -150,7 +150,7 @@ TEST_F(SpringModeTest, SpringIndicatorPresetUsesSpringMode)
 
 TEST_F(SpringModeTest, SpringPopupPresetUsesSpringMode)
 {
-    auto s = SpringPresets::springPopup();
+    auto const s = SpringPresets::springPopup();
     EXPECT_EQ(s.mode, SpringMode::Spring);
     EXPECT_NEAR(s.stiffness, 400.0f, 0.01f);
     EXPECT_NEAR(s.damping, 25.0f, 0.01f);
@@ -158,7 +158,7 @@ TEST_F(SpringModeTest, SpringPopupPresetUsesSpringMode)
 
 TEST_F(SpringModeTest, SpringGentlePresetUsesSpringMode)
 {
-    auto s = SpringPresets::springGentle();
+    auto const s = SpringPresets::springGentle();
     EXPECT_EQ(s.mode, SpringMode::Spring);
     EXPECT_NEAR(s.stiffness, 300.0f, 0.01f);
     EXPECT_NEAR(s.damping, 20.0f, 0.01f);
@@ -248,7 +248,7 @@ TEST_F(SpringModeTest, StableWithZeroDeltaTime)
     spring.position = 0.5f;
     spring.setTarget(1.0f);
 
-    float posBefore = spring.position;
+    float const posBefore = spring.position;
     spring.update(0.0f);
 
     EXPECT_FLOAT_EQ(spring.position, posBefore);
@@ -260,7 +260,7 @@ TEST_F(SpringModeTest, StableWithNegativeDeltaTime)
     spring.position = 0.5f;
     spring.setTarget(1.0f);
 
-    float posBefore = spring.position;
+    float const posBefore = spring.position;
     spring.update(-1.0f);
 
     EXPECT_FLOAT_EQ(spring.position, posBefore);
@@ -291,7 +291,7 @@ TEST_F(SpringModeTest, StableWithHighStiffness)
 
 TEST_F(SpringModeTest, AllSpringPresetsSettle)
 {
-    auto testPreset = [](SpringAnimation spring, const char* name) {
+    auto const testPreset = [](SpringAnimation spring, const char* name) {
         spring.position = 0.0f;
         spring.setTarget(1.0f);
 

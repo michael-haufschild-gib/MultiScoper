@@ -14,6 +14,7 @@
 #include "core/DecimatingCaptureBuffer.h"
 
 #include "helpers/AudioBufferBuilder.h"
+#include "helpers/ConcurrentCapture.h"
 
 #include <atomic>
 #include <chrono>
@@ -46,55 +47,18 @@ TEST_F(DecimatingCaptureBufferConcurrentTest, ConcurrentWriteReadDataIntegrity)
     config.qualityPreset = QualityPreset::Ultra;
     DecimatingCaptureBuffer buffer(config, 44100);
 
-    std::atomic<bool> running{true};
-    std::atomic<int> wc{0}, rc{0}, torn{0};
     constexpr int kBlock = 64;
+    CaptureFrameMetadata meta{};
+    meta.sampleRate = 44100.0;
+    meta.numChannels = 2;
+    meta.numSamples = kBlock;
+    DcBlockWriter writer(buffer, kBlock, 1000, 0.001f, meta);
+    auto const tally = readUniformBlocksUntil(buffer, kBlock, 0.002f, inMilliseconds(300));
+    writer.stop();
 
-    std::thread writer([&]() {
-        int i = 0;
-        while (running.load(std::memory_order_relaxed))
-        {
-            float dc = static_cast<float>(i % 1000) * 0.001f;
-            auto buf = generateDCBuffer(kBlock, dc);
-            CaptureFrameMetadata meta{};
-            meta.sampleRate = 44100.0;
-            meta.numChannels = 2;
-            meta.numSamples = kBlock;
-            buffer.write(buf, meta);
-            wc.fetch_add(1, std::memory_order_relaxed);
-            ++i;
-        }
-    });
-
-    std::thread reader([&]() {
-        std::vector<float> out(kBlock);
-        while (running.load(std::memory_order_relaxed))
-        {
-            int n = buffer.readBlocking(out.data(), kBlock, 0);
-            if (n == kBlock)
-            {
-                float first = out[0];
-                for (int i = 1; i < kBlock; ++i)
-                {
-                    if (std::abs(out[i] - first) > 0.002f)
-                    {
-                        torn.fetch_add(1, std::memory_order_relaxed);
-                        break;
-                    }
-                }
-            }
-            rc.fetch_add(1, std::memory_order_relaxed);
-        }
-    });
-
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
-    running.store(false, std::memory_order_relaxed);
-    writer.join();
-    reader.join();
-
-    EXPECT_GT(wc.load(), 100);
-    EXPECT_GT(rc.load(), 100);
-    EXPECT_EQ(torn.load(), 0) << "Torn reads: " << torn.load() << "/" << rc.load();
+    EXPECT_GT(writer.blocksWritten(), 100);
+    EXPECT_GT(tally.reads, 100);
+    EXPECT_EQ(tally.torn, 0) << "Torn reads: " << tally.torn << "/" << tally.reads;
 }
 
 // ============================================================================
@@ -109,9 +73,11 @@ TEST_F(DecimatingCaptureBufferConcurrentTest, ConcurrentWriteReadWithDecimation)
     // With decimation, DC values get filtered, but the filter converges
     // to the DC level. We just verify no crash and metadata consistency.
     std::atomic<bool> running{true};
-    std::atomic<int> wc{0}, rc{0}, metaBad{0};
+    std::atomic<int> wc{0};
+    std::atomic<int> rc{0};
+    std::atomic<int> metaBad{0};
 
-    std::thread writer([&]() {
+    std::thread writer([&] {
         for (int i = 1; running.load(std::memory_order_relaxed); ++i)
         {
             CaptureFrameMetadata meta{};
@@ -120,24 +86,23 @@ TEST_F(DecimatingCaptureBufferConcurrentTest, ConcurrentWriteReadWithDecimation)
             meta.numSamples = 256;
             meta.bpm = static_cast<double>(i);
             meta.timestamp = static_cast<int64_t>(i) * 100;
-            auto buf = generateDCBuffer(256, 0.5f);
+            auto const buf = generateDCBuffer(256, 0.5f);
             buffer.write(buf, meta);
             wc.fetch_add(1, std::memory_order_relaxed);
         }
     });
 
-    std::thread reader([&]() {
+    std::thread reader([&] {
         while (running.load(std::memory_order_relaxed))
         {
-            auto m = buffer.getLatestMetadata();
+            auto const m = buffer.getLatestMetadata();
             // If metadata has been written at least once, verify consistency
-            if (m.bpm >= 1.0 && m.timestamp > 0)
-            {
+            if ((m.bpm >= 1.0 && m.timestamp > 0) && (!std::isfinite(m.bpm) || !std::isfinite(m.sampleRate)))
+
                 // Timestamp should be correlated with bpm (both derived from i)
                 // But timestamp is scaled by capture rate, so just verify finite
-                if (!std::isfinite(m.bpm) || !std::isfinite(m.sampleRate))
-                    metaBad.fetch_add(1, std::memory_order_relaxed);
-            }
+                metaBad.fetch_add(1, std::memory_order_relaxed);
+
             rc.fetch_add(1, std::memory_order_relaxed);
         }
     });
@@ -166,13 +131,14 @@ TEST_F(DecimatingCaptureBufferConcurrentTest, ReconfigureDuringConcurrentWriteDo
     DecimatingCaptureBuffer buffer(config, 44100);
 
     std::atomic<bool> running{true};
-    std::atomic<int> wc{0}, reconfigCount{0};
+    std::atomic<int> wc{0};
+    std::atomic<int> reconfigCount{0};
 
     // Writer thread simulates audio thread
-    std::thread writer([&]() {
+    std::thread writer([&] {
         while (running.load(std::memory_order_relaxed))
         {
-            auto buf = generateDCBuffer(256, 0.5f);
+            auto const buf = generateDCBuffer(256, 0.5f);
             CaptureFrameMetadata meta{};
             meta.sampleRate = 44100.0;
             meta.numChannels = 2;
@@ -182,11 +148,12 @@ TEST_F(DecimatingCaptureBufferConcurrentTest, ReconfigureDuringConcurrentWriteDo
     });
 
     // Main thread reconfigures repeatedly (message thread operation)
-    QualityPreset presets[] = {QualityPreset::Eco, QualityPreset::Standard, QualityPreset::High, QualityPreset::Ultra};
+    QualityPreset const presets[] = {QualityPreset::Eco, QualityPreset::Standard, QualityPreset::High,
+                                     QualityPreset::Ultra};
 
     for (int i = 0; i < 20; ++i)
     {
-        auto preset = presets[i % 4];
+        auto const preset = presets[i % 4];
         config.qualityPreset = preset;
         buffer.configure(config, 44100);
         reconfigCount.fetch_add(1, std::memory_order_relaxed);
@@ -200,7 +167,7 @@ TEST_F(DecimatingCaptureBufferConcurrentTest, ReconfigureDuringConcurrentWriteDo
     EXPECT_EQ(reconfigCount.load(), 20);
 
     // Buffer must still be functional after all reconfigurations
-    auto buf = generateDCBuffer(256, 0.3f);
+    auto const buf = generateDCBuffer(256, 0.3f);
     CaptureFrameMetadata meta{};
     meta.sampleRate = 44100.0;
     meta.numChannels = 2;
@@ -224,7 +191,7 @@ TEST_F(DecimatingCaptureBufferConcurrentTest, ReadDuringReconfigureDoesNotCrash)
     config.qualityPreset = QualityPreset::Standard;
     DecimatingCaptureBuffer buffer(config, 44100);
 
-    auto initialBuf = generateDCBuffer(1024, 0.7f);
+    auto const initialBuf = generateDCBuffer(1024, 0.7f);
     CaptureFrameMetadata meta{};
     meta.sampleRate = 44100.0;
     meta.numChannels = 2;
@@ -233,7 +200,7 @@ TEST_F(DecimatingCaptureBufferConcurrentTest, ReadDuringReconfigureDoesNotCrash)
     std::atomic<bool> running{true};
     std::atomic<int> rc{0};
 
-    std::thread reader([&]() {
+    std::thread reader([&] {
         std::vector<float> out(256);
         while (running.load(std::memory_order_relaxed))
         {
@@ -251,7 +218,7 @@ TEST_F(DecimatingCaptureBufferConcurrentTest, ReadDuringReconfigureDoesNotCrash)
         config.qualityPreset = (i % 2 == 0) ? QualityPreset::Eco : QualityPreset::Standard;
         buffer.configure(config, 44100);
 
-        auto refillBuf = generateDCBuffer(1024, 0.7f);
+        auto const refillBuf = generateDCBuffer(1024, 0.7f);
         buffer.write(refillBuf, meta);
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
@@ -273,13 +240,14 @@ TEST_F(DecimatingCaptureBufferConcurrentTest, MultipleReadersWithConcurrentWrite
 
     constexpr int kReaders = 4;
     std::atomic<bool> running{true};
-    std::atomic<int> wc{0}, totalRc{0};
+    std::atomic<int> wc{0};
+    std::atomic<int> totalRc{0};
 
-    std::thread writer([&]() {
+    std::thread writer([&] {
         int i = 0;
         while (running.load(std::memory_order_relaxed))
         {
-            auto buf = generateDCBuffer(128, static_cast<float>(i % 100) * 0.01f);
+            auto const buf = generateDCBuffer(128, static_cast<float>(i % 100) * 0.01f);
             CaptureFrameMetadata meta{};
             meta.sampleRate = 44100.0;
             meta.numChannels = 2;
@@ -290,9 +258,10 @@ TEST_F(DecimatingCaptureBufferConcurrentTest, MultipleReadersWithConcurrentWrite
     });
 
     std::vector<std::thread> readers;
+    readers.reserve(kReaders);
     for (int r = 0; r < kReaders; ++r)
     {
-        readers.emplace_back([&]() {
+        readers.emplace_back([&] {
             std::vector<float> out(128);
             while (running.load(std::memory_order_relaxed))
             {
@@ -328,10 +297,10 @@ TEST_F(DecimatingCaptureBufferConcurrentTest, ClearDuringConcurrentWriteIsSafe)
     std::atomic<bool> running{true};
     std::atomic<int> wc{0};
 
-    std::thread writer([&]() {
+    std::thread writer([&] {
         while (running.load(std::memory_order_relaxed))
         {
-            auto buf = generateDCBuffer(128, 0.5f);
+            auto const buf = generateDCBuffer(128, 0.5f);
             CaptureFrameMetadata meta{};
             meta.sampleRate = 44100.0;
             meta.numChannels = 2;
@@ -352,8 +321,8 @@ TEST_F(DecimatingCaptureBufferConcurrentTest, ClearDuringConcurrentWriteIsSafe)
     EXPECT_GT(wc.load(), 50);
 
     // Buffer must be functional after clear storm
-    auto buf = generateDCBuffer(256, 0.3f);
-    CaptureFrameMetadata meta{};
+    auto const buf = generateDCBuffer(256, 0.3f);
+    CaptureFrameMetadata const meta{};
     buffer.write(buf, meta);
     EXPECT_GT(buffer.getAvailableSamples(), 0u);
 }

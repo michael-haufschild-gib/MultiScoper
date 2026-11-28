@@ -24,7 +24,7 @@ protected:
 
 TEST_F(TimingConfigValidationTest, DefaultValues)
 {
-    TimingConfig config;
+    TimingConfig const config;
 
     EXPECT_EQ(config.timingMode, TimingMode::TIME);
     EXPECT_EQ(config.triggerMode, TriggerMode::FREE_RUNNING);
@@ -135,7 +135,7 @@ TEST_F(TimingConfigValidationTest, MelodicModeTripletQuarter)
     config.setNoteInterval(NoteInterval::TRIPLET_QUARTER);
 
     // At 120 BPM, quarter triplet = 500 * (2/3) = 333.33ms
-    float expected = 500.0f * (2.0f / 3.0f);
+    float const expected = 500.0f * (2.0f / 3.0f);
     EXPECT_NEAR(config.actualIntervalMs, expected, 0.01f);
 }
 
@@ -329,7 +329,7 @@ TEST_F(TimingConfigValidationTest, TwelfthNoteInterval)
     config.setNoteInterval(NoteInterval::TWELFTH);
 
     // 1/12 = 1/3 of a quarter note = 500 * (1/3) = 166.67ms
-    float expected = 500.0f / 3.0f;
+    float const expected = 500.0f / 3.0f;
     EXPECT_NEAR(config.actualIntervalMs, expected, 0.01f);
 }
 

@@ -26,10 +26,10 @@ public:
     int paneAddedCount = 0;
     int paneRemovedCount = 0;
 
-    void columnLayoutChanged(ColumnLayout) override { ++columnLayoutChangedCount; }
+    void columnLayoutChanged(ColumnLayout /*unused*/) override { ++columnLayoutChangedCount; }
     void paneOrderChanged() override { ++paneOrderChangedCount; }
-    void paneAdded(const PaneId&) override { ++paneAddedCount; }
-    void paneRemoved(const PaneId&) override { ++paneRemovedCount; }
+    void paneAdded(const PaneId& /*unused*/) override { ++paneAddedCount; }
+    void paneRemoved(const PaneId& /*unused*/) override { ++paneRemovedCount; }
 };
 
 TEST_F(PaneLayoutManagerEdgeTest, ListenerNotifications)
@@ -38,7 +38,7 @@ TEST_F(PaneLayoutManagerEdgeTest, ListenerNotifications)
     manager.addListener(&listener);
 
     // Add pane
-    Pane pane;
+    Pane const pane;
     manager.addPane(pane);
     EXPECT_EQ(listener.paneAddedCount, 1);
 
@@ -63,7 +63,7 @@ TEST_F(PaneLayoutManagerEdgeTest, RemoveListenerStopsNotifications)
     manager.addListener(&listener);
     manager.removeListener(&listener);
 
-    Pane pane;
+    Pane const pane;
     manager.addPane(pane);
 
     EXPECT_EQ(listener.paneAddedCount, 0);
@@ -72,7 +72,7 @@ TEST_F(PaneLayoutManagerEdgeTest, RemoveListenerStopsNotifications)
 // Test: Serialization with empty panes list
 TEST_F(PaneLayoutManagerEdgeTest, SerializeEmptyPanes)
 {
-    auto valueTree = manager.toValueTree();
+    auto const valueTree = manager.toValueTree();
 
     EXPECT_TRUE(valueTree.isValid());
     EXPECT_EQ(valueTree.getNumChildren(), 0);
@@ -121,7 +121,7 @@ TEST_F(PaneLayoutManagerEdgeTest, SerializationRoundTrip)
         manager.addPane(pane);
     }
 
-    auto valueTree = manager.toValueTree();
+    auto const valueTree = manager.toValueTree();
 
     PaneLayoutManager restored;
     restored.fromValueTree(valueTree);
@@ -135,7 +135,7 @@ TEST_F(PaneLayoutManagerEdgeTest, MovePaneToNegativeColumn)
 {
     manager.setColumnLayout(ColumnLayout::Double);
 
-    Pane pane;
+    Pane const pane;
     manager.addPane(pane);
 
     manager.movePaneToColumn(pane.getId(), -5, 0);
@@ -148,11 +148,11 @@ TEST_F(PaneLayoutManagerEdgeTest, MovePaneToNegativeColumn)
 // Test: Get pane bounds in column with invalid pane
 TEST_F(PaneLayoutManagerEdgeTest, GetPaneBoundsInColumnInvalidPane)
 {
-    Pane pane;
+    Pane const pane;
     manager.addPane(pane);
 
-    juce::Rectangle<int> columnArea(0, 0, 400, 600);
-    auto bounds = manager.getPaneBoundsInColumn(PaneId::generate(), columnArea);
+    juce::Rectangle<int> const columnArea(0, 0, 400, 600);
+    auto const bounds = manager.getPaneBoundsInColumn(PaneId::generate(), columnArea);
 
     EXPECT_TRUE(bounds.isEmpty());
 }

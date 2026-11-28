@@ -17,11 +17,21 @@ namespace
 juce::MouseEvent makeMouseEvent(juce::Component& component, juce::Point<int> position)
 {
     const auto now = juce::Time::getCurrentTime();
-    return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), position.toFloat(),
-                            juce::ModifierKeys::leftButtonModifier, juce::MouseInputSource::defaultPressure,
-                            juce::MouseInputSource::defaultOrientation, juce::MouseInputSource::defaultRotation,
-                            juce::MouseInputSource::defaultTiltX, juce::MouseInputSource::defaultTiltY, &component,
-                            &component, now, position.toFloat(), now, 1, /*mouseWasDragged*/ false);
+    return {juce::Desktop::getInstance().getMainMouseSource(),
+            position.toFloat(),
+            juce::ModifierKeys::leftButtonModifier,
+            juce::MouseInputSource::defaultPressure,
+            juce::MouseInputSource::defaultOrientation,
+            juce::MouseInputSource::defaultRotation,
+            juce::MouseInputSource::defaultTiltX,
+            juce::MouseInputSource::defaultTiltY,
+            &component,
+            &component,
+            now,
+            position.toFloat(),
+            now,
+            1,
+            /*mouseWasDragged*/ false};
 }
 
 constexpr int kComponentWidth = 160;
@@ -46,13 +56,13 @@ private:
 
 TEST_F(SectionHeaderTest, DefaultTitleIsEmpty)
 {
-    SectionHeader header(getThemeManager());
+    SectionHeader const header(getThemeManager());
     EXPECT_TRUE(header.getTitle().isEmpty());
 }
 
 TEST_F(SectionHeaderTest, ConstructorTitleRoundTrip)
 {
-    SectionHeader header(getThemeManager(), "Presets");
+    SectionHeader const header(getThemeManager(), "Presets");
     EXPECT_EQ(header.getTitle(), juce::String("Presets"));
 }
 
@@ -81,8 +91,8 @@ TEST_F(SectionHeaderTest, LeftmostClickFiresOnPrevWhenChevronsVisible)
 
     int prevCalls = 0;
     int nextCalls = 0;
-    header.onPrev = [&]() { ++prevCalls; };
-    header.onNext = [&]() { ++nextCalls; };
+    header.onPrev = [&] { ++prevCalls; };
+    header.onNext = [&] { ++nextCalls; };
 
     // Click inside the leftmost 20px column.
     header.mouseDown(makeMouseEvent(header, {5, kComponentHeight / 2}));
@@ -98,8 +108,8 @@ TEST_F(SectionHeaderTest, RightmostClickFiresOnNextWhenChevronsVisible)
 
     int prevCalls = 0;
     int nextCalls = 0;
-    header.onPrev = [&]() { ++prevCalls; };
-    header.onNext = [&]() { ++nextCalls; };
+    header.onPrev = [&] { ++prevCalls; };
+    header.onNext = [&] { ++nextCalls; };
 
     // Click inside the rightmost 20px column.
     header.mouseDown(makeMouseEvent(header, {kComponentWidth - 5, kComponentHeight / 2}));
@@ -115,8 +125,8 @@ TEST_F(SectionHeaderTest, CenterClickDoesNotFireChevronCallbacks)
 
     int prevCalls = 0;
     int nextCalls = 0;
-    header.onPrev = [&]() { ++prevCalls; };
-    header.onNext = [&]() { ++nextCalls; };
+    header.onPrev = [&] { ++prevCalls; };
+    header.onNext = [&] { ++nextCalls; };
 
     header.mouseDown(makeMouseEvent(header, {kComponentWidth / 2, kComponentHeight / 2}));
     EXPECT_EQ(prevCalls, 0);
@@ -132,8 +142,8 @@ TEST_F(SectionHeaderTest, ClickSuppressedWhenChevronsHidden)
 
     int prevCalls = 0;
     int nextCalls = 0;
-    header.onPrev = [&]() { ++prevCalls; };
-    header.onNext = [&]() { ++nextCalls; };
+    header.onPrev = [&] { ++prevCalls; };
+    header.onNext = [&] { ++nextCalls; };
 
     header.mouseDown(makeMouseEvent(header, {5, kComponentHeight / 2}));
     header.mouseDown(makeMouseEvent(header, {kComponentWidth - 5, kComponentHeight / 2}));

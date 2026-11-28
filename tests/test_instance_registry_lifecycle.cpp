@@ -7,6 +7,7 @@
 #include "core/SharedCaptureBuffer.h"
 
 #include "MultiScoper.h"
+#include "helpers/JuceAssertionGuard.h"
 
 #include <juce_events/juce_events.h>
 
@@ -14,6 +15,8 @@
 
 namespace multiscoper
 {
+
+using test::expectJuceAssertion;
 
 class InstanceRegistryLifecycleTest : public ::testing::Test
 {
@@ -30,7 +33,7 @@ protected:
 
         // Force synchronous dispatch for tests
         getRegistry().setDispatcher([this](std::function<void()> f) {
-            std::scoped_lock lock(dispatcherMutex);
+            std::scoped_lock const lock(dispatcherMutex);
             f();
         });
     }
@@ -41,9 +44,9 @@ protected:
 class CountingRegistryListener final : public InstanceRegistryListener
 {
 public:
-    void sourceAdded(const SourceId&) override { ++addedCount; }
-    void sourceRemoved(const SourceId&) override { ++removedCount; }
-    void sourceUpdated(const SourceId&) override { ++updatedCount; }
+    void sourceAdded(const SourceId& /*sourceId*/) override { ++addedCount; }
+    void sourceRemoved(const SourceId& /*sourceId*/) override { ++removedCount; }
+    void sourceUpdated(const SourceId& /*sourceId*/) override { ++updatedCount; }
 
     int addedCount = 0;
     int removedCount = 0;
@@ -54,15 +57,15 @@ public:
 
 TEST_F(InstanceRegistryLifecycleTest, RegisterNullBuffer)
 {
-    std::shared_ptr<SharedCaptureBuffer> nullBuffer = nullptr;
+    std::shared_ptr<SharedCaptureBuffer> const nullBuffer = nullptr;
 
-    auto sourceId = getRegistry().registerInstance("track_null", nullBuffer, "Null Buffer Track");
+    auto const sourceId = getRegistry().registerInstance("track_null", nullBuffer, "Null Buffer Track");
 
     // Registration succeeds — buffer can be set later via dedup re-registration.
     // getCaptureBuffer returns nullptr since weak_ptr to null shared_ptr is expired.
     ASSERT_TRUE(sourceId.isValid());
 
-    auto retrievedBuffer = getRegistry().getCaptureBuffer(sourceId);
+    auto const retrievedBuffer = getRegistry().getCaptureBuffer(sourceId);
     EXPECT_EQ(retrievedBuffer, nullptr);
 
     // Source metadata should still be accessible
@@ -73,9 +76,9 @@ TEST_F(InstanceRegistryLifecycleTest, RegisterNullBuffer)
 
 TEST_F(InstanceRegistryLifecycleTest, EmptyTrackIdentifier)
 {
-    auto buffer = std::make_shared<SharedCaptureBuffer>();
+    auto const buffer = std::make_shared<SharedCaptureBuffer>();
 
-    auto sourceId = getRegistry().registerInstance("", buffer, "Empty ID Track");
+    auto const sourceId = getRegistry().registerInstance("", buffer, "Empty ID Track");
 
     EXPECT_TRUE(sourceId.isValid());
     auto info = getRegistry().getSource(sourceId);
@@ -87,11 +90,11 @@ TEST_F(InstanceRegistryLifecycleTest, EmptyTrackIdentifier)
 
 TEST_F(InstanceRegistryLifecycleTest, TwoEmptyTrackIdentifiersDontCollide)
 {
-    auto buffer1 = std::make_shared<SharedCaptureBuffer>();
-    auto buffer2 = std::make_shared<SharedCaptureBuffer>();
+    auto const buffer1 = std::make_shared<SharedCaptureBuffer>();
+    auto const buffer2 = std::make_shared<SharedCaptureBuffer>();
 
-    auto sourceId1 = getRegistry().registerInstance("", buffer1, "Track A");
-    auto sourceId2 = getRegistry().registerInstance("", buffer2, "Track B");
+    auto const sourceId1 = getRegistry().registerInstance("", buffer1, "Track A");
+    auto const sourceId2 = getRegistry().registerInstance("", buffer2, "Track B");
 
     // Two empty track IDs must not deduplicate — they are unrelated sources
     EXPECT_NE(sourceId1, sourceId2);
@@ -107,9 +110,9 @@ TEST_F(InstanceRegistryLifecycleTest, TwoEmptyTrackIdentifiersDontCollide)
 
 TEST_F(InstanceRegistryLifecycleTest, UnicodeTrackIdentifier)
 {
-    auto buffer = std::make_shared<SharedCaptureBuffer>();
+    auto const buffer = std::make_shared<SharedCaptureBuffer>();
 
-    auto sourceId = getRegistry().registerInstance(u8"日本語トラック", buffer, "Japanese Track");
+    auto const sourceId = getRegistry().registerInstance(u8"日本語トラック", buffer, "Japanese Track");
 
     EXPECT_TRUE(sourceId.isValid());
 
@@ -120,9 +123,9 @@ TEST_F(InstanceRegistryLifecycleTest, UnicodeTrackIdentifier)
 
 TEST_F(InstanceRegistryLifecycleTest, SpecialCharactersInTrackId)
 {
-    auto buffer = std::make_shared<SharedCaptureBuffer>();
+    auto const buffer = std::make_shared<SharedCaptureBuffer>();
 
-    auto sourceId = getRegistry().registerInstance("track/with\\special:chars*?\"<>|", buffer, "Special Track");
+    auto const sourceId = getRegistry().registerInstance("track/with\\special:chars*?\"<>|", buffer, "Special Track");
 
     EXPECT_TRUE(sourceId.isValid());
     auto info = getRegistry().getSource(sourceId);
@@ -132,16 +135,16 @@ TEST_F(InstanceRegistryLifecycleTest, SpecialCharactersInTrackId)
 
 TEST_F(InstanceRegistryLifecycleTest, VeryLongTrackIdentifier)
 {
-    auto buffer = std::make_shared<SharedCaptureBuffer>();
+    auto const buffer = std::make_shared<SharedCaptureBuffer>();
 
     juce::String longId;
     for (int i = 0; i < 10000; ++i)
         longId += "a";
 
-    auto sourceId = getRegistry().registerInstance(longId, buffer, "Long ID Track");
+    auto const sourceId = getRegistry().registerInstance(longId, buffer, "Long ID Track");
 
     EXPECT_TRUE(sourceId.isValid());
-    auto retrievedBuffer = getRegistry().getCaptureBuffer(sourceId);
+    auto const retrievedBuffer = getRegistry().getCaptureBuffer(sourceId);
     EXPECT_EQ(retrievedBuffer, buffer);
 }
 
@@ -150,7 +153,9 @@ TEST_F(InstanceRegistryLifecycleTest, VeryLongTrackIdentifier)
 TEST_F(InstanceRegistryLifecycleTest, ZeroChannelCountClampedToOne)
 {
     auto buffer = std::make_shared<SharedCaptureBuffer>();
-    auto sourceId = getRegistry().registerInstance("track_zero_ch", buffer, "Zero Channels", 0, 44100.0);
+    // The registry clamps out-of-range host values but asserts: callers must not pass them.
+    auto const sourceId = expectJuceAssertion(
+        [&] { return getRegistry().registerInstance("track_zero_ch", buffer, "Zero Channels", 0, 44100.0); });
 
     EXPECT_TRUE(sourceId.isValid());
 
@@ -163,7 +168,9 @@ TEST_F(InstanceRegistryLifecycleTest, ZeroChannelCountClampedToOne)
 TEST_F(InstanceRegistryLifecycleTest, NegativeSampleRateClampedToMinimum)
 {
     auto buffer = std::make_shared<SharedCaptureBuffer>();
-    auto sourceId = getRegistry().registerInstance("track_neg_sr", buffer, "Negative SR", 2, -44100.0);
+    // The registry clamps out-of-range host values but asserts: callers must not pass them.
+    auto const sourceId = expectJuceAssertion(
+        [&] { return getRegistry().registerInstance("track_neg_sr", buffer, "Negative SR", 2, -44100.0); });
 
     EXPECT_TRUE(sourceId.isValid());
     auto info = getRegistry().getSource(sourceId);
@@ -175,7 +182,9 @@ TEST_F(InstanceRegistryLifecycleTest, NegativeSampleRateClampedToMinimum)
 TEST_F(InstanceRegistryLifecycleTest, HighChannelCountClampedToTwo)
 {
     auto buffer = std::make_shared<SharedCaptureBuffer>();
-    auto sourceId = getRegistry().registerInstance("track_many_ch", buffer, "Many Channels", 1000, 44100.0);
+    // The registry clamps out-of-range host values but asserts: callers must not pass them.
+    auto const sourceId = expectJuceAssertion(
+        [&] { return getRegistry().registerInstance("track_many_ch", buffer, "Many Channels", 1000, 44100.0); });
 
     EXPECT_TRUE(sourceId.isValid());
 
@@ -188,7 +197,9 @@ TEST_F(InstanceRegistryLifecycleTest, HighChannelCountClampedToTwo)
 TEST_F(InstanceRegistryLifecycleTest, ZeroSampleRateClampedToMinimum)
 {
     auto buffer = std::make_shared<SharedCaptureBuffer>();
-    auto sourceId = getRegistry().registerInstance("track_zero_sr", buffer, "Zero SR", 2, 0.0);
+    // The registry clamps out-of-range host values but asserts: callers must not pass them.
+    auto const sourceId =
+        expectJuceAssertion([&] { return getRegistry().registerInstance("track_zero_sr", buffer, "Zero SR", 2, 0.0); });
 
     EXPECT_TRUE(sourceId.isValid());
     auto info = getRegistry().getSource(sourceId);
@@ -199,8 +210,8 @@ TEST_F(InstanceRegistryLifecycleTest, ZeroSampleRateClampedToMinimum)
 
 TEST_F(InstanceRegistryLifecycleTest, ExtremeSampleRate)
 {
-    auto buffer = std::make_shared<SharedCaptureBuffer>();
-    auto sourceId = getRegistry().registerInstance("track_extreme_sr", buffer, "Extreme SR", 2, 10000000.0);
+    auto const buffer = std::make_shared<SharedCaptureBuffer>();
+    auto const sourceId = getRegistry().registerInstance("track_extreme_sr", buffer, "Extreme SR", 2, 10000000.0);
 
     EXPECT_TRUE(sourceId.isValid());
 
@@ -215,21 +226,21 @@ TEST_F(InstanceRegistryLifecycleTest, BufferExpires)
 {
     SourceId sourceId;
     {
-        auto buffer = std::make_shared<SharedCaptureBuffer>();
+        auto const buffer = std::make_shared<SharedCaptureBuffer>();
         sourceId = getRegistry().registerInstance("track_expire", buffer, "Expiring Track");
         EXPECT_TRUE(sourceId.isValid());
 
-        auto retrievedBuffer = getRegistry().getCaptureBuffer(sourceId);
+        auto const retrievedBuffer = getRegistry().getCaptureBuffer(sourceId);
         EXPECT_NE(retrievedBuffer, nullptr);
     }
     // buffer goes out of scope here
 
     // Source info should still exist
-    auto sourceInfo = getRegistry().getSource(sourceId);
+    auto const sourceInfo = getRegistry().getSource(sourceId);
     EXPECT_TRUE(sourceInfo.has_value());
 
     // But buffer should be nullptr (weak_ptr expired)
-    auto expiredBuffer = getRegistry().getCaptureBuffer(sourceId);
+    auto const expiredBuffer = getRegistry().getCaptureBuffer(sourceId);
     EXPECT_EQ(expiredBuffer, nullptr);
 }
 
@@ -242,7 +253,7 @@ TEST_F(InstanceRegistryLifecycleTest, PendingAsyncNotificationsAreIgnoredAfterDe
     CountingRegistryListener listener;
     getRegistry().addListener(&listener);
 
-    auto buffer = std::make_shared<SharedCaptureBuffer>();
+    auto const buffer = std::make_shared<SharedCaptureBuffer>();
     (void) getRegistry().registerInstance("async_teardown_track", buffer, "Async Teardown Track");
 
     EXPECT_EQ(listener.addedCount, 0);
@@ -250,7 +261,7 @@ TEST_F(InstanceRegistryLifecycleTest, PendingAsyncNotificationsAreIgnoredAfterDe
 
     registry_.reset();
 
-    for (auto& callback : queuedCallbacks)
+    for (auto const& callback : queuedCallbacks)
     {
         callback();
     }
@@ -264,7 +275,7 @@ TEST_F(InstanceRegistryLifecycleTest, PendingAsyncNotificationsAreIgnoredAfterDe
 
 TEST_F(InstanceRegistryLifecycleTest, GetAllSourcesWhenEmpty)
 {
-    auto sources = getRegistry().getAllSources();
+    auto const sources = getRegistry().getAllSources();
     EXPECT_EQ(sources.size(), 0);
 }
 
@@ -278,8 +289,8 @@ TEST_F(InstanceRegistryLifecycleTest, RegisterAndUnregisterManyTimes)
 
     for (int i = 0; i < iterations; ++i)
     {
-        auto buffer = std::make_shared<SharedCaptureBuffer>();
-        auto sourceId = getRegistry().registerInstance("stress_track", buffer, "Stress Track");
+        auto const buffer = std::make_shared<SharedCaptureBuffer>();
+        auto const sourceId = getRegistry().registerInstance("stress_track", buffer, "Stress Track");
 
         EXPECT_TRUE(sourceId.isValid());
         EXPECT_EQ(getRegistry().getSourceCount(), 1);
@@ -302,9 +313,10 @@ TEST_F(InstanceRegistryLifecycleTest, RegisterAtMaxTracksLimitRejectsExtras)
 
     for (int i = 0; i < MAX_TRACKS; ++i)
     {
-        auto buffer = std::make_shared<SharedCaptureBuffer>();
+        auto const buffer = std::make_shared<SharedCaptureBuffer>();
         buffers.push_back(buffer);
-        auto id = getRegistry().registerInstance("max_track_" + juce::String(i), buffer, "Track " + juce::String(i));
+        auto const id =
+            getRegistry().registerInstance("max_track_" + juce::String(i), buffer, "Track " + juce::String(i));
         ASSERT_TRUE(id.isValid()) << "Registration " << i << " below the limit should succeed";
         originalIds.push_back(id);
     }
@@ -312,8 +324,8 @@ TEST_F(InstanceRegistryLifecycleTest, RegisterAtMaxTracksLimitRejectsExtras)
     ASSERT_EQ(getRegistry().getSourceCount(), static_cast<size_t>(MAX_TRACKS));
 
     // One past the limit — must reject without throwing.
-    auto overflowBuffer = std::make_shared<SharedCaptureBuffer>();
-    auto overflowId = getRegistry().registerInstance("overflow_track", overflowBuffer, "Overflow");
+    auto const overflowBuffer = std::make_shared<SharedCaptureBuffer>();
+    auto const overflowId = getRegistry().registerInstance("overflow_track", overflowBuffer, "Overflow");
 
     EXPECT_FALSE(overflowId.isValid()) << "Registration beyond MAX_TRACKS must return an invalid SourceId";
     EXPECT_EQ(getRegistry().getSourceCount(), static_cast<size_t>(MAX_TRACKS))
@@ -323,7 +335,7 @@ TEST_F(InstanceRegistryLifecycleTest, RegisterAtMaxTracksLimitRejectsExtras)
     // succeed through deduplication, even when we are at the limit. This
     // guards against a DAW session where a track updates its metadata after
     // the registry hit the cap.
-    auto dedupId = getRegistry().registerInstance("max_track_0", buffers[0], "Track 0 renamed", 2, 48000.0);
+    auto const dedupId = getRegistry().registerInstance("max_track_0", buffers[0], "Track 0 renamed", 2, 48000.0);
     EXPECT_TRUE(dedupId.isValid()) << "Dedup re-registration at the limit must still update the existing source";
 
     // Dedup must return the same SourceId as the original registration.
@@ -343,8 +355,8 @@ TEST_F(InstanceRegistryLifecycleTest, RegisterAtMaxTracksLimitRejectsExtras)
 
 TEST_F(InstanceRegistryLifecycleTest, UpdateSourceWithEmptyNamePreservesExistingName)
 {
-    auto buffer = std::make_shared<SharedCaptureBuffer>();
-    auto sourceId = getRegistry().registerInstance("track_preserve", buffer, "Original Name");
+    auto const buffer = std::make_shared<SharedCaptureBuffer>();
+    auto const sourceId = getRegistry().registerInstance("track_preserve", buffer, "Original Name");
     ASSERT_TRUE(sourceId.isValid());
 
     // Empty name must be a no-op on the name field — only channel/rate update.
@@ -364,8 +376,9 @@ TEST_F(InstanceRegistryLifecycleTest, RegisterManyDifferentSources)
 
     for (int i = 0; i < count; ++i)
     {
-        auto buffer = std::make_shared<SharedCaptureBuffer>();
-        auto sourceId = getRegistry().registerInstance("track_" + juce::String(i), buffer, "Track " + juce::String(i));
+        auto const buffer = std::make_shared<SharedCaptureBuffer>();
+        auto const sourceId =
+            getRegistry().registerInstance("track_" + juce::String(i), buffer, "Track " + juce::String(i));
 
         EXPECT_TRUE(sourceId.isValid());
         sourceIds.push_back(sourceId);
@@ -376,7 +389,7 @@ TEST_F(InstanceRegistryLifecycleTest, RegisterManyDifferentSources)
     // Verify all sources are accessible
     for (const auto& sid : sourceIds)
     {
-        auto info = getRegistry().getSource(sid);
+        auto const info = getRegistry().getSource(sid);
         EXPECT_TRUE(info.has_value());
     }
 
@@ -393,13 +406,13 @@ TEST_F(InstanceRegistryLifecycleTest, RegisterManyDifferentSources)
 
 TEST_F(InstanceRegistryLifecycleTest, VeryLongDisplayName)
 {
-    auto buffer = std::make_shared<SharedCaptureBuffer>();
+    auto const buffer = std::make_shared<SharedCaptureBuffer>();
 
     juce::String longName;
     for (int i = 0; i < 10000; ++i)
         longName += "N";
 
-    auto sourceId = getRegistry().registerInstance("track_long_name", buffer, longName);
+    auto const sourceId = getRegistry().registerInstance("track_long_name", buffer, longName);
 
     EXPECT_TRUE(sourceId.isValid());
 
@@ -410,9 +423,9 @@ TEST_F(InstanceRegistryLifecycleTest, VeryLongDisplayName)
 
 TEST_F(InstanceRegistryLifecycleTest, EmptyDisplayName)
 {
-    auto buffer = std::make_shared<SharedCaptureBuffer>();
+    auto const buffer = std::make_shared<SharedCaptureBuffer>();
 
-    auto sourceId = getRegistry().registerInstance("track_empty_name", buffer, "");
+    auto const sourceId = getRegistry().registerInstance("track_empty_name", buffer, "");
 
     EXPECT_TRUE(sourceId.isValid());
 
@@ -425,9 +438,9 @@ TEST_F(InstanceRegistryLifecycleTest, EmptyDisplayName)
 
 TEST_F(InstanceRegistryLifecycleTest, UnicodeDisplayName)
 {
-    auto buffer = std::make_shared<SharedCaptureBuffer>();
+    auto const buffer = std::make_shared<SharedCaptureBuffer>();
 
-    auto sourceId = getRegistry().registerInstance("track_unicode", buffer, u8"日本語 🎵 Track");
+    auto const sourceId = getRegistry().registerInstance("track_unicode", buffer, u8"日本語 🎵 Track");
 
     EXPECT_TRUE(sourceId.isValid());
 
@@ -440,8 +453,8 @@ TEST_F(InstanceRegistryLifecycleTest, UnicodeDisplayName)
 
 TEST_F(InstanceRegistryLifecycleTest, MultipleUpdatesToSameSource)
 {
-    auto buffer = std::make_shared<SharedCaptureBuffer>();
-    auto sourceId = getRegistry().registerInstance("track_updates", buffer, "Original Name");
+    auto const buffer = std::make_shared<SharedCaptureBuffer>();
+    auto const sourceId = getRegistry().registerInstance("track_updates", buffer, "Original Name");
 
     // Update multiple times with valid channel counts (1 or 2)
     for (int i = 0; i < 100; ++i)

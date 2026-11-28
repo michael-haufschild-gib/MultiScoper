@@ -6,6 +6,8 @@
 #include "core/Oscillator.h"
 #include "core/interfaces/IInstanceRegistry.h"
 #include "ui/components/InlineEditLabel.h"
+#include "ui/components/MultiScoperButton.h"
+#include "ui/components/SegmentedButtonBar.h"
 #include "ui/panels/OscillatorListItem.h"
 #include "ui/theme/ThemeManager.h"
 
@@ -33,6 +35,12 @@ T* findChildOfType(juce::Component& parent)
     }
     return nullptr;
 }
+
+struct ModeChoiceRecorder : OscillatorListItemComponent::Listener
+{
+    std::vector<ProcessingMode> modes;
+    void oscillatorModeChanged(const OscillatorId& /*id*/, ProcessingMode mode) override { modes.push_back(mode); }
+};
 
 } // anonymous namespace
 
@@ -105,4 +113,64 @@ TEST_F(OscillatorListItemTest, SetListIndexRegistersDisplayPositionTestIds)
     // Reassigning to a new display position re-registers under the new id.
     item.setListIndex(7);
     EXPECT_EQ(item.getTestId(), "sidebar_oscillators_item_7");
+}
+
+// Bug caught: the expanded row laid out its mode chips at a fixed minimum width;
+// with seven modes the chips overflowed the row at the default sidebar width and
+// the last ones (Goniometer) were clipped and could not be clicked. At the
+// minimum sidebar width even six chips overflowed.
+TEST_F(OscillatorListItemTest, EveryModeChipFitsInsideTheRowAtSupportedSidebarWidths)
+{
+    Oscillator const osc;
+    OscillatorListItemComponent item(osc, getRegistry(), getThemeService());
+    item.setSelected(true);
+    auto* chips = findChildOfType<SegmentedButtonBar>(item);
+    ASSERT_NE(chips, nullptr);
+
+    for (const int rowWidth : {262, 162}) // Default and minimum sidebar
+    {
+        item.setSize(rowWidth, OscillatorListItemComponent::EXPANDED_HEIGHT);
+        ASSERT_TRUE(chips->isVisible());
+        ASSERT_EQ(chips->getNumChildComponents(), NUM_PROCESSING_MODES);
+        EXPECT_LE(chips->getRight(), item.getWidth()) << "row width " << rowWidth;
+        for (auto const* chip : chips->getChildren())
+        {
+            EXPECT_GE(chip->getX(), 0) << "row width " << rowWidth;
+            EXPECT_LE(chip->getRight(), chips->getWidth()) << "row width " << rowWidth;
+            EXPECT_GE(chip->getWidth(), 16) << "a chip must stay wide enough for its icon";
+        }
+    }
+}
+
+// Bug caught: showing the oscillator's mode on its selected row went through the
+// same path as a chip click, so every refresh re-reported the row's mode as a user
+// choice, and a refresh holding an older mode wrote it back over a newer one.
+TEST_F(OscillatorListItemTest, ShowingTheModeIsNotAUserChoiceButClickingAChipIs)
+{
+    Oscillator osc;
+    OscillatorListItemComponent item(osc, getRegistry(), getThemeService());
+    ModeChoiceRecorder recorder;
+    item.addListener(&recorder);
+    item.setSize(262, OscillatorListItemComponent::EXPANDED_HEIGHT);
+    item.setSelected(true);
+
+    osc.setProcessingMode(ProcessingMode::Mid);
+    item.updateFromOscillator(osc);
+    EXPECT_TRUE(recorder.modes.empty()) << "a refresh must not report a mode choice";
+
+    auto* chips = findChildOfType<SegmentedButtonBar>(item);
+    ASSERT_NE(chips, nullptr);
+    MultiScoperButton* sideChip = nullptr;
+    for (auto* child : chips->getChildren())
+    {
+        if (auto* chip = dynamic_cast<MultiScoperButton*>(child);
+            chip != nullptr && chip->getButtonId() == static_cast<int>(ProcessingMode::Side))
+            sideChip = chip;
+    }
+    ASSERT_NE(sideChip, nullptr);
+    sideChip->triggerClick();
+
+    ASSERT_EQ(recorder.modes.size(), 1u);
+    EXPECT_EQ(recorder.modes.front(), ProcessingMode::Side);
+    item.removeListener(&recorder);
 }

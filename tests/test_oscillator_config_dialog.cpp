@@ -71,7 +71,7 @@ public:
 
 TEST_F(OscillatorConfigDialogTest, ShowForOscillatorSeedsOscillatorId)
 {
-    auto osc = makeSampleOscillator();
+    auto const osc = makeSampleOscillator();
     dialog_->showForOscillator(osc);
 
     EXPECT_EQ(dialog_->getOscillatorId(), osc.getId());
@@ -106,9 +106,9 @@ TEST_F(OscillatorConfigDialogTest, HandleCloseFiresOnCloseHookOnceAndDoesNotFire
     dialog_->addListener(&listener);
 
     int onCloseCount = 0;
-    dialog_->onClose = [&onCloseCount]() { ++onCloseCount; };
+    dialog_->onClose = [&onCloseCount] { ++onCloseCount; };
 
-    auto osc = makeSampleOscillator();
+    auto const osc = makeSampleOscillator();
     dialog_->showForOscillator(osc);
 
     // handleClose is private; the public path is the footer Close button wiring,
@@ -136,7 +136,7 @@ TEST_F(OscillatorConfigDialogTest, RepeatedOnExternalCloseFiresListenerEachTime)
     CountingDialogListener listener;
     dialog_->addListener(&listener);
 
-    auto osc = makeSampleOscillator();
+    auto const osc = makeSampleOscillator();
     dialog_->showForOscillator(osc);
 
     dialog_->onExternalClose();
@@ -156,7 +156,7 @@ TEST_F(OscillatorConfigDialogTest, OnExternalCloseFlushesPendingDebouncedNameEdi
     CountingDialogListener listener;
     dialog_->addListener(&listener);
 
-    auto osc = makeSampleOscillator();
+    auto const osc = makeSampleOscillator();
     dialog_->showForOscillator(osc);
 
     // Locate the name text field among the dialog's children.
@@ -193,7 +193,7 @@ TEST_F(OscillatorConfigDialogTest, RemovedListenerNoLongerReceivesClose)
     dialog_->addListener(&listener);
     dialog_->removeListener(&listener);
 
-    auto osc = makeSampleOscillator();
+    auto const osc = makeSampleOscillator();
     dialog_->showForOscillator(osc);
     dialog_->onExternalClose();
 
@@ -202,8 +202,8 @@ TEST_F(OscillatorConfigDialogTest, RemovedListenerNoLongerReceivesClose)
 
 TEST_F(OscillatorConfigDialogTest, ShowForOscillatorForDifferentIdUpdatesTrackedId)
 {
-    auto first = makeSampleOscillator();
-    auto second = makeSampleOscillator();
+    auto const first = makeSampleOscillator();
+    auto const second = makeSampleOscillator();
     ASSERT_NE(first.getId(), second.getId())
         << "Oscillator::generate() must give distinct ids for independent test subjects";
 

@@ -15,7 +15,7 @@ class VisualConfigApplicationTest : public ::testing::Test
 
 TEST_F(VisualConfigApplicationTest, DefaultValues)
 {
-    VisualConfiguration config;
+    VisualConfiguration const config;
 
     EXPECT_EQ(config.shaderType, ShaderType::Basic2D);
     EXPECT_EQ(config.compositeBlendMode, BlendMode::Alpha);
@@ -25,14 +25,14 @@ TEST_F(VisualConfigApplicationTest, DefaultValues)
 
 TEST_F(VisualConfigApplicationTest, HasPostProcessingDefaultIsFalse)
 {
-    VisualConfiguration config;
+    VisualConfiguration const config;
     EXPECT_FALSE(config.hasPostProcessing());
 }
 
 TEST_F(VisualConfigApplicationTest, HasPostProcessingDetectsEveryEffect)
 {
     // Test each effect individually to ensure none are missed
-    auto testEffect = [](auto enableFn) {
+    auto const testEffect = [](auto enableFn) {
         VisualConfiguration config;
         enableFn(config);
         EXPECT_TRUE(config.hasPostProcessing());
@@ -64,7 +64,7 @@ TEST_F(VisualConfigApplicationTest, HasPostProcessingMultipleEffectsStillTrue)
 
 TEST_F(VisualConfigApplicationTest, GetDefault)
 {
-    auto config = VisualConfiguration::getDefault();
+    auto const config = VisualConfiguration::getDefault();
 
     EXPECT_EQ(config.shaderType, ShaderType::Basic2D);
     EXPECT_FALSE(config.bloom.enabled);
@@ -72,7 +72,7 @@ TEST_F(VisualConfigApplicationTest, GetDefault)
 
 TEST_F(VisualConfigApplicationTest, GetPresetDefault)
 {
-    auto config = VisualConfiguration::getPreset("default");
+    auto const config = VisualConfiguration::getPreset("default");
 
     EXPECT_EQ(config.shaderType, ShaderType::Basic2D);
     EXPECT_EQ(config.presetId, "default");
@@ -80,7 +80,7 @@ TEST_F(VisualConfigApplicationTest, GetPresetDefault)
 
 TEST_F(VisualConfigApplicationTest, GetPresetUnknown)
 {
-    auto config = VisualConfiguration::getPreset("nonexistent_preset");
+    auto const config = VisualConfiguration::getPreset("nonexistent_preset");
 
     EXPECT_EQ(config.shaderType, ShaderType::Basic2D);
 }

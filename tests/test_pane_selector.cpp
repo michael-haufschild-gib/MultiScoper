@@ -56,26 +56,26 @@ protected:
 
 TEST_F(PaneSelectorTest, ConstructionWithNewPaneOption)
 {
-    PaneSelectorComponent selector(getThemeService(), true);
+    PaneSelectorComponent const selector(getThemeService(), true);
     EXPECT_EQ(selector.getNewPaneOptionIndex(), 0);
 }
 
 TEST_F(PaneSelectorTest, ConstructionWithoutNewPaneOption)
 {
-    PaneSelectorComponent selector(getThemeService(), false);
+    PaneSelectorComponent const selector(getThemeService(), false);
     EXPECT_EQ(selector.getNewPaneOptionIndex(), -1);
 }
 
 TEST_F(PaneSelectorTest, ConstructionWithTestId)
 {
-    PaneSelectorComponent selector(getThemeService(), true, "test_selector");
+    PaneSelectorComponent const selector(getThemeService(), true, "test_selector");
     EXPECT_EQ(selector.getTestId(), "test_selector");
 }
 
 TEST_F(PaneSelectorTest, SetAvailablePanesFromPaneVector)
 {
     PaneSelectorComponent selector(getThemeService(), true);
-    auto panes = createTestPanes(3);
+    auto const panes = createTestPanes(3);
     selector.setAvailablePanes(panes);
 
     // Should have 4 options: New pane + 3 existing panes
@@ -87,7 +87,7 @@ TEST_F(PaneSelectorTest, SetAvailablePanesFromPaneVector)
 TEST_F(PaneSelectorTest, SetAvailablePanesFromPairVector)
 {
     PaneSelectorComponent selector(getThemeService(), true);
-    auto panes = createTestPanePairs(3);
+    auto const panes = createTestPanePairs(3);
     selector.setAvailablePanes(panes);
 
     EXPECT_TRUE(selector.isNewPaneSelected());
@@ -97,7 +97,7 @@ TEST_F(PaneSelectorTest, SetAvailablePanesFromPairVector)
 TEST_F(PaneSelectorTest, IsNewPaneSelectedDefault)
 {
     PaneSelectorComponent selector(getThemeService(), true);
-    auto panes = createTestPanes(2);
+    auto const panes = createTestPanes(2);
     selector.setAvailablePanes(panes);
 
     EXPECT_TRUE(selector.isNewPaneSelected());
@@ -106,7 +106,7 @@ TEST_F(PaneSelectorTest, IsNewPaneSelectedDefault)
 TEST_F(PaneSelectorTest, IsNewPaneSelectedReturnsFalseWhenDisabled)
 {
     PaneSelectorComponent selector(getThemeService(), false);
-    auto panes = createTestPanes(2);
+    auto const panes = createTestPanes(2);
     selector.setAvailablePanes(panes);
 
     EXPECT_FALSE(selector.isNewPaneSelected());
@@ -129,7 +129,7 @@ TEST_F(PaneSelectorTest, SetSelectedPaneIdValid)
 TEST_F(PaneSelectorTest, SetSelectedPaneIdInvalid)
 {
     PaneSelectorComponent selector(getThemeService(), true);
-    auto panes = createTestPanePairs(3);
+    auto const panes = createTestPanePairs(3);
     selector.setAvailablePanes(panes);
 
     // Try to select invalid pane
@@ -142,7 +142,7 @@ TEST_F(PaneSelectorTest, SetSelectedPaneIdInvalid)
 TEST_F(PaneSelectorTest, SelectNewPane)
 {
     PaneSelectorComponent selector(getThemeService(), true);
-    auto panes = createTestPanePairs(3);
+    auto const panes = createTestPanePairs(3);
     selector.setAvailablePanes(panes);
 
     // By default "New pane" should be selected
@@ -156,7 +156,7 @@ TEST_F(PaneSelectorTest, SelectNewPane)
 TEST_F(PaneSelectorTest, HasValidSelectionWithNewPane)
 {
     PaneSelectorComponent selector(getThemeService(), true);
-    auto panes = createTestPanes(2);
+    auto const panes = createTestPanes(2);
     selector.setAvailablePanes(panes);
 
     // "New pane" should be a valid selection
@@ -212,7 +212,7 @@ TEST_F(PaneSelectorTest, OnSelectionChangedCallbackNotCalledWithNotifyFalse)
 TEST_F(PaneSelectorTest, GetSelectedPaneIdReturnsInvalidForNewPane)
 {
     PaneSelectorComponent selector(getThemeService(), true);
-    auto panes = createTestPanes(2);
+    auto const panes = createTestPanes(2);
     selector.setAvailablePanes(panes);
 
     // Default is "New pane"
@@ -222,7 +222,7 @@ TEST_F(PaneSelectorTest, GetSelectedPaneIdReturnsInvalidForNewPane)
 TEST_F(PaneSelectorTest, ThemeChangeDoesNotThrow)
 {
     PaneSelectorComponent selector(getThemeService(), true);
-    auto panes = createTestPanes(2);
+    auto const panes = createTestPanes(2);
     selector.setAvailablePanes(panes);
 
     // Theme change should not throw

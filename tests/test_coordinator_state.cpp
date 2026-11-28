@@ -9,6 +9,7 @@
 
 #include "MultiScoperTestFixtures.h"
 
+#include <algorithm>
 #include <atomic>
 #include <gtest/gtest.h>
 
@@ -24,8 +25,8 @@ TEST(SourceCoordinatorStateTests, RefreshFromRegistryOnConstruction)
     MockInstanceRegistry mockRegistry;
     std::atomic<int> callbackCount{0};
 
-    SourceId id1 = SourceId::generate();
-    SourceId id2 = SourceId::generate();
+    SourceId const id1 = SourceId::generate();
+    SourceId const id2 = SourceId::generate();
     mockRegistry.addSource(id1, "Track 1");
     mockRegistry.addSource(id2, "Track 2");
 
@@ -34,7 +35,7 @@ TEST(SourceCoordinatorStateTests, RefreshFromRegistryOnConstruction)
     mockRegistry.addSource(id1, "Track 1");
     mockRegistry.addSource(id2, "Track 2");
 
-    SourceCoordinator coordinator(mockRegistry, [&callbackCount]() { ++callbackCount; });
+    SourceCoordinator const coordinator(mockRegistry, [&callbackCount] { ++callbackCount; });
 
     EXPECT_EQ(coordinator.getAvailableSources().size(), 2);
 }
@@ -43,8 +44,8 @@ TEST(SourceCoordinatorStateTests, GetAvailableSourcesReturnsCorrectList)
 {
     MockInstanceRegistry mockRegistry;
 
-    SourceId id1 = SourceId::generate();
-    SourceId id2 = SourceId::generate();
+    SourceId const id1 = SourceId::generate();
+    SourceId const id2 = SourceId::generate();
     mockRegistry.addSource(id1, "Track 1");
     mockRegistry.addSource(id2, "Track 2");
     // Clear listeners added by addSource
@@ -52,14 +53,14 @@ TEST(SourceCoordinatorStateTests, GetAvailableSourcesReturnsCorrectList)
     mockRegistry.addSource(id1, "Track 1");
     mockRegistry.addSource(id2, "Track 2");
 
-    SourceCoordinator coordinator(mockRegistry, []() {});
+    SourceCoordinator const coordinator(mockRegistry, [] {});
 
     auto sources = coordinator.getAvailableSources();
     EXPECT_EQ(sources.size(), 2);
 
     // Verify both IDs are in the list
-    bool foundId1 = std::find(sources.begin(), sources.end(), id1) != sources.end();
-    bool foundId2 = std::find(sources.begin(), sources.end(), id2) != sources.end();
+    bool const foundId1 = std::ranges::find(sources, id1) != sources.end();
+    bool const foundId2 = std::ranges::find(sources, id2) != sources.end();
     EXPECT_TRUE(foundId1);
     EXPECT_TRUE(foundId2);
 }
@@ -68,12 +69,12 @@ TEST(SourceCoordinatorStateTests, RefreshFromRegistry)
 {
     MockInstanceRegistry mockRegistry;
 
-    SourceCoordinator coordinator(mockRegistry, []() {});
+    SourceCoordinator coordinator(mockRegistry, [] {});
 
     EXPECT_EQ(coordinator.getAvailableSources().size(), 0);
 
     // Add sources directly to registry (bypassing notification)
-    SourceId id1 = SourceId::generate();
+    SourceId const id1 = SourceId::generate();
     SourceInfo info;
     info.sourceId = id1;
     info.name = "Track 1";
@@ -97,7 +98,7 @@ TEST(ThemeCoordinatorStateTests, GetCurrentTheme)
     initialTheme.name = "Initial";
     mockThemeService.setTheme(initialTheme);
 
-    ThemeCoordinator coordinator(mockThemeService, [](const ColorTheme&) {});
+    ThemeCoordinator const coordinator(mockThemeService, [](const ColorTheme&) {});
 
     const auto& theme = coordinator.getCurrentTheme();
     EXPECT_EQ(theme.name, "Initial");
@@ -112,7 +113,7 @@ TEST(LayoutCoordinatorStateTests, GetLayout)
     WindowLayout layout;
     std::atomic<int> callbackCount{0};
 
-    LayoutCoordinator coordinator(layout, [&callbackCount]() { ++callbackCount; });
+    LayoutCoordinator coordinator(layout, [&callbackCount] { ++callbackCount; });
 
     // Modify through coordinator's layout reference
     coordinator.getLayout().setSidebarWidth(450);
@@ -126,7 +127,7 @@ TEST(LayoutCoordinatorStateTests, GetLayoutConst)
     WindowLayout layout;
     std::atomic<int> callbackCount{0};
 
-    LayoutCoordinator coordinator(layout, [&callbackCount]() { ++callbackCount; });
+    LayoutCoordinator const coordinator(layout, [&callbackCount] { ++callbackCount; });
     const LayoutCoordinator& constCoord = coordinator;
 
     EXPECT_EQ(constCoord.getLayout().getSidebarWidth(), layout.getSidebarWidth());

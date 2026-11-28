@@ -85,7 +85,7 @@ class MemoryBudgetQualityOverrideEdgeTest : public MemoryBudgetManagerEdgeTestBa
 
 TEST_F(MemoryBudgetQualityOverrideEdgeTest, DefaultOverrideIsUseGlobal)
 {
-    auto buffer = createBuffer();
+    auto const buffer = createBuffer();
     manager().registerBuffer("buffer1", buffer);
 
     EXPECT_EQ(manager().getBufferQualityOverride("buffer1"), QualityOverride::UseGlobal);
@@ -93,7 +93,7 @@ TEST_F(MemoryBudgetQualityOverrideEdgeTest, DefaultOverrideIsUseGlobal)
 
 TEST_F(MemoryBudgetQualityOverrideEdgeTest, SetOverrideChangesValue)
 {
-    auto buffer = createBuffer();
+    auto const buffer = createBuffer();
     manager().registerBuffer("buffer1", buffer);
 
     manager().setBufferQualityOverride("buffer1", QualityOverride::High);
@@ -107,11 +107,11 @@ TEST_F(MemoryBudgetQualityOverrideEdgeTest, OverrideAffectsEffectiveQuality)
     config.qualityPreset = QualityPreset::Eco;
     manager().setGlobalConfig(config, 44100);
 
-    auto buffer = createBuffer();
+    auto const buffer = createBuffer();
     manager().registerBuffer("buffer1", buffer);
     manager().setBufferQualityOverride("buffer1", QualityOverride::High);
 
-    QualityPreset effective = manager().getEffectiveQuality("buffer1");
+    QualityPreset const effective = manager().getEffectiveQuality("buffer1");
 
     EXPECT_EQ(effective, QualityPreset::High);
 }
@@ -123,10 +123,10 @@ TEST_F(MemoryBudgetQualityOverrideEdgeTest, UseGlobalReturnsGlobalPreset)
     config.autoAdjustQuality = false;
     manager().setGlobalConfig(config, 44100);
 
-    auto buffer = createBuffer();
+    auto const buffer = createBuffer();
     manager().registerBuffer("buffer1", buffer);
 
-    QualityPreset effective = manager().getEffectiveQuality("buffer1");
+    QualityPreset const effective = manager().getEffectiveQuality("buffer1");
 
     EXPECT_EQ(effective, QualityPreset::Eco);
 }
@@ -139,7 +139,7 @@ TEST_F(MemoryBudgetQualityOverrideEdgeTest, UseGlobalOverrideUsesRecommendedWhen
     config.memoryBudget.totalBudgetBytes = 1024; // Force low recommended quality
     manager().setGlobalConfig(config, 44100);
 
-    auto buffer = createBuffer(QualityPreset::High);
+    auto const buffer = createBuffer(QualityPreset::High);
     manager().registerBuffer("buffer1", buffer);
 
     manager().setBufferQualityOverride("buffer1", QualityOverride::UseGlobal);
@@ -160,10 +160,10 @@ class MemoryBudgetAutoQualityEdgeTest : public MemoryBudgetManagerEdgeTestBase
 TEST_F(MemoryBudgetAutoQualityEdgeTest, RecommendedQualityForFewBuffers)
 {
     // With few buffers and default budget, should recommend High
-    auto buffer = createBuffer();
+    auto const buffer = createBuffer();
     manager().registerBuffer("buffer1", buffer);
 
-    QualityPreset recommended = manager().getRecommendedQuality();
+    QualityPreset const recommended = manager().getRecommendedQuality();
 
     // With only 1 buffer and 50MB budget, High should be affordable
     EXPECT_EQ(recommended, QualityPreset::High);
@@ -176,27 +176,32 @@ TEST_F(MemoryBudgetAutoQualityEdgeTest, RecommendedQualityDecreasesWithManyBuffe
 
     for (int i = 0; i < 100; ++i)
     {
-        auto buffer = createBuffer();
+        auto const buffer = createBuffer();
         buffers.push_back(buffer);
         manager().registerBuffer("buffer" + juce::String(i), buffer);
     }
 
-    QualityPreset recommended = manager().getRecommendedQuality();
+    QualityPreset const recommended = manager().getRecommendedQuality();
 
     // With 100 buffers, should recommend lower quality
     EXPECT_NE(recommended, QualityPreset::High);
 }
 
-TEST_F(MemoryBudgetAutoQualityEdgeTest, ApplyRecommendedQualityUpdatesBuffers)
+// Bug caught: the reported effective quality was the budget's raw recommendation
+// (High here) while the buffer captured at the configured Standard: auto-adjust
+// only ever lowers the configured preset.
+TEST_F(MemoryBudgetAutoQualityEdgeTest, EffectiveQualityIsWhatTheBufferCapturesAt)
 {
-    auto buffer = createBuffer();
+    auto const buffer = createBuffer();
     manager().registerBuffer("buffer1", buffer);
+    ASSERT_EQ(manager().getGlobalConfig().qualityPreset, QualityPreset::Standard);
+    ASSERT_EQ(manager().getRecommendedQuality(), QualityPreset::High) << "one buffer fits High in the default budget";
 
     manager().applyRecommendedQuality();
 
-    // Buffer should have been reconfigured
-    QualityPreset effective = manager().getEffectiveQuality("buffer1");
-    EXPECT_EQ(effective, manager().getRecommendedQuality());
+    EXPECT_EQ(buffer->getConfig().qualityPreset, QualityPreset::Standard);
+    EXPECT_EQ(manager().getEffectiveQuality("buffer1"), QualityPreset::Standard);
+    EXPECT_EQ(manager().getMemorySnapshot().effectiveQuality, QualityPreset::Standard);
 }
 
 //==============================================================================
@@ -224,7 +229,7 @@ protected:
 
 TEST_F(MemoryBudgetListenerEdgeTest, BufferCountChangedCalledOnRegister)
 {
-    auto buffer = createBuffer();
+    auto const buffer = createBuffer();
     manager().registerBuffer("buffer1", buffer);
 
     EXPECT_EQ(listener->bufferCountChangedCount, 1);
@@ -233,9 +238,9 @@ TEST_F(MemoryBudgetListenerEdgeTest, BufferCountChangedCalledOnRegister)
 
 TEST_F(MemoryBudgetListenerEdgeTest, BufferCountChangedCalledOnUnregister)
 {
-    auto buffer = createBuffer();
+    auto const buffer = createBuffer();
     manager().registerBuffer("buffer1", buffer);
-    listener->reset();
+    (*listener).reset();
 
     manager().unregisterBuffer("buffer1");
 
@@ -245,7 +250,7 @@ TEST_F(MemoryBudgetListenerEdgeTest, BufferCountChangedCalledOnUnregister)
 
 TEST_F(MemoryBudgetListenerEdgeTest, MemoryUsageChangedCalledOnRegister)
 {
-    auto buffer = createBuffer();
+    auto const buffer = createBuffer();
     manager().registerBuffer("buffer1", buffer);
 
     EXPECT_GE(listener->memoryUsageChangedCount, 1);
@@ -254,7 +259,7 @@ TEST_F(MemoryBudgetListenerEdgeTest, MemoryUsageChangedCalledOnRegister)
 
 TEST_F(MemoryBudgetListenerEdgeTest, MemoryUsageChangedCalledOnConfigChange)
 {
-    listener->reset();
+    (*listener).reset();
 
     CaptureQualityConfig newConfig;
     newConfig.qualityPreset = QualityPreset::High;
@@ -286,7 +291,7 @@ TEST_F(MemoryBudgetGlobalConfigEdgeTest, SetGlobalConfigUpdatesConfig)
 
 TEST_F(MemoryBudgetGlobalConfigEdgeTest, SetGlobalConfigReconfiguresBuffers)
 {
-    auto buffer = createBuffer();
+    auto const buffer = createBuffer();
     manager().registerBuffer("buffer1", buffer);
 
     CaptureQualityConfig newConfig;
@@ -309,8 +314,8 @@ class MemoryBudgetPruneEdgeTest : public MemoryBudgetManagerEdgeTestBase
 TEST_F(MemoryBudgetPruneEdgeTest, PruneRemovesExpiredBuffers)
 {
     {
-        CaptureQualityConfig config;
-        auto buffer = std::make_shared<DecimatingCaptureBuffer>(config, 44100);
+        CaptureQualityConfig const config;
+        auto const buffer = std::make_shared<DecimatingCaptureBuffer>(config, 44100);
         manager().registerBuffer("buffer1", buffer);
         EXPECT_EQ(manager().getBufferCount(), 1);
         // buffer goes out of scope here
@@ -325,8 +330,8 @@ TEST_F(MemoryBudgetPruneEdgeTest, PruneRemovesExpiredBuffers)
 TEST_F(MemoryBudgetPruneEdgeTest, ExpiredBuffersArePrunedAutomaticallyByOperations)
 {
     {
-        CaptureQualityConfig config;
-        auto buffer = std::make_shared<DecimatingCaptureBuffer>(config, 44100);
+        CaptureQualityConfig const config;
+        auto const buffer = std::make_shared<DecimatingCaptureBuffer>(config, 44100);
         manager().registerBuffer("buffer1", buffer);
         EXPECT_EQ(manager().getBufferCount(), 1);
     }

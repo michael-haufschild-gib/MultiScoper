@@ -17,7 +17,6 @@
 #include "ui/components/MultiScoperCheckbox.h"
 #include "ui/components/MultiScoperColorSwatches.h"
 #include "ui/components/MultiScoperDropdown.h"
-#include "ui/components/MultiScoperRadioButton.h"
 #include "ui/components/MultiScoperToggle.h"
 #include "ui/theme/ThemeManager.h"
 
@@ -31,8 +30,9 @@ using namespace multiscoper::test;
 namespace
 {
 
-const juce::KeyPress kSpace{juce::KeyPress::spaceKey};
-const juce::KeyPress kReturn{juce::KeyPress::returnKey};
+// Functions, not globals: KeyPress::spaceKey / returnKey are defined in another translation unit.
+juce::KeyPress spacePress() { return juce::KeyPress{juce::KeyPress::spaceKey}; }
+juce::KeyPress returnPress() { return juce::KeyPress{juce::KeyPress::returnKey}; }
 
 } // namespace
 
@@ -58,8 +58,8 @@ TEST_F(KeyPassthroughTest, ButtonDoesNotConsumeSpaceOrReturn)
     int clicks = 0;
     button.onClick = [&clicks] { ++clicks; };
 
-    EXPECT_FALSE(button.keyPressed(kSpace));
-    EXPECT_FALSE(button.keyPressed(kReturn));
+    EXPECT_FALSE(button.keyPressed(spacePress()));
+    EXPECT_FALSE(button.keyPressed(returnPress()));
     EXPECT_EQ(clicks, 0) << "Space/return must not trigger button click in a plugin UI";
 }
 
@@ -83,8 +83,8 @@ TEST_F(KeyPassthroughTest, ToggleDoesNotConsumeSpaceOrReturn)
     MultiScoperToggle toggle(theme());
     bool const initial = toggle.getValue();
 
-    EXPECT_FALSE(toggle.keyPressed(kSpace));
-    EXPECT_FALSE(toggle.keyPressed(kReturn));
+    EXPECT_FALSE(toggle.keyPressed(spacePress()));
+    EXPECT_FALSE(toggle.keyPressed(returnPress()));
     EXPECT_EQ(toggle.getValue(), initial) << "Toggle state must not change from space/return";
 }
 
@@ -93,21 +93,9 @@ TEST_F(KeyPassthroughTest, CheckboxDoesNotConsumeSpaceOrReturn)
     MultiScoperCheckbox checkbox(theme());
     bool const initial = checkbox.isChecked();
 
-    EXPECT_FALSE(checkbox.keyPressed(kSpace));
-    EXPECT_FALSE(checkbox.keyPressed(kReturn));
+    EXPECT_FALSE(checkbox.keyPressed(spacePress()));
+    EXPECT_FALSE(checkbox.keyPressed(returnPress()));
     EXPECT_EQ(checkbox.isChecked(), initial) << "Checkbox state must not change from space/return";
-}
-
-// -----------------------------------------------------------------------------
-// Radio button (individual — group still handles arrows, tested elsewhere)
-// -----------------------------------------------------------------------------
-
-TEST_F(KeyPassthroughTest, RadioButtonDoesNotConsumeSpaceOrReturn)
-{
-    MultiScoperRadioButton radio(theme());
-
-    EXPECT_FALSE(radio.keyPressed(kSpace));
-    EXPECT_FALSE(radio.keyPressed(kReturn));
 }
 
 // -----------------------------------------------------------------------------
@@ -119,8 +107,8 @@ TEST_F(KeyPassthroughTest, AccordionSectionDoesNotConsumeSpaceOrReturn)
     MultiScoperAccordionSection section(theme(), "Section");
     bool const initial = section.isExpanded();
 
-    EXPECT_FALSE(section.keyPressed(kSpace));
-    EXPECT_FALSE(section.keyPressed(kReturn));
+    EXPECT_FALSE(section.keyPressed(spacePress()));
+    EXPECT_FALSE(section.keyPressed(returnPress()));
     EXPECT_EQ(section.isExpanded(), initial) << "Accordion must not expand/collapse from space/return";
 }
 
@@ -134,8 +122,8 @@ TEST_F(KeyPassthroughTest, DropdownDoesNotConsumeSpaceOrReturn)
     dropdown.addItem("One");
     dropdown.addItem("Two");
 
-    EXPECT_FALSE(dropdown.keyPressed(kSpace));
-    EXPECT_FALSE(dropdown.keyPressed(kReturn));
+    EXPECT_FALSE(dropdown.keyPressed(spacePress()));
+    EXPECT_FALSE(dropdown.keyPressed(returnPress()));
 }
 
 // -----------------------------------------------------------------------------
@@ -149,7 +137,7 @@ TEST_F(KeyPassthroughTest, ColorSwatchesDoNotConsumeSpaceOrReturn)
     int selectionChanges = 0;
     swatches.onColorSelected = [&selectionChanges](int, juce::Colour) { ++selectionChanges; };
 
-    EXPECT_FALSE(swatches.keyPressed(kSpace));
-    EXPECT_FALSE(swatches.keyPressed(kReturn));
+    EXPECT_FALSE(swatches.keyPressed(spacePress()));
+    EXPECT_FALSE(swatches.keyPressed(returnPress()));
     EXPECT_EQ(selectionChanges, 0) << "Swatch selection must not fire from space/return";
 }

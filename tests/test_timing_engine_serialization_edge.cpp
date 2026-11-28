@@ -14,14 +14,14 @@ TEST_F(TimingEngineTest, DeserializationFromInvalidTree_Edge)
     TimingEngine testEngine;
 
     // Store original config
-    auto originalConfig = testEngine.getConfig();
+    auto const originalConfig = testEngine.getConfig();
 
     // Try to deserialize from invalid tree
-    juce::ValueTree invalidTree("WrongType");
+    juce::ValueTree const invalidTree("WrongType");
     testEngine.fromValueTree(invalidTree);
 
     // Config should remain unchanged
-    auto config = testEngine.getConfig();
+    auto const config = testEngine.getConfig();
     EXPECT_EQ(config.timingMode, originalConfig.timingMode);
     EXPECT_EQ(config.timeIntervalMs, originalConfig.timeIntervalMs);
 }
@@ -40,7 +40,7 @@ TEST_F(TimingEngineTest, FromValueTree_InvalidTypeResetsRuntimeStateAndPreserves
     posInfo.setTimeInSamples(4096);
     posInfo.setBpm(147.0);
     posInfo.setPpqPosition(8.0);
-    posInfo.setTimeSignature(juce::AudioPlayHead::TimeSignature{7, 8});
+    posInfo.setTimeSignature(juce::AudioPlayHead::TimeSignature{.numerator = 7, .denominator = 8});
     engine.updateHostInfo(posInfo);
     engine.requestManualTrigger();
 
@@ -50,7 +50,7 @@ TEST_F(TimingEngineTest, FromValueTree_InvalidTypeResetsRuntimeStateAndPreserves
     ASSERT_TRUE(engine.checkAndClearManualTrigger());
     engine.requestManualTrigger();
 
-    juce::ValueTree invalidTree("WrongType");
+    juce::ValueTree const invalidTree("WrongType");
     engine.fromValueTree(invalidTree);
 
     // Config fields should remain unchanged on invalid input.
@@ -162,14 +162,14 @@ TEST_F(TimingEngineTest, SetConfigAfterFromValueTree_DoesNotResurrectRuntimeRese
     engine.updateHostInfo(posInfo);
     engine.requestManualTrigger();
 
-    auto persisted = engine.toValueTree();
+    auto const persisted = engine.toValueTree();
     engine.fromValueTree(persisted);
 
     ASSERT_DOUBLE_EQ(engine.getConfig().lastSyncTimestamp, 0.0);
     ASSERT_FALSE(engine.checkAndClearTrigger());
     ASSERT_FALSE(engine.checkAndClearManualTrigger());
 
-    EngineTimingConfig config = engine.getConfig();
+    EngineTimingConfig const config = engine.getConfig();
     engine.setConfig(config);
 
     EXPECT_DOUBLE_EQ(engine.getConfig().lastSyncTimestamp, 0.0);
@@ -187,7 +187,7 @@ TEST_F(TimingEngineTest, ApplyEntityConfigAfterFromValueTree_DoesNotResurrectRun
     engine.updateHostInfo(posInfo);
     engine.requestManualTrigger();
 
-    auto persisted = engine.toValueTree();
+    auto const persisted = engine.toValueTree();
     engine.fromValueTree(persisted);
 
     TimingConfig entityConfig;
@@ -221,7 +221,7 @@ TEST_F(TimingEngineTest, ToEntityConfig_RoundTrip_Edge)
     engine.setConfig(config);
 
     // Convert to entity config
-    TimingConfig entityConfig = engine.toEntityConfig();
+    TimingConfig const entityConfig = engine.toEntityConfig();
 
     EXPECT_EQ(entityConfig.timingMode, TimingMode::MELODIC);
     EXPECT_EQ(entityConfig.noteInterval, NoteInterval::DOTTED_QUARTER);
@@ -286,7 +286,7 @@ TEST_F(TimingEngineTest, ProcessBlock_EmptyBuffer_Edge)
 {
     engine.setWaveformTriggerMode(WaveformTriggerMode::RisingEdge);
 
-    juce::AudioBuffer<float> emptyBuffer(2, 0);
+    juce::AudioBuffer<float> const emptyBuffer(2, 0);
     // Should not crash and should return false (no trigger)
     EXPECT_FALSE(engine.processBlock(emptyBuffer));
 }

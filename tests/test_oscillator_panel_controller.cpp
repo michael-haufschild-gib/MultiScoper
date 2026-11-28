@@ -9,6 +9,7 @@
 #include "MultiScoperTestFixtures.h"
 #include "rendering/PresetManager.h"
 
+#include <algorithm>
 #include <gtest/gtest.h>
 
 namespace multiscoper
@@ -18,7 +19,7 @@ namespace multiscoper
 class TestEditor : public juce::AudioProcessorEditor
 {
 public:
-    TestEditor(juce::AudioProcessor& p) : AudioProcessorEditor(p) {}
+    explicit TestEditor(juce::AudioProcessor& p) : AudioProcessorEditor(p) {}
 };
 
 class OscillatorPanelControllerTest : public ::testing::Test
@@ -29,8 +30,14 @@ protected:
                                            .themeService = themeService_,
                                            .shaderRegistry = shaderRegistry_,
                                            .presetManager = presetManager_,
-                                           .memoryBudgetManager = memoryBudgetManager_})
-        , serviceContext_{instanceRegistry_, themeService_, shaderRegistry_, presetManager_}
+                                           .memoryBudgetManager = memoryBudgetManager_,
+                                           .globalPreferences = preferences_,
+                                           .framePacer = framePacer_})
+        , serviceContext_{.instanceRegistry = instanceRegistry_,
+                          .themeService = themeService_,
+                          .shaderRegistry = shaderRegistry_,
+                          .presetManager = presetManager_,
+                          .framePacer = framePacer_}
     {
     }
 
@@ -43,16 +50,16 @@ protected:
         editor_ = std::make_unique<TestEditor>(processor_);
 
         container_ = std::make_unique<PaneContainerComponent>(themeService_);
-        displaySettings_ = std::make_unique<DisplaySettingsManager>([this]() {
+        displaySettings_ = std::make_unique<DisplaySettingsManager>([this] {
             std::vector<PaneComponent*> snapshot;
             if (controller_)
             {
-                for (auto& pane : controller_->getPaneComponents())
+                for (auto const& pane : controller_->getPaneComponents())
                     snapshot.push_back(pane.get());
             }
             return snapshot;
         });
-        gpuCoordinator_ = std::make_unique<GpuRenderCoordinator>(*editor_, statusBar_);
+        gpuCoordinator_ = std::make_unique<GpuRenderCoordinator>(*editor_, statusBar_, framePacer_);
 
         // Create controller
         controller_ =
@@ -76,6 +83,8 @@ protected:
     ShaderRegistry shaderRegistry_;
     PresetManager presetManager_;
     MemoryBudgetManager memoryBudgetManager_;
+    GlobalPreferences preferences_{juce::File{}};
+    FramePacer framePacer_;
     MultiScoperPluginProcessor processor_;
     ServiceContext serviceContext_;
 
@@ -132,6 +141,46 @@ TEST_F(OscillatorPanelControllerTest, RefreshPanelsCreatesComponents)
     EXPECT_EQ(controller_->getPaneComponents().size(), 1);
 }
 
+TEST_F(OscillatorPanelControllerTest, ARebuildKeepsAHeldPaneOnTheMomentItFroze)
+{
+    // Bug caught: every refresh (a GPU toggle, an oscillator added to another pane)
+    // destroyed the panes and their frozen copies, so a held pane went live again.
+    auto& state = processor_.getState();
+    Pane heldPane;
+    Pane livePane;
+    state.getLayoutManager().addPane(heldPane);
+    state.getLayoutManager().addPane(livePane);
+    for (auto const* pane : {&heldPane, &livePane})
+    {
+        Oscillator osc;
+        osc.setPaneId(pane->getId());
+        state.addOscillator(osc);
+    }
+    controller_->refreshPanels();
+    auto& panes = controller_->getPaneComponents();
+    ASSERT_EQ(panes.size(), 2u);
+    auto const paneWithId = [&panes](const PaneId& id) -> PaneComponent& {
+        auto const it = std::ranges::find_if(panes, [&id](auto const& pane) { return pane->getPaneId() == id; });
+        return **it;
+    };
+    paneWithId(heldPane.getId()).setHoldDisplay(true);
+    auto const frozen = paneWithId(heldPane.getId()).getHeldHistory();
+    ASSERT_TRUE(frozen.has_value());
+    ASSERT_EQ(frozen->copies.size(), 1u);
+
+    controller_->refreshPanels();
+
+    auto& rebuilt = paneWithId(heldPane.getId());
+    EXPECT_TRUE(rebuilt.isHoldDisplayEnabled());
+    EXPECT_TRUE(rebuilt.getHeader()->getActionBar()->isActionToggled(PaneAction::ToggleHold));
+    auto const after = rebuilt.getHeldHistory();
+    ASSERT_TRUE(after.has_value());
+    ASSERT_EQ(after->copies.size(), 1u);
+    EXPECT_EQ(after->copies.begin()->second, frozen->copies.begin()->second) << "the same copy: the same moment";
+    EXPECT_TRUE(rebuilt.getWaveformAt(0)->isHoldDisplayEnabled());
+    EXPECT_FALSE(paneWithId(livePane.getId()).isHoldDisplayEnabled()) << "a live pane stays live";
+}
+
 TEST_F(OscillatorPanelControllerTest, RefreshPanelsProcessesQueuedRefreshRequestedDuringUpdate)
 {
     auto& state = processor_.getState();
@@ -145,7 +194,7 @@ TEST_F(OscillatorPanelControllerTest, RefreshPanelsProcessesQueuedRefreshRequest
     state.addOscillator(initialOscillator);
 
     bool queuedRefreshRequested = false;
-    controller_->setLayoutNeededCallback([this, &state, &queuedRefreshRequested]() {
+    controller_->setLayoutNeededCallback([this, &state, &queuedRefreshRequested] {
         if (queuedRefreshRequested)
             return;
 
@@ -172,7 +221,7 @@ TEST_F(OscillatorPanelControllerTest, ClosingPaneRemovesIt)
     auto& state = processor_.getState();
 
     // Setup one pane
-    Pane pane;
+    Pane const pane;
     state.getLayoutManager().addPane(pane);
     controller_->refreshPanels();
     ASSERT_EQ(controller_->getPaneComponents().size(), 1);
@@ -191,7 +240,8 @@ TEST_F(OscillatorPanelControllerTest, ReorderPaneUpdatesLayout)
     auto& layout = state.getLayoutManager();
 
     // Create 2 panes in same column
-    Pane p1, p2;
+    Pane const p1;
+    Pane const p2;
     layout.addPane(p1);
     layout.addPane(p2);
 
@@ -211,7 +261,7 @@ TEST_F(OscillatorPanelControllerTest, OscillatorNameChangedPersistsToState)
 {
     auto& state = processor_.getState();
 
-    Pane pane;
+    Pane const pane;
     state.getLayoutManager().addPane(pane);
 
     Oscillator osc;
@@ -224,8 +274,7 @@ TEST_F(OscillatorPanelControllerTest, OscillatorNameChangedPersistsToState)
 
     // The controller should have written the new name back to state.
     auto updated = state.getOscillators();
-    auto it =
-        std::find_if(updated.begin(), updated.end(), [&](const Oscillator& o) { return o.getId() == osc.getId(); });
+    auto const it = std::ranges::find_if(updated, [&](const Oscillator& o) { return o.getId() == osc.getId(); });
     ASSERT_NE(it, updated.end());
     EXPECT_EQ(it->getName(), "New Name");
 }
@@ -234,7 +283,7 @@ TEST_F(OscillatorPanelControllerTest, OscillatorNameChangedRejectsEmptyName)
 {
     auto& state = processor_.getState();
 
-    Pane pane;
+    Pane const pane;
     state.getLayoutManager().addPane(pane);
 
     Oscillator osc;
@@ -245,8 +294,7 @@ TEST_F(OscillatorPanelControllerTest, OscillatorNameChangedRejectsEmptyName)
     controller_->oscillatorNameChanged(osc.getId(), "");
 
     auto updated = state.getOscillators();
-    auto it =
-        std::find_if(updated.begin(), updated.end(), [&](const Oscillator& o) { return o.getId() == osc.getId(); });
+    auto const it = std::ranges::find_if(updated, [&](const Oscillator& o) { return o.getId() == osc.getId(); });
     ASSERT_NE(it, updated.end());
     EXPECT_EQ(it->getName(), "Keep Me"); // unchanged
 }
@@ -254,7 +302,7 @@ TEST_F(OscillatorPanelControllerTest, OscillatorNameChangedRejectsEmptyName)
 TEST_F(OscillatorPanelControllerTest, OscillatorNameChangedIgnoresUnknownId)
 {
     // Calling with an unknown id should not crash or mutate state.
-    auto& state = processor_.getState();
+    auto const& state = processor_.getState();
     const auto oscCountBefore = state.getOscillators().size();
 
     controller_->oscillatorNameChanged(OscillatorId::generate(), "Ghost");
@@ -270,7 +318,7 @@ TEST_F(OscillatorPanelControllerTest, OscillatorsReorderedPersistsNewOrderToStat
     state.getOscillators().clear();
     state.getLayoutManager().clear();
 
-    Pane pane;
+    Pane const pane;
     state.getLayoutManager().addPane(pane);
 
     OscillatorId ids[3];

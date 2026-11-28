@@ -36,7 +36,7 @@ private:
 
 TEST_F(MultiScoperToggleTest, DefaultStateIsFalse)
 {
-    MultiScoperToggle toggle(getThemeManager());
+    MultiScoperToggle const toggle(getThemeManager());
     EXPECT_FALSE(toggle.getValue());
 }
 
@@ -99,15 +99,15 @@ TEST_F(MultiScoperToggleTest, OnValueChangedCallbackFires)
 
 TEST_F(MultiScoperToggleTest, LabelIncreasesPreferredWidth)
 {
-    MultiScoperToggle noLabel(getThemeManager());
-    MultiScoperToggle withLabel(getThemeManager(), "A Toggle With A Long Label");
+    MultiScoperToggle const noLabel(getThemeManager());
+    MultiScoperToggle const withLabel(getThemeManager(), "A Toggle With A Long Label");
 
     EXPECT_GT(withLabel.getPreferredWidth(), noLabel.getPreferredWidth());
 }
 
 TEST_F(MultiScoperToggleTest, PreferredSizeIsPositive)
 {
-    MultiScoperToggle toggle(getThemeManager());
+    MultiScoperToggle const toggle(getThemeManager());
     EXPECT_GT(toggle.getPreferredWidth(), 0);
     EXPECT_GT(toggle.getPreferredHeight(), 0);
 }

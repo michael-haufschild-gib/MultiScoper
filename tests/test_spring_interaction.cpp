@@ -54,7 +54,7 @@ TEST_F(EaseInteractionTest, GetNormalizedDuringAnimation)
     for (int i = 0; i < 100; ++i)
     {
         anim.update(1.0f / 60.0f);
-        float normalized = anim.getNormalized();
+        float const normalized = anim.getNormalized();
         EXPECT_GE(normalized, 0.0f);
         EXPECT_LE(normalized, 1.0f);
     }
@@ -66,7 +66,7 @@ TEST_F(EaseInteractionTest, InterpolateAtZero)
     SpringAnimation anim;
     anim.position = 0.0f;
 
-    float result = anim.interpolate(100.0f, 200.0f);
+    float const result = anim.interpolate(100.0f, 200.0f);
     EXPECT_FLOAT_EQ(result, 100.0f);
 }
 
@@ -76,7 +76,7 @@ TEST_F(EaseInteractionTest, InterpolateAtOne)
     SpringAnimation anim;
     anim.position = 1.0f;
 
-    float result = anim.interpolate(100.0f, 200.0f);
+    float const result = anim.interpolate(100.0f, 200.0f);
     EXPECT_FLOAT_EQ(result, 200.0f);
 }
 
@@ -86,7 +86,7 @@ TEST_F(EaseInteractionTest, InterpolateAtMiddle)
     SpringAnimation anim;
     anim.position = 0.5f;
 
-    float result = anim.interpolate(100.0f, 200.0f);
+    float const result = anim.interpolate(100.0f, 200.0f);
     EXPECT_FLOAT_EQ(result, 150.0f);
 }
 
@@ -96,7 +96,7 @@ TEST_F(EaseInteractionTest, InterpolateClampsNegative)
     SpringAnimation anim;
     anim.position = -0.5f;
 
-    float result = anim.interpolate(100.0f, 200.0f);
+    float const result = anim.interpolate(100.0f, 200.0f);
     EXPECT_FLOAT_EQ(result, 100.0f);
 }
 
@@ -106,7 +106,7 @@ TEST_F(EaseInteractionTest, InterpolateClampsOverOne)
     SpringAnimation anim;
     anim.position = 1.5f;
 
-    float result = anim.interpolate(100.0f, 200.0f);
+    float const result = anim.interpolate(100.0f, 200.0f);
     EXPECT_FLOAT_EQ(result, 200.0f);
 }
 

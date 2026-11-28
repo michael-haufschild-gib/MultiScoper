@@ -21,7 +21,7 @@ class StatePersistenceEdgeTest : public StateTestFixture
 // Test: Remove non-existent oscillator
 TEST_F(StatePersistenceEdgeTest, RemoveNonExistentOscillator)
 {
-    auto osc = OscillatorBuilder().build();
+    auto const osc = OscillatorBuilder().build();
     state->addOscillator(osc);
     EXPECT_EQ(state->getOscillators().size(), 1);
 
@@ -35,11 +35,11 @@ TEST_F(StatePersistenceEdgeTest, RemoveNonExistentOscillator)
 // Test: Update non-existent oscillator
 TEST_F(StatePersistenceEdgeTest, UpdateNonExistentOscillator)
 {
-    auto osc = OscillatorBuilder().withName("Test").build();
+    auto const osc = OscillatorBuilder().withName("Test").build();
     state->addOscillator(osc);
 
     // Create new oscillator with different ID and try to update
-    auto nonExistent = OscillatorBuilder().withName("Non-existent").build();
+    auto const nonExistent = OscillatorBuilder().withName("Non-existent").build();
     state->updateOscillator(nonExistent);
 
     // Original should be unchanged
@@ -51,8 +51,8 @@ TEST_F(StatePersistenceEdgeTest, UpdateNonExistentOscillator)
 // Test: Reorder with invalid old index
 TEST_F(StatePersistenceEdgeTest, ReorderWithInvalidOldIndex)
 {
-    auto osc1 = OscillatorBuilder().withOrderIndex(0).build();
-    auto osc2 = OscillatorBuilder().withOrderIndex(1).build();
+    auto const osc1 = OscillatorBuilder().withOrderIndex(0).build();
+    auto const osc2 = OscillatorBuilder().withOrderIndex(1).build();
     state->addOscillator(osc1);
     state->addOscillator(osc2);
 
@@ -67,8 +67,8 @@ TEST_F(StatePersistenceEdgeTest, ReorderWithInvalidOldIndex)
 // Test: Reorder with invalid new index
 TEST_F(StatePersistenceEdgeTest, ReorderWithInvalidNewIndex)
 {
-    auto osc1 = OscillatorBuilder().withOrderIndex(0).build();
-    auto osc2 = OscillatorBuilder().withOrderIndex(1).build();
+    auto const osc1 = OscillatorBuilder().withOrderIndex(0).build();
+    auto const osc2 = OscillatorBuilder().withOrderIndex(1).build();
     state->addOscillator(osc1);
     state->addOscillator(osc2);
 
@@ -83,7 +83,7 @@ TEST_F(StatePersistenceEdgeTest, ReorderWithInvalidNewIndex)
 // Test: Reorder same index
 TEST_F(StatePersistenceEdgeTest, ReorderSameIndex)
 {
-    auto osc = OscillatorBuilder().withOrderIndex(0).build();
+    auto const osc = OscillatorBuilder().withOrderIndex(0).build();
     state->addOscillator(osc);
 
     // Same index should be no-op
@@ -110,7 +110,7 @@ TEST_F(StatePersistenceEdgeTest, ColumnLayoutClampingLow)
     MultiScoperState testState;
 
     // Set via direct property manipulation (bypassing setter)
-    auto& tree = testState.getState();
+    auto const& tree = testState.getState();
     auto layout = tree.getChildWithName(StateIds::Layout);
     layout.setProperty(StateIds::Columns, -1, nullptr);
 
@@ -125,7 +125,7 @@ TEST_F(StatePersistenceEdgeTest, ColumnLayoutClampingHigh)
     MultiScoperState testState;
 
     // Set via direct property manipulation (bypassing setter)
-    auto& tree = testState.getState();
+    auto const& tree = testState.getState();
     auto layout = tree.getChildWithName(StateIds::Layout);
     layout.setProperty(StateIds::Columns, 100, nullptr);
 
@@ -205,7 +205,8 @@ TEST_F(StatePersistenceEdgeTest, PaneCloseUpdatesOscillatorState)
 {
     auto& layoutManager = state->getLayoutManager();
 
-    Pane pane1, pane2;
+    Pane pane1;
+    Pane pane2;
     pane1.setName("Pane 1");
     pane1.setOrderIndex(0);
     pane2.setName("Pane 2");
@@ -213,9 +214,9 @@ TEST_F(StatePersistenceEdgeTest, PaneCloseUpdatesOscillatorState)
     layoutManager.addPane(pane1);
     layoutManager.addPane(pane2);
 
-    auto osc1 = OscillatorBuilder().withName("Osc 1").withPaneId(pane1.getId()).build();
-    auto osc2 = OscillatorBuilder().withName("Osc 2").withPaneId(pane1.getId()).build();
-    auto osc3 = OscillatorBuilder().withName("Osc 3").withPaneId(pane2.getId()).build();
+    auto const osc1 = OscillatorBuilder().withName("Osc 1").withPaneId(pane1.getId()).build();
+    auto const osc2 = OscillatorBuilder().withName("Osc 2").withPaneId(pane1.getId()).build();
+    auto const osc3 = OscillatorBuilder().withName("Osc 3").withPaneId(pane2.getId()).build();
     state->addOscillator(osc1);
     state->addOscillator(osc2);
     state->addOscillator(osc3);

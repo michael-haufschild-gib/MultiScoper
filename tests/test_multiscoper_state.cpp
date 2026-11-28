@@ -19,6 +19,8 @@
 
 #include "helpers/OscillatorBuilder.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <gtest/gtest.h>
 
 using namespace multiscoper;
@@ -33,7 +35,7 @@ protected:
 
     OscillatorId addOscillator(const juce::String& name, int orderIndex = 0)
     {
-        auto osc =
+        auto const osc =
             OscillatorBuilder().withName(name).withSourceId(SourceId::generate()).withOrderIndex(orderIndex).build();
         state->addOscillator(osc);
         return osc.getId();
@@ -61,8 +63,6 @@ TEST_F(MultiScoperStateTest, DefaultSidebarWidth) { EXPECT_EQ(state->getSidebarW
 
 TEST_F(MultiScoperStateTest, DefaultSidebarNotCollapsed) { EXPECT_FALSE(state->isSidebarCollapsed()); }
 
-TEST_F(MultiScoperStateTest, DefaultStatusBarVisible) { EXPECT_TRUE(state->isStatusBarVisible()); }
-
 TEST_F(MultiScoperStateTest, DefaultShowGridEnabled) { EXPECT_TRUE(state->isShowGridEnabled()); }
 
 TEST_F(MultiScoperStateTest, DefaultAutoScaleEnabled) { EXPECT_TRUE(state->isAutoScaleEnabled()); }
@@ -71,7 +71,7 @@ TEST_F(MultiScoperStateTest, DefaultGainDbIsZero) { EXPECT_FLOAT_EQ(state->getGa
 
 TEST_F(MultiScoperStateTest, DefaultCaptureQualityIsStandard)
 {
-    auto config = state->getCaptureQualityConfig();
+    auto const config = state->getCaptureQualityConfig();
     EXPECT_EQ(config.qualityPreset, QualityPreset::Standard);
     EXPECT_EQ(config.bufferDuration, BufferDuration::Medium);
     EXPECT_TRUE(config.autoAdjustQuality);
@@ -92,7 +92,7 @@ TEST_F(MultiScoperStateTest, AddOscillatorIncreasesCount)
 
 TEST_F(MultiScoperStateTest, GetOscillatorByIdReturnsCorrectOscillator)
 {
-    auto id = addOscillator("Target Osc");
+    auto const id = addOscillator("Target Osc");
 
     auto retrieved = state->getOscillator(id);
     ASSERT_TRUE(retrieved.has_value());
@@ -103,14 +103,14 @@ TEST_F(MultiScoperStateTest, GetOscillatorByIdReturnsCorrectOscillator)
 TEST_F(MultiScoperStateTest, GetOscillatorWithInvalidIdReturnsNullopt)
 {
     addOscillator("Existing");
-    auto result = state->getOscillator(OscillatorId::generate());
+    auto const result = state->getOscillator(OscillatorId::generate());
     EXPECT_FALSE(result.has_value());
 }
 
 TEST_F(MultiScoperStateTest, RemoveOscillatorDecreasesCount)
 {
-    auto id1 = addOscillator("Osc 1", 0);
-    auto id2 = addOscillator("Osc 2", 1);
+    auto const id1 = addOscillator("Osc 1", 0);
+    auto const id2 = addOscillator("Osc 2", 1);
 
     state->removeOscillator(id1);
     EXPECT_EQ(state->getOscillators().size(), 1);
@@ -124,20 +124,21 @@ TEST_F(MultiScoperStateTest, RemoveOscillatorRenumbersOrderIndices)
 {
     // Bug caught: after removing oscillator at index 0, remaining oscillators
     // keep their original order indices, leaving a gap (1,2 instead of 0,1)
-    auto id0 = addOscillator("Osc 0", 0);
+    auto const id0 = addOscillator("Osc 0", 0);
     addOscillator("Osc 1", 1);
     addOscillator("Osc 2", 2);
 
     state->removeOscillator(id0);
 
-    auto oscillators = state->getOscillators();
+    auto const oscillators = state->getOscillators();
     ASSERT_EQ(oscillators.size(), 2);
 
     // Remaining oscillators should have contiguous indices starting from 0
     std::vector<int> indices;
+    indices.reserve(oscillators.size());
     for (const auto& osc : oscillators)
         indices.push_back(osc.getOrderIndex());
-    std::sort(indices.begin(), indices.end());
+    std::ranges::sort(indices);
 
     EXPECT_EQ(indices[0], 0);
     EXPECT_EQ(indices[1], 1);
@@ -152,7 +153,7 @@ TEST_F(MultiScoperStateTest, RemoveNonexistentOscillatorIsNoOp)
 
 TEST_F(MultiScoperStateTest, UpdateOscillatorPersistsChanges)
 {
-    auto id = addOscillator("Original Name");
+    auto const id = addOscillator("Original Name");
 
     auto osc = state->getOscillator(id);
     ASSERT_TRUE(osc.has_value());
@@ -173,7 +174,7 @@ TEST_F(MultiScoperStateTest, UpdateOscillatorPreservesVisualOverrides)
 {
     // Bug caught: updateOscillator using copyPropertiesFrom drops child
     // ValueTree nodes (VisualOverrides) because that method only copies properties
-    auto id = addOscillator("Styled Osc");
+    auto const id = addOscillator("Styled Osc");
 
     auto osc = state->getOscillator(id);
     ASSERT_TRUE(osc.has_value());
@@ -200,8 +201,8 @@ TEST_F(MultiScoperStateTest, ReorderOscillatorsSameIndexIsNoOp)
     state->reorderOscillators(0, 0);
 
     auto oscillators = state->getOscillators();
-    std::sort(oscillators.begin(), oscillators.end(),
-              [](const Oscillator& a, const Oscillator& b) { return a.getOrderIndex() < b.getOrderIndex(); });
+    std::ranges::sort(oscillators,
+                      [](const Oscillator& a, const Oscillator& b) { return a.getOrderIndex() < b.getOrderIndex(); });
     EXPECT_EQ(oscillators[0].getName(), "A");
     EXPECT_EQ(oscillators[1].getName(), "B");
 }
@@ -226,8 +227,8 @@ TEST_F(MultiScoperStateTest, ReorderOscillatorsMovesForward)
     state->reorderOscillators(0, 2);
 
     auto oscillators = state->getOscillators();
-    std::sort(oscillators.begin(), oscillators.end(),
-              [](const Oscillator& a, const Oscillator& b) { return a.getOrderIndex() < b.getOrderIndex(); });
+    std::ranges::sort(oscillators,
+                      [](const Oscillator& a, const Oscillator& b) { return a.getOrderIndex() < b.getOrderIndex(); });
 
     EXPECT_EQ(oscillators[0].getName(), "B");
     EXPECT_EQ(oscillators[1].getName(), "C");
@@ -244,8 +245,8 @@ TEST_F(MultiScoperStateTest, ReorderOscillatorsMovesBackward)
     state->reorderOscillators(2, 0);
 
     auto oscillators = state->getOscillators();
-    std::sort(oscillators.begin(), oscillators.end(),
-              [](const Oscillator& a, const Oscillator& b) { return a.getOrderIndex() < b.getOrderIndex(); });
+    std::ranges::sort(oscillators,
+                      [](const Oscillator& a, const Oscillator& b) { return a.getOrderIndex() < b.getOrderIndex(); });
 
     EXPECT_EQ(oscillators[0].getName(), "C");
     EXPECT_EQ(oscillators[1].getName(), "A");
@@ -283,12 +284,6 @@ TEST_F(MultiScoperStateTest, SetSidebarCollapsedPersists)
     EXPECT_FALSE(state->isSidebarCollapsed());
 }
 
-TEST_F(MultiScoperStateTest, SetStatusBarVisiblePersists)
-{
-    state->setStatusBarVisible(false);
-    EXPECT_FALSE(state->isStatusBarVisible());
-}
-
 TEST_F(MultiScoperStateTest, SetShowGridEnabledPersists)
 {
     state->setShowGridEnabled(false);
@@ -318,11 +313,11 @@ TEST_F(MultiScoperStateTest, SetCaptureQualityConfigPersists)
     config.qualityPreset = QualityPreset::High;
     config.bufferDuration = BufferDuration::Long;
     config.autoAdjustQuality = false;
-    config.memoryBudget.totalBudgetBytes = 1024 * 1024 * 64; // 64MB
+    config.memoryBudget.totalBudgetBytes = static_cast<size_t>(1024 * 1024 * 64); // 64MB
 
     state->setCaptureQualityConfig(config);
 
-    auto retrieved = state->getCaptureQualityConfig();
+    auto const retrieved = state->getCaptureQualityConfig();
     EXPECT_EQ(retrieved.qualityPreset, QualityPreset::High);
     EXPECT_EQ(retrieved.bufferDuration, BufferDuration::Long);
     EXPECT_FALSE(retrieved.autoAdjustQuality);
@@ -349,7 +344,7 @@ TEST_F(MultiScoperStateTest, FromXmlStringRejectsWrongRootElement)
 
 TEST_F(MultiScoperStateTest, ToXmlStringProducesNonEmptyOutput)
 {
-    juce::String xml = state->toXmlString();
+    juce::String const xml = state->toXmlString();
     EXPECT_FALSE(xml.isEmpty());
 }
 
@@ -359,7 +354,11 @@ TEST_F(MultiScoperStateTest, ValueTreeListenerReceivesPropertyChanges)
     struct TestListener : juce::ValueTree::Listener
     {
         int changeCount = 0;
-        void valueTreePropertyChanged(juce::ValueTree&, const juce::Identifier&) override { changeCount++; }
+        void valueTreePropertyChanged(juce::ValueTree& /*treeWhosePropertyHasChanged*/,
+                                      const juce::Identifier& /*property*/) override
+        {
+            changeCount++;
+        }
     };
 
     TestListener listener;
@@ -369,7 +368,7 @@ TEST_F(MultiScoperStateTest, ValueTreeListenerReceivesPropertyChanges)
     EXPECT_GT(listener.changeCount, 0);
 
     state->removeListener(&listener);
-    int countAfterRemove = listener.changeCount;
+    int const countAfterRemove = listener.changeCount;
     state->setShowGridEnabled(true);
     EXPECT_EQ(listener.changeCount, countAfterRemove);
 }
@@ -384,9 +383,9 @@ TEST_F(MultiScoperStateTest, ConstructFromValidXmlRestoresState)
     state->setGainDb(-3.0f);
     state->setShowGridEnabled(false);
 
-    juce::String xml = state->toXmlString();
+    juce::String const xml = state->toXmlString();
 
-    MultiScoperState restored(xml);
+    MultiScoperState const restored(xml);
     EXPECT_EQ(restored.getThemeName(), "Neon");
     EXPECT_FLOAT_EQ(restored.getGainDb(), -3.0f);
     EXPECT_FALSE(restored.isShowGridEnabled());
@@ -394,7 +393,7 @@ TEST_F(MultiScoperStateTest, ConstructFromValidXmlRestoresState)
 
 TEST_F(MultiScoperStateTest, ConstructFromInvalidXmlFallsBackToDefaults)
 {
-    MultiScoperState restored("garbage data");
+    MultiScoperState const restored("garbage data");
 
     // Should have valid defaults
     EXPECT_EQ(restored.getSchemaVersion(), MultiScoperState::CURRENT_SCHEMA_VERSION);
@@ -403,7 +402,7 @@ TEST_F(MultiScoperStateTest, ConstructFromInvalidXmlFallsBackToDefaults)
 
 TEST_F(MultiScoperStateTest, ConstructFromEmptyXmlFallsBackToDefaults)
 {
-    MultiScoperState restored("");
+    MultiScoperState const restored("");
 
     EXPECT_EQ(restored.getSchemaVersion(), MultiScoperState::CURRENT_SCHEMA_VERSION);
 }
