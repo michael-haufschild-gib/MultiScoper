@@ -16,8 +16,7 @@ using namespace juce::gl;
 
 struct DualOutlineShader::GLResources : WaveformShader::WaveformGLResources
 {
-    GLint positionLoc = -1;
-    GLint distFromCenterLoc = -1;
+    StrokeLocations stroke;
 };
 #endif
 
@@ -42,15 +41,11 @@ DualOutlineShader::~DualOutlineShader()
 #if MULTISCOPER_ENABLE_OPENGL
 bool DualOutlineShader::compile(juce::OpenGLContext& context)
 {
-    if (!compileFromBinaryData(*gl_, context, BinaryData::dual_outline_vert, BinaryData::dual_outline_vertSize,
+    if (!compileFromBinaryData(*gl_, context, BinaryData::stroke_vert, BinaryData::stroke_vertSize,
                                BinaryData::dual_outline_frag, BinaryData::dual_outline_fragSize, "DualOutlineShader"))
         return false;
 
-    gl_->positionLoc = juce::OpenGLExtensionFunctions::glGetAttribLocation(gl_->program->getProgramID(), "position");
-    gl_->distFromCenterLoc =
-        juce::OpenGLExtensionFunctions::glGetAttribLocation(gl_->program->getProgramID(), "distFromCenter");
-
-    if (gl_->positionLoc < 0 || gl_->distFromCenterLoc < 0)
+    if (!resolveStrokeLocations(*gl_, gl_->stroke))
     {
         DBG("[DualOutlineShader] Missing required attributes");
         releaseGLResources(*gl_);
@@ -68,31 +63,11 @@ void DualOutlineShader::release(juce::OpenGLContext& context)
 
 bool DualOutlineShader::isCompiled() const { return gl_->compiled; }
 
-void DualOutlineShader::drawChannel(juce::OpenGLExtensionFunctions& ext, const std::vector<float>& samples,
-                                    const DrawArgs& args)
+void DualOutlineShader::drawChannel(const std::vector<float>& samples, const DrawArgs& args)
 {
-    juce::ignoreUnused(ext);
-    vertexBuffer_.clear();
-    float const lineGeomWidth = args.lineWidth * 6.0f;
-    buildLineGeometry(vertexBuffer_, samples, args.centerY, args.amplitude, lineGeomWidth, args.boundsX,
-                      args.boundsWidth);
-
-    juce::OpenGLExtensionFunctions::glBufferData(GL_ARRAY_BUFFER,
-                                                 static_cast<GLsizeiptr>(vertexBuffer_.size() * sizeof(float)),
-                                                 vertexBuffer_.data(), GL_DYNAMIC_DRAW);
-
-    juce::OpenGLExtensionFunctions::glEnableVertexAttribArray(static_cast<GLuint>(args.posLoc));
-    juce::OpenGLExtensionFunctions::glVertexAttribPointer(static_cast<GLuint>(args.posLoc), 2, GL_FLOAT, GL_FALSE,
-                                                          4 * sizeof(float), nullptr);
-    juce::OpenGLExtensionFunctions::glEnableVertexAttribArray(static_cast<GLuint>(args.distLoc));
-    juce::OpenGLExtensionFunctions::glVertexAttribPointer(
-        static_cast<GLuint>(args.distLoc), 1, GL_FLOAT, GL_FALSE, 4 * sizeof(float),
-        reinterpret_cast<void*>(2 * sizeof(float))); // NOLINT(performance-no-int-to-ptr)
-
-    glDrawArrays(GL_TRIANGLE_STRIP, 0, static_cast<GLsizei>(vertexBuffer_.size() / 4));
-
-    juce::OpenGLExtensionFunctions::glDisableVertexAttribArray(static_cast<GLuint>(args.posLoc));
-    juce::OpenGLExtensionFunctions::glDisableVertexAttribArray(static_cast<GLuint>(args.distLoc));
+    strokePoints_.clear();
+    buildStrokePoints(strokePoints_, samples, args.centerY, args.amplitude, args.boundsX, args.boundsWidth);
+    drawStroke(gl_->stroke, strokePoints_, args.lineWidth * 3.0f); // Outline geometry is 6 line widths across
 }
 
 void DualOutlineShader::render(juce::OpenGLContext& context, const std::vector<float>& channel1,
@@ -102,15 +77,11 @@ void DualOutlineShader::render(juce::OpenGLContext& context, const std::vector<f
         return;
 
     auto& ext = context.extensions;
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-
     gl_->program->use();
     if (!setup2DProjection(context, ext, gl_->projectionLoc))
-    {
-        glDisable(GL_BLEND);
         return;
-    }
+
+    beginStrokes();
 
     juce::OpenGLExtensionFunctions::glUniform4f(gl_->baseColorLoc, params.colour.getFloatRed(),
                                                 params.colour.getFloatGreen(), params.colour.getFloatBlue(),
@@ -127,26 +98,48 @@ void DualOutlineShader::render(juce::OpenGLContext& context, const std::vector<f
     float amp2 = 0.0f;
     calculateStereoLayout(params, channel2, height, centerY1, centerY2, amp1, amp2);
 
-    DrawArgs args{.centerY = centerY1,
-                  .amplitude = amp1,
-                  .boundsX = params.bounds.getX(),
-                  .boundsWidth = params.bounds.getWidth(),
-                  .lineWidth = params.lineWidth,
-                  .posLoc = gl_->positionLoc,
-                  .distLoc = gl_->distFromCenterLoc};
-    drawChannel(ext, channel1, args);
+    DrawArgs args{
+        .centerY = centerY1,
+        .amplitude = amp1,
+        .boundsX = params.bounds.getX(),
+        .boundsWidth = params.bounds.getWidth(),
+        .lineWidth = params.lineWidth,
+    };
+    drawChannel(channel1, args);
 
     if (params.isStereo && channel2 != nullptr && channel2->size() >= 2)
     {
         args.centerY = centerY2;
         args.amplitude = amp2;
-        drawChannel(ext, *channel2, args);
+        drawChannel(*channel2, args);
     }
 
     juce::OpenGLExtensionFunctions::glBindVertexArray(0);
     juce::OpenGLExtensionFunctions::glBindBuffer(GL_ARRAY_BUFFER, 0);
-    glDisable(GL_BLEND);
+    endStrokes();
 }
 #endif
+
+void DualOutlineShader::renderSoftware(juce::Graphics& g, const std::vector<float>& channel1,
+                                       const std::vector<float>* channel2, const ShaderRenderParams& params)
+{
+    // As dual_outline.frag over its 3-line-width half width: a line out to 0.75 line widths, then a
+    // half-strength ring 2.25 line widths out (0.6 wide), clear in between
+    constexpr float kRingRadiusInLines = 2.25f;
+    constexpr float kRingWidthInLines = 0.6f;
+    constexpr float kLineWidthInLines = 1.5f;
+
+    forEachChannel(channel1, channel2, params, [&](const std::vector<float>& samples, float centerY, float amplitude) {
+        auto const band = channelBand(g, samples, centerY, amplitude, params);
+        // The ring's centre line runs kRingRadiusInLines out on either side of the trace
+        float const ringInner = params.lineWidth * ((kRingRadiusInLines * 2.0f) - kRingWidthInLines);
+        float const ringOuter = params.lineWidth * ((kRingRadiusInLines * 2.0f) + kRingWidthInLines);
+        g.setColour(params.colour.withAlpha(params.opacity * 0.5f));
+        g.fillPath(band.ring(ringInner, ringOuter));
+
+        g.setColour(params.colour.withAlpha(params.opacity));
+        g.fillPath(band.stroke(params.lineWidth * kLineWidthInLines));
+    });
+}
 
 } // namespace multiscoper

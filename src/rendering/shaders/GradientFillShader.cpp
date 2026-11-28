@@ -6,6 +6,9 @@
 
 #include "BinaryData.h"
 
+#include <algorithm>
+#include <cmath>
+
 namespace multiscoper
 {
 
@@ -138,5 +141,27 @@ void GradientFillShader::render(juce::OpenGLContext& context, const std::vector<
     glDisable(GL_BLEND);
 }
 #endif
+
+void GradientFillShader::renderSoftware(juce::Graphics& g, const std::vector<float>& channel1,
+                                        const std::vector<float>* channel2, const ShaderRenderParams& params)
+{
+    auto const opaque = params.colour.withAlpha(params.opacity);
+    forEachChannel(channel1, channel2, params, [&](const std::vector<float>& samples, float centerY, float amplitude) {
+        // The area between the trace and the lane's centre line
+        auto area = channelPath(samples, centerY, amplitude, params.bounds.getX(), params.bounds.getWidth());
+        area.lineTo(params.bounds.getRight(), centerY);
+        area.lineTo(params.bounds.getX(), centerY);
+        area.closeSubPath();
+
+        // Full colour at the trace's furthest reach fading to clear at the centre line, either side
+        // of it, as the GL fill fades from the trace to the centre; a quiet trace still meets full colour
+        auto const [lowest, highest] = std::ranges::minmax(samples);
+        float const reach = std::max(amplitude * std::max(std::abs(lowest), std::abs(highest)), 1.0f);
+        juce::ColourGradient fade(opaque, 0.0f, centerY - reach, opaque, 0.0f, centerY + reach, false);
+        fade.addColour(0.5, opaque.withAlpha(0.0f));
+        g.setGradientFill(fade);
+        g.fillPath(area);
+    });
+}
 
 } // namespace multiscoper

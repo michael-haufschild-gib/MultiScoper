@@ -9,6 +9,7 @@
 #include "VisualConfiguration.h"
 
 #include <memory>
+#include <utility>
 
 #if MULTISCOPER_ENABLE_OPENGL
 
@@ -23,9 +24,11 @@ struct WaveformRenderState
 {
     int waveformId = 0;
 
-    // Trails (stateful post-processing)
+    // Trails (stateful post-processing): the history the next frame fades, and the buffer that
+    // frame's history is drawn into
     bool trailsEnabled = false;
     std::unique_ptr<Framebuffer> historyFBO;
+    std::unique_ptr<Framebuffer> nextHistoryFBO;
 
     // Full visual configuration
     VisualConfiguration visualConfig;
@@ -34,12 +37,14 @@ struct WaveformRenderState
     float lastFrameTime = 0.0f;
     float accumulatedTime = 0.0f;
 
-    /// Allocate a history framebuffer for trail persistence.
+    /// Allocate the history framebuffers for trail persistence, cleared to no trail.
     void enableTrails(juce::OpenGLContext& context, int width, int height);
-    /// Release the history framebuffer and disable trails.
+    /// Release the history framebuffers and disable trails.
     void disableTrails(juce::OpenGLContext& context);
-    /// Resize the history framebuffer to match new dimensions.
+    /// Resize the history framebuffers to new dimensions, dropping the trail drawn so far.
     void resizeHistoryFBO(juce::OpenGLContext& context, int width, int height);
+    /// Make the history just drawn the one the next frame fades.
+    void swapHistory() noexcept { std::swap(historyFBO, nextHistoryFBO); }
 
     /// Advance accumulated time by the given delta.
     void updateTiming(float deltaTime);
@@ -47,6 +52,9 @@ struct WaveformRenderState
     void release(juce::OpenGLContext& context);
 
     [[nodiscard]] bool needsHistoryFBO() const { return visualConfig.trails.enabled; }
+
+private:
+    void clearHistory();
 };
 
 } // namespace multiscoper

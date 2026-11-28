@@ -45,8 +45,10 @@ static const char* filmGrainFragmentShader = R"(
         
         // 2. Luminance response:
         // Grain is most visible in mid-tones, less in black (no signal) and white (saturation).
-        // Parabolic curve: 4.0 * x * (1.0 - x)
-        float response = luma * (1.0 - luma) * 4.0;
+        // Parabolic curve 4x(1 - x) on the clamped luma: HDR glow above 1 is white and has no
+        // grain (unclamped, the curve turns large and negative there and the grain explodes).
+        float level = clamp(luma, 0.0, 1.0);
+        float response = level * (1.0 - level) * 4.0;
         
         // 3. Soft Light / Overlay Blending
         // Standard additive grain lifts blacks. We want to preserve blacks.
@@ -96,7 +98,7 @@ void FilmGrainEffect::setUniforms(const Framebuffer& source, float deltaTime)
     // or a stray value in state cannot drive the shader into a near-solid
     // noise overlay.
     float const clampedIntensity = juce::jlimit(0.0f, 0.5f, settings_.intensity);
-    juce::OpenGLExtensionFunctions::glUniform1f(intensityLoc_, clampedIntensity * getIntensity());
+    juce::OpenGLExtensionFunctions::glUniform1f(intensityLoc_, clampedIntensity);
     juce::OpenGLExtensionFunctions::glUniform1f(timeLoc_, accumulatedTime_);
     juce::OpenGLExtensionFunctions::glUniform2f(resolutionLoc_, static_cast<float>(source.width),
                                                 static_cast<float>(source.height));

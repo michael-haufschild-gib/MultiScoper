@@ -23,6 +23,13 @@ const char* kBloomPrefilterFragmentShader = R"(
     in vec2 vTexCoord;
     out vec4 fragColor;
 
+    // The layer is straight alpha: a pixel gives off its colour times its coverage. Colour left
+    // on (nearly) transparent pixels, such as a faded trail's, is not light.
+    vec3 light(vec2 uv) {
+        vec4 s = texture(sourceTexture, uv);
+        return s.rgb * s.a;
+    }
+
     // Partial Karis Average: weighting by 1/(1+luma)
     float karisWeight(vec3 color) {
         float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
@@ -65,23 +72,23 @@ const char* kBloomPrefilterFragmentShader = R"(
         // (0,0), (-2,-2), (-2,2), (2,-2), (2,2) ...
 
         // Sample locations from "Next Generation Post Processing"
-        vec3 a = texture(sourceTexture, vTexCoord + vec2(-2*x, 2*y)).rgb;
-        vec3 b = texture(sourceTexture, vTexCoord + vec2( 0,   2*y)).rgb;
-        vec3 c = texture(sourceTexture, vTexCoord + vec2( 2*x, 2*y)).rgb;
+        vec3 a = light(vTexCoord + vec2(-2*x, 2*y));
+        vec3 b = light(vTexCoord + vec2( 0,   2*y));
+        vec3 c = light(vTexCoord + vec2( 2*x, 2*y));
 
-        vec3 d = texture(sourceTexture, vTexCoord + vec2(-1*x, 1*y)).rgb;
-        vec3 e = texture(sourceTexture, vTexCoord + vec2( 1*x, 1*y)).rgb;
+        vec3 d = light(vTexCoord + vec2(-1*x, 1*y));
+        vec3 e = light(vTexCoord + vec2( 1*x, 1*y));
 
-        vec3 f = texture(sourceTexture, vTexCoord + vec2(-2*x, 0)).rgb;
-        vec3 g = texture(sourceTexture, vTexCoord).rgb;
-        vec3 h = texture(sourceTexture, vTexCoord + vec2( 2*x, 0)).rgb;
+        vec3 f = light(vTexCoord + vec2(-2*x, 0));
+        vec3 g = light(vTexCoord);
+        vec3 h = light(vTexCoord + vec2( 2*x, 0));
 
-        vec3 i = texture(sourceTexture, vTexCoord + vec2(-1*x, -1*y)).rgb;
-        vec3 j = texture(sourceTexture, vTexCoord + vec2( 1*x, -1*y)).rgb;
+        vec3 i = light(vTexCoord + vec2(-1*x, -1*y));
+        vec3 j = light(vTexCoord + vec2( 1*x, -1*y));
 
-        vec3 k = texture(sourceTexture, vTexCoord + vec2(-2*x, -2*y)).rgb;
-        vec3 l = texture(sourceTexture, vTexCoord + vec2( 0,   -2*y)).rgb;
-        vec3 m = texture(sourceTexture, vTexCoord + vec2( 2*x, -2*y)).rgb;
+        vec3 k = light(vTexCoord + vec2(-2*x, -2*y));
+        vec3 l = light(vTexCoord + vec2( 0,   -2*y));
+        vec3 m = light(vTexCoord + vec2( 2*x, -2*y));
 
         // Weighted average groups with Karis weight
         // Group 0 (Center)
@@ -228,17 +235,16 @@ const char* kBloomCombineFragmentShader = R"(
     void main()
     {
         vec4 original = texture(originalTexture, vTexCoord);
-        vec3 bloom = texture(bloomTexture, vTexCoord).rgb;
+        vec3 glow = texture(bloomTexture, vTexCoord).rgb * intensity;
 
-        // Additive combine of Scene + Bloom in LINEAR space
-        // Tone mapping and gamma correction will happen in the final blit
-        vec3 hdrColor = original.rgb + bloom * intensity;
+        // Straight alpha in and out: add the glow to the light the layer gives off (colour
+        // times coverage) in LINEAR space; tone mapping happens in the final blit. The glow
+        // raises coverage so it shows over a transparent background.
+        vec3 light = original.rgb * original.a + glow;
+        float alpha = clamp(original.a + length(glow), 0.0, 1.0);
 
-        // Calculate alpha for compositing over transparent background
-        float bloomAlpha = length(bloom * intensity);
-        float finalAlpha = clamp(original.a + bloomAlpha, 0.0, 1.0);
-
-        fragColor = vec4(hdrColor, finalAlpha);
+        // Coverage this small shows nothing; dividing by it would only amplify rounding
+        fragColor = alpha > 1.0 / 4096.0 ? vec4(light / alpha, alpha) : vec4(0.0);
     }
 )";
 

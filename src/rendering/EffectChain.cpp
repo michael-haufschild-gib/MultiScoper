@@ -22,7 +22,7 @@ Framebuffer* EffectChain::applyStep(const EffectStep& step, const StepContext& c
         return current;
 
     auto* effect = ctx.effectProvider.getEffect(step.effectId);
-    if (!effect || !effect->isCompiled() || !effect->isEnabled())
+    if (!effect || !effect->isCompiled())
         return current;
 
     if (step.configure)

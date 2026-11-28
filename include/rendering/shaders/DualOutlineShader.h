@@ -37,6 +37,10 @@ public:
                 const ShaderRenderParams& params) override;
 #endif
 
+    /// Software counterpart of the GL look, for when GPU rendering is off or unavailable.
+    void renderSoftware(juce::Graphics& g, const std::vector<float>& channel1, const std::vector<float>* channel2,
+                        const ShaderRenderParams& params) override;
+
 private:
 #if MULTISCOPER_ENABLE_OPENGL
     struct GLResources;
@@ -50,12 +54,10 @@ private:
         float boundsX;
         float boundsWidth;
         float lineWidth;
-        GLint posLoc;
-        GLint distLoc;
     };
 
-    void drawChannel(juce::OpenGLExtensionFunctions& ext, const std::vector<float>& samples, const DrawArgs& args);
-    std::vector<float> vertexBuffer_;
+    void drawChannel(const std::vector<float>& samples, const DrawArgs& args);
+    std::vector<float> strokePoints_;
 #endif
 };
 

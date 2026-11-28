@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <map>
+#include <utility>
 
 namespace multiscoper
 {
@@ -26,8 +27,7 @@ void validateCoreEffects(VisualConfiguration& c)
 {
     c.bloom.intensity = sanitize(c.bloom.intensity, 0.0f, 2.0f, 1.0f);
     c.bloom.threshold = sanitize(c.bloom.threshold, 0.0f, 1.0f, 0.8f);
-    c.bloom.iterations = juce::jlimit(2, 8, c.bloom.iterations);
-    c.bloom.downsampleSteps = juce::jlimit(2, 8, c.bloom.downsampleSteps);
+    c.bloom.downsampleSteps = juce::jlimit(1, BloomSettings::kMaxBlurLevels, c.bloom.downsampleSteps);
     c.bloom.spread = sanitize(c.bloom.spread, 0.0f, 4.0f, 1.0f);
     c.bloom.softKnee = sanitize(c.bloom.softKnee, 0.0f, 1.0f, 0.5f);
 
@@ -58,7 +58,6 @@ void validateStyleEffects(VisualConfiguration& c)
     c.tiltShift.position = sanitize(c.tiltShift.position, 0.0f, 1.0f, 0.5f);
     c.tiltShift.range = sanitize(c.tiltShift.range, 0.0f, 1.0f, 0.3f);
     c.tiltShift.blurRadius = sanitize(c.tiltShift.blurRadius, 0.0f, 10.0f, 2.0f);
-    c.tiltShift.iterations = juce::jlimit(1, 8, c.tiltShift.iterations);
 }
 
 } // namespace
@@ -82,21 +81,19 @@ void VisualConfiguration::setupVectorScopePreset(VisualConfiguration& c)
 {
     c.shaderType = ShaderType::Basic2D;
     c.bloom.enabled = true;
-    c.bloom.intensity = 1.2f;
-    c.bloom.threshold = 0.1f;
-    c.bloom.spread = 1.5f;
+    c.bloom.intensity = 0.6f;
+    c.bloom.threshold = 0.3f;
+    c.bloom.spread = 1.0f;
+    c.bloom.downsampleSteps = 3;
     c.filmGrain.enabled = true;
     c.filmGrain.intensity = 0.15f;
     c.colorGrade.enabled = true;
     c.colorGrade.tint = 0.1f;
-    c.trails.enabled = true;
-    c.trails.decay = 0.2f;
-    c.trails.opacity = 0.6f;
 }
 
 VisualConfiguration VisualConfiguration::getPreset(const juce::String& presetName)
 {
-    static const std::map<juce::String, VisualConfiguration> presets = []() {
+    static const std::map<juce::String, VisualConfiguration> presets = [] {
         std::map<juce::String, VisualConfiguration> m;
 
         VisualConfiguration defaultConfig;
@@ -109,10 +106,21 @@ VisualConfiguration VisualConfiguration::getPreset(const juce::String& presetNam
         setupVectorScopePreset(vectorScope);
         m["vector_scope"] = vectorScope;
 
+        // Trace styles: the default look with another shader
+        for (auto const& [id, shader] :
+             {std::pair{"neon_glow", ShaderType::NeonGlow}, std::pair{"dual_outline", ShaderType::DualOutline},
+              std::pair{"gradient_fill", ShaderType::GradientFill}})
+        {
+            VisualConfiguration style;
+            style.presetId = id;
+            style.shaderType = shader;
+            m[id] = style;
+        }
+
         return m;
     }();
 
-    auto it = presets.find(presetName);
+    auto const it = presets.find(presetName);
     if (it != presets.end())
         return it->second;
 
@@ -124,7 +132,11 @@ VisualConfiguration VisualConfiguration::getPreset(const juce::String& presetNam
 
 std::vector<std::pair<juce::String, juce::String>> VisualConfiguration::getAvailablePresets()
 {
-    return {{"default", "Default"}, {"vector_scope", "Vector Scope"}};
+    return {{"default", "Default"},
+            {"vector_scope", "Vector Scope"},
+            {"neon_glow", "Neon Glow"},
+            {"dual_outline", "Dual Outline"},
+            {"gradient_fill", "Gradient Fill"}};
 }
 
 juce::String shaderTypeToId(ShaderType type)

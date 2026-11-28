@@ -1,9 +1,19 @@
 #version 330 core
-in float vDistFromCenter;
+in vec2 vLocal;
+flat in float vLength;
+
+// Distance from the segment in half-widths: 0 on it, 1 at the stroke's edge.
+// Past either end it is the distance to that end, so caps and joins are round.
+float strokeDistance()
+{
+    float beyondEnds = vLocal.x - clamp(vLocal.x, 0.0, vLength);
+    return length(vec2(beyondEnds, vLocal.y));
+}
 
 uniform vec4 baseColor;
 uniform float opacity;
-uniform float glowIntensity;
+uniform float glowIntensity; // Halo coverage next to the line
+uniform float lineEdge;      // The line's half width, in half widths of the stroke quad
 
 out vec4 fragColor;
 
@@ -17,29 +27,27 @@ vec3 sRGBToLinear(vec3 srgb) {
 
 void main()
 {
-    // Convert sRGB input color to linear space for correct rendering
-    vec3 neonColor = sRGBToLinear(baseColor.rgb);
+    float dist = strokeDistance();
+    if (dist >= 1.0)
+        discard;
+    gl_FragDepth = dist; // The segment nearest this pixel shades it (depth test LESS)
 
-    float dist = abs(vDistFromCenter);
+    vec3 colour = sRGBToLinear(baseColor.rgb);
 
-    // 80s Neon effect: thin bright core with colored glow halo
-    // Core line - very thin bright center
-    float core = 1.0 - smoothstep(0.0, 0.08, dist);
+    // The line, its edge anti-aliased over one pixel
+    float aa = fwidth(dist);
+    float line = 1.0 - smoothstep(lineEdge - aa, lineEdge + aa, dist);
 
-    // Glow falloff - smooth exponential decay for the halo
-    float glow = exp(-dist * 6.0) * glowIntensity;
+    // A soft halo from the line's edge, gone by the quad's edge so the quad never shows
+    float beyond = clamp((dist - lineEdge) / (1.0 - lineEdge), 0.0, 1.0);
+    float halo = glowIntensity * exp(-3.0 * beyond) * (1.0 - beyond);
 
-    // The core is slightly brighter/saturated version of the color
-    // The glow keeps the color but fades out
-    vec3 coreColor = neonColor * 1.5;  // Brighten core
-    vec3 glowColor = neonColor;         // Glow stays true to color
+    // The composite blends straight alpha: alpha is coverage and stays within [0, 1]
+    float coverage = max(line, halo) * opacity * baseColor.a;
+    if (coverage <= 0.0)
+        discard;
 
-    // Mix: bright core fading into colored glow
-    vec3 finalColor = mix(glowColor * glow, coreColor, core);
-
-    // Alpha: solid core, fading glow
-    float alpha = opacity * (core + glow * 0.7) * baseColor.a;
-
-    // Output in linear space - blit shader will tonemap and apply gamma
-    fragColor = vec4(finalColor, alpha);
+    // A faintly brighter centre keeps the line vivid without burning it to white
+    float centre = line * (1.0 - smoothstep(0.0, lineEdge, dist));
+    fragColor = vec4(colour * (1.0 + 0.25 * centre), coverage);
 }

@@ -38,6 +38,10 @@ public:
                 const ShaderRenderParams& params) override;
 #endif
 
+    /// Software counterpart of the GL look, for when GPU rendering is off or unavailable.
+    void renderSoftware(juce::Graphics& g, const std::vector<float>& channel1, const std::vector<float>* channel2,
+                        const ShaderRenderParams& params) override;
+
 private:
 #if MULTISCOPER_ENABLE_OPENGL
     struct GLResources;

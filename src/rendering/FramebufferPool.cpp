@@ -135,7 +135,7 @@ bool FramebufferPool::createFullscreenQuad(juce::OpenGLContext& context)
 
         -1.0f, 1.0f,  0.0f, 1.0f, // Top-left
         1.0f,  -1.0f, 1.0f, 0.0f, // Bottom-right
-        1.0f,  1.0f,  1.0f, 1.0f  // Top-right
+        1.0f,  1.0f,  1.0f, 1.0f, // Top-right
     };
 
     // Create VAO

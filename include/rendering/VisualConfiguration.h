@@ -28,7 +28,7 @@ enum class ShaderType : std::uint8_t
     Basic2D,
     NeonGlow,
     GradientFill,
-    DualOutline
+    DualOutline,
 };
 
 /**
@@ -39,7 +39,7 @@ enum class BlendMode : std::uint8_t
     Alpha,    // Standard alpha blending
     Additive, // Add colors (glow effect)
     Multiply, // Darken
-    Screen    // Lighten
+    Screen,   // Lighten
 };
 
 // ============================================================================
@@ -52,10 +52,10 @@ enum class BlendMode : std::uint8_t
 struct BloomSettings
 {
     bool enabled = false;
-    float intensity = 1.0f;  // 0.0 - 2.0
-    float threshold = 0.8f;  // Brightness threshold for bloom
-    int iterations = 4;      // Blur iterations (2-8)
-    int downsampleSteps = 6; // Number of Mip levels (2-8)
+    float intensity = 1.0f; // 0.0 - 2.0
+    float threshold = 0.8f; // Brightness threshold for bloom
+    static constexpr int kMaxBlurLevels = 6;
+    int downsampleSteps = 6; // Blur levels averaged into the glow (1-kMaxBlurLevels): each doubles its reach
     float spread = 1.0f;     // Blur spread multiplier
     float softKnee = 0.5f;   // Soft threshold transition (0.0 = hard, 1.0 = very soft)
 };
@@ -77,8 +77,8 @@ struct RadialBlurSettings
 struct TrailSettings
 {
     bool enabled = false;
-    float decay = 0.1f;   // How quickly trails fade (0.01-0.5)
-    float opacity = 0.8f; // Trail opacity
+    float decay = 0.1f;   // Fraction of a trail's coverage lost per 1/60 s (0.01-0.5), at any frame rate
+    float opacity = 0.8f; // How strongly the trail shows behind the live trace
 };
 
 /**
@@ -139,7 +139,6 @@ struct TiltShiftSettings
     float position = 0.5f;   // Center position (0.0 - 1.0)
     float range = 0.3f;      // In-focus range width (0.0 - 1.0)
     float blurRadius = 2.0f; // Blur amount
-    int iterations = 3;      // Blur quality
 };
 
 // ============================================================================

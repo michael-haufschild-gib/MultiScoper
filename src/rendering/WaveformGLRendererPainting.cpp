@@ -82,17 +82,17 @@ void WaveformGLRenderer::renderOpenGL()
     jassert(juce::OpenGLHelpers::isContextActive());
     juce::OpenGLHelpers::clear(juce::Colours::transparentBlack);
 
-    auto now = std::chrono::steady_clock::now();
+    auto const now = std::chrono::steady_clock::now();
     float const deltaTime = std::min(std::chrono::duration<float>(now - lastFrameTime_).count(), 0.1f);
     lastFrameTime_ = now;
 
     const auto desktopScale = static_cast<float>(context_->getRenderingScale());
-    auto* targetComponent = context_->getTargetComponent();
+    auto const* targetComponent = context_->getTargetComponent();
     if (!targetComponent)
         return;
 
-    auto width = static_cast<GLsizei>(static_cast<float>(targetComponent->getWidth()) * desktopScale);
-    auto height = static_cast<GLsizei>(static_cast<float>(targetComponent->getHeight()) * desktopScale);
+    auto const width = static_cast<GLsizei>(static_cast<float>(targetComponent->getWidth()) * desktopScale);
+    auto const height = static_cast<GLsizei>(static_cast<float>(targetComponent->getHeight()) * desktopScale);
     glViewport(0, 0, width, height);
 
     if (renderEngine_ && renderEngine_->isInitialized())
@@ -105,7 +105,7 @@ void WaveformGLRenderer::renderOpenGL()
         }
     }
 
-    auto waveformsToRender = collectWaveformsToRender();
+    auto const waveformsToRender = collectWaveformsToRender();
 
     if constexpr (DEBUG_RENDER_MODE)
     {
@@ -125,22 +125,24 @@ void WaveformGLRenderer::setupDebugProjection(juce::OpenGLExtensionFunctions& ex
                                               float viewportWidth, float viewportHeight, juce::Colour colour)
 {
     juce::ignoreUnused(ext);
-    float projection[16] = {2.0f / viewportWidth,
-                            0.0f,
-                            0.0f,
-                            0.0f,
-                            0.0f,
-                            -2.0f / viewportHeight,
-                            0.0f,
-                            0.0f,
-                            0.0f,
-                            0.0f,
-                            -1.0f,
-                            0.0f,
-                            -1.0f,
-                            1.0f,
-                            0.0f,
-                            1.0f};
+    float projection[16] = {
+        2.0f / viewportWidth,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        -2.0f / viewportHeight,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        -1.0f,
+        0.0f,
+        -1.0f,
+        1.0f,
+        0.0f,
+        1.0f,
+    };
 
     juce::OpenGLExtensionFunctions::glUniformMatrix4fv(projLoc, 1, GL_FALSE, projection);
     juce::OpenGLExtensionFunctions::glUniform4f(colorLoc, colour.getFloatRed(), colour.getFloatGreen(),
@@ -152,7 +154,7 @@ void WaveformGLRenderer::renderDebugRect(const juce::Rectangle<float>& bounds, j
     if (!debugShader_ || !debugShaderCompiled_ || !context_)
         return;
 
-    auto* targetComponent = context_->getTargetComponent();
+    auto const* targetComponent = context_->getTargetComponent();
     if (!targetComponent)
         return;
 
@@ -191,14 +193,15 @@ void WaveformGLRenderer::renderDebugRect(const juce::Rectangle<float>& bounds, j
     juce::OpenGLExtensionFunctions::glBindBuffer(GL_ARRAY_BUFFER, debugVBO_);
     juce::OpenGLExtensionFunctions::glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_DYNAMIC_DRAW);
 
-    auto positionLoc = juce::OpenGLExtensionFunctions::glGetAttribLocation(static_cast<GLuint>(programID), "position");
+    auto const positionLoc =
+        juce::OpenGLExtensionFunctions::glGetAttribLocation(static_cast<GLuint>(programID), "position");
     if (positionLoc < 0)
     {
         juce::OpenGLExtensionFunctions::glBindBuffer(GL_ARRAY_BUFFER, 0);
         juce::OpenGLExtensionFunctions::glBindVertexArray(0);
         return;
     }
-    auto posAttrib = static_cast<GLuint>(positionLoc);
+    auto const posAttrib = static_cast<GLuint>(positionLoc);
     juce::OpenGLExtensionFunctions::glEnableVertexAttribArray(posAttrib);
     juce::OpenGLExtensionFunctions::glVertexAttribPointer(posAttrib, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), nullptr);
 

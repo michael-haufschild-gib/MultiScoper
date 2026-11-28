@@ -5,10 +5,13 @@
 
 #pragma once
 
+#include "rendering/GpuStatus.h"
+
 #include <juce_core/juce_core.h>
 #include <juce_graphics/juce_graphics.h>
 
 #if MULTISCOPER_ENABLE_OPENGL
+    #include "core/Oscillator.h"
     #include "core/dsp/TimingConfig.h"
 
     #include "rendering/VisualConfiguration.h"
@@ -44,19 +47,20 @@ struct GridColors
  */
 struct WaveformRenderData
 {
-    int id = 0;                       // Unique identifier
-    juce::Rectangle<float> bounds;    // Screen position and size
-    std::vector<float> channel1;      // First channel samples
-    std::vector<float> channel2;      // Second channel (stereo only)
-    juce::Colour colour{0xFF00FFFF};  // Waveform color (default, overwritten by oscillator)
-    float opacity = 1.0f;             // Opacity (0-1)
-    float lineWidth = 1.5f;           // Line thickness
-    bool isStereo = false;            // Whether to render channel2
-    bool visible = true;              // Whether to render this waveform
-    float verticalScale = 1.0f;       // Vertical scale factor (includes auto-scale)
-    VisualConfiguration visualConfig; // Full visual configuration for render engine
-    GridConfiguration gridConfig;     // Grid configuration
-    GridColors gridColors;            // Grid colors (copied from theme on message thread)
+    int id = 0;                                                 // Unique identifier
+    juce::Rectangle<float> bounds;                              // Screen position and size
+    std::vector<float> channel1;                                // First channel samples
+    std::vector<float> channel2;                                // Second channel (stereo only)
+    juce::Colour colour{0xFF00FFFF};                            // Waveform color (default, overwritten by oscillator)
+    float opacity = 1.0f;                                       // Opacity (0-1)
+    float lineWidth = 1.5f;                                     // Line thickness
+    bool isStereo = false;                                      // Whether to render channel2
+    ProcessingMode processingMode = ProcessingMode::FullStereo; // Goniometer: one XY trace from channel1/2
+    bool visible = true;                                        // Whether to render this waveform
+    float verticalScale = 1.0f;                                 // Vertical scale factor (includes auto-scale)
+    VisualConfiguration visualConfig;                           // Full visual configuration for render engine
+    GridConfiguration gridConfig;                               // Grid configuration
+    GridColors gridColors;                                      // Grid colors (copied from theme on message thread)
 };
 
 /**
@@ -114,6 +118,9 @@ public:
      */
     bool isReady() const { return contextReady_.load(); }
 
+    /// Context version/profile and whether the render engine came up (thread-safe).
+    [[nodiscard]] GpuStatus getStatus() const;
+
     /**
      * Get number of registered waveforms
      */
@@ -169,6 +176,10 @@ private:
 
     juce::OpenGLContext* context_ = nullptr;
     std::atomic<bool> contextReady_{false};
+    std::atomic<bool> engineReady_{false};
+    std::atomic<int> glMajor_{0};
+    std::atomic<int> glMinor_{0};
+    std::atomic<bool> coreProfile_{false};
     std::atomic<bool> cleanupPerformed_{false}; // Guard for idempotent cleanup
 
     // Thread-safe waveform data storage

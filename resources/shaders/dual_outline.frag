@@ -1,5 +1,14 @@
 #version 330 core
-in float vDistFromCenter;
+in vec2 vLocal;
+flat in float vLength;
+
+// Distance from the segment in half-widths: 0 on it, 1 at the stroke's edge.
+// Past either end it is the distance to that end, so caps and joins are round.
+float strokeDistance()
+{
+    float beyondEnds = vLocal.x - clamp(vLocal.x, 0.0, vLength);
+    return length(vec2(beyondEnds, vLocal.y));
+}
 
 uniform vec4 baseColor;
 uniform float opacity;
@@ -15,7 +24,10 @@ vec3 sRGBToLinear(vec3 srgb) {
 
 void main()
 {
-    float dist = abs(vDistFromCenter);
+    float dist = strokeDistance();
+    if (dist >= 1.0)
+        discard;
+    gl_FragDepth = dist; // The segment nearest this pixel shades it (depth test LESS)
 
     // Inner line: Center to 0.3
     float inner = 1.0 - smoothstep(0.2, 0.3, dist);
@@ -29,5 +41,6 @@ void main()
     // Convert sRGB input to linear for correct rendering
     vec3 linearColor = sRGBToLinear(baseColor.rgb);
 
-    fragColor = vec4(linearColor, alpha);
+    // What (SRC_ALPHA, ONE) blending into the cleared target would give
+    fragColor = vec4(linearColor * alpha, alpha * alpha);
 }

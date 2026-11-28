@@ -22,7 +22,7 @@ bool Framebuffer::initFbo(juce::OpenGLContext& context)
 
     juce::OpenGLExtensionFunctions::glBindFramebuffer(GL_FRAMEBUFFER, fbo);
 
-    auto unbindAndFail = []() {
+    auto const unbindAndFail = [] {
         juce::OpenGLExtensionFunctions::glBindFramebuffer(GL_FRAMEBUFFER, 0);
         return false;
     };
@@ -94,7 +94,7 @@ void Framebuffer::bind()
 {
     if (fbo != 0)
     {
-        auto* context = juce::OpenGLContext::getCurrentContext();
+        auto const* context = juce::OpenGLContext::getCurrentContext();
         if (context != nullptr)
         {
             juce::OpenGLExtensionFunctions::glBindFramebuffer(GL_FRAMEBUFFER, fbo);
@@ -105,7 +105,7 @@ void Framebuffer::bind()
 
 void Framebuffer::unbind()
 {
-    auto* context = juce::OpenGLContext::getCurrentContext();
+    auto const* context = juce::OpenGLContext::getCurrentContext();
     if (context != nullptr)
     {
         juce::OpenGLExtensionFunctions::glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -132,9 +132,9 @@ void Framebuffer::bindDepthTexture(int textureUnit)
     }
 }
 
-void Framebuffer::clear(juce::Colour colour, bool clearDepth)
+void Framebuffer::clear(const LinearColour& colour, bool clearDepth)
 {
-    glClearColor(colour.getFloatRed(), colour.getFloatGreen(), colour.getFloatBlue(), colour.getFloatAlpha());
+    glClearColor(colour.red, colour.green, colour.blue, colour.alpha);
 
     GLbitfield clearMask = GL_COLOR_BUFFER_BIT;
     if (clearDepth && hasDepth)
@@ -233,7 +233,7 @@ bool Framebuffer::createDepthBuffer(juce::OpenGLContext& context)
 
 bool Framebuffer::checkFramebufferComplete()
 {
-    auto* ctx = juce::OpenGLContext::getCurrentContext();
+    auto const* ctx = juce::OpenGLContext::getCurrentContext();
     if (ctx == nullptr)
         return false;
 

@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include "rendering/ColorSpace.h"
+
 #include <juce_core/juce_core.h>
 
 #if MULTISCOPER_ENABLE_OPENGL
@@ -110,10 +112,11 @@ struct Framebuffer
     /**
      * Clear the framebuffer with the specified color.
      * Must call bind() first.
-     * @param colour The clear color
+     * @param colour The clear colour in the pipeline's linear space (see ColorSpace.h);
+     *               theme colours go through toLinear() first
      * @param clearDepth Whether to also clear the depth buffer
      */
-    virtual void clear(juce::Colour colour, bool clearDepth = true);
+    virtual void clear(const LinearColour& colour, bool clearDepth = true);
 
 private:
     bool initFbo(juce::OpenGLContext& context);

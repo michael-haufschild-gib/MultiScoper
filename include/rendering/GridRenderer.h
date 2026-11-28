@@ -35,6 +35,8 @@ private:
     void generateHorizontalGrid(float yTop, float yBottom);
     void generateTimeGrid(const GridConfiguration& config, float yTop, float yBottom);
     void generateMusicalGrid(const GridConfiguration& config, float yTop, float yBottom);
+    /// Stereo-field grid (circle, mid/side axes, L/R diagonals) for Goniometer mode.
+    void generateGoniometerGrid(float width, float height);
 
     static void addLine(std::vector<float>& dest, float x1, float y1, float x2, float y2)
     {

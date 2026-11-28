@@ -14,8 +14,6 @@
 #include "rendering/effects/VignetteEffect.h"
 #include "rendering/subsystems/RenderStats.h" // For logging macros
 
-#include <array>
-
 namespace multiscoper
 {
 
@@ -71,8 +69,8 @@ void EffectPipeline::resize(juce::OpenGLContext& context, int width, int height)
 
 void EffectPipeline::createEffectInstances()
 {
-    auto add = [this](std::unique_ptr<PostProcessEffect> effect) {
-        auto id = effect->getId();
+    auto const add = [this](std::unique_ptr<PostProcessEffect> effect) {
+        auto const id = effect->getId();
         effects_[id] = std::move(effect);
     };
 
@@ -90,7 +88,7 @@ void EffectPipeline::buildEffectChain()
 {
     effectChain_.clear();
 
-    auto configureVirtual = [](PostProcessEffect* e, const VisualConfiguration& c) { e->configure(c); };
+    auto const configureVirtual = [](PostProcessEffect* e, const VisualConfiguration& c) { e->configure(c); };
 
     struct ChainEntry
     {
@@ -102,8 +100,10 @@ void EffectPipeline::buildEffectChain()
         {.id = "radial_blur", .isEnabled = [](const VisualConfiguration& c) { return c.radialBlur.enabled; }},
         {.id = "tilt_shift", .isEnabled = [](const VisualConfiguration& c) { return c.tiltShift.enabled; }},
         {.id = "color_grade", .isEnabled = [](const VisualConfiguration& c) { return c.colorGrade.enabled; }},
-        {.id = "chromatic_aberration",
-         .isEnabled = [](const VisualConfiguration& c) { return c.chromaticAberration.enabled; }},
+        {
+            .id = "chromatic_aberration",
+            .isEnabled = [](const VisualConfiguration& c) { return c.chromaticAberration.enabled; },
+        },
         {.id = "vignette", .isEnabled = [](const VisualConfiguration& c) { return c.vignette.enabled; }},
         {.id = "film_grain", .isEnabled = [](const VisualConfiguration& c) { return c.filmGrain.enabled; }},
     });
@@ -135,7 +135,7 @@ void EffectPipeline::releaseEffects()
 
 PostProcessEffect* EffectPipeline::getEffect(const juce::String& effectId)
 {
-    auto it = effects_.find(effectId);
+    auto const it = effects_.find(effectId);
     if (it != effects_.end())
     {
         auto* effect = it->second.get();
@@ -160,94 +160,31 @@ PostProcessEffect* EffectPipeline::getEffect(const juce::String& effectId)
 }
 
 Framebuffer* EffectPipeline::applyPostProcessing(Framebuffer* source, WaveformRenderState& state,
-                                                 juce::OpenGLContext& context, float deltaTime,
-                                                 juce::OpenGLShaderProgram* compositeShader, GLint compositeLoc)
+                                                 juce::OpenGLContext& context, float deltaTime)
 {
     const auto& config = state.visualConfig;
     Framebuffer* current = source;
 
-    // Step 1: Apply trails effect BEFORE the generic effect chain
-    // Trails requires per-waveform history FBO from WaveformRenderState
-    if (config.trails.enabled && state.trailsEnabled && state.historyFBO && state.historyFBO->isValid())
+    // Step 1: trails, before the generic chain: they need the per-waveform history buffers
+    if (config.trails.enabled && state.trailsEnabled)
     {
         auto* trailsEffect = dynamic_cast<TrailsEffect*>(getEffect("trails"));
-        if (trailsEffect && trailsEffect->isCompiled())
+        Framebuffer* trailsDest = fbPool_->getPingFBO();
+        bool const ready = trailsEffect != nullptr && trailsEffect->isCompiled() && trailsDest != nullptr &&
+                           trailsDest->isValid() && state.historyFBO && state.historyFBO->isValid() &&
+                           state.nextHistoryFBO && state.nextHistoryFBO->isValid();
+        if (ready)
         {
             trailsEffect->setSettings(config.trails);
-
-            // Get a destination FBO from the pool
-            Framebuffer* trailsDest = fbPool_->getPingFBO();
-            if (trailsDest && trailsDest->isValid())
-            {
-                // Apply trails blending current frame with history
-                trailsEffect->applyWithHistory(context,
-                                               current,                // Current frame
-                                               state.historyFBO.get(), // Previous frame history
-                                               trailsDest,             // Output
-                                               *fbPool_, deltaTime);
-
-                // Copy the result back to historyFBO for the next frame.
-                copyFramebuffer(context, trailsDest, state.historyFBO.get(), compositeShader, compositeLoc);
-
-                // Use trails output as input for the rest of the chain
-                current = trailsDest;
-            }
+            trailsEffect->applyWithHistory(context, current, state.historyFBO.get(), state.nextHistoryFBO.get(),
+                                           trailsDest, *fbPool_, deltaTime);
+            state.swapHistory();
+            current = trailsDest;
         }
     }
 
-    // Step 2: Apply the generic effect chain (stateless effects)
-    // We need to pass 'this' as IEffectProvider
+    // Step 2: the generic chain of stateless effects
     return effectChain_.process(context, current, *fbPool_, deltaTime, config, *this);
-}
-
-void EffectPipeline::copyFramebuffer(juce::OpenGLContext& context, Framebuffer* source, Framebuffer* destination,
-                                     juce::OpenGLShaderProgram* compositeShader, GLint compositeTextureLoc)
-{
-    juce::ignoreUnused(context);
-    if (!source || !destination || !source->isValid() || !destination->isValid() || !compositeShader)
-        return;
-
-    // Use composite shader for simple copy (linear pass-through)
-    destination->bind();
-    juce::gl::glDisable(juce::gl::GL_DEPTH_TEST);
-    juce::gl::glDisable(juce::gl::GL_BLEND);
-
-    compositeShader->use();
-    source->bindTexture(0);
-    juce::OpenGLExtensionFunctions::glUniform1i(compositeTextureLoc, 0);
-
-    fbPool_->renderFullscreenQuad();
-
-    destination->unbind();
-}
-
-void EffectPipeline::setQualityLevel(QualityLevel level)
-{
-    static constexpr std::array<const char*, 3> heavyEffects = {"bloom", "trails", "chromatic_aberration"};
-
-    if (level == QualityLevel::Ultra)
-    {
-        for (auto& [id, effect] : effects_)
-            effect->setEnabled(true);
-        return;
-    }
-
-    if (level == QualityLevel::Eco)
-    {
-        for (auto& [id, effect] : effects_)
-            effect->setEnabled(false);
-        return;
-    }
-
-    // Normal: enable light effects, disable heavy ones
-    for (auto& [id, effect] : effects_)
-        effect->setEnabled(true);
-
-    for (const auto* id : heavyEffects)
-    {
-        if (auto it = effects_.find(id); it != effects_.end() && it->second)
-            it->second->setEnabled(false);
-    }
 }
 
 } // namespace multiscoper

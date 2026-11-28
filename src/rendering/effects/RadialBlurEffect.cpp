@@ -80,7 +80,7 @@ bool RadialBlurEffect::resolveUniforms()
 void RadialBlurEffect::setUniforms(const Framebuffer& source, float deltaTime)
 {
     juce::ignoreUnused(source, deltaTime);
-    juce::OpenGLExtensionFunctions::glUniform1f(amountLoc_, settings_.amount * getIntensity());
+    juce::OpenGLExtensionFunctions::glUniform1f(amountLoc_, settings_.amount);
     juce::OpenGLExtensionFunctions::glUniform1f(glowLoc_, settings_.glow);
     juce::OpenGLExtensionFunctions::glUniform1i(samplesLoc_, juce::jlimit(2, 8, settings_.samples));
 }

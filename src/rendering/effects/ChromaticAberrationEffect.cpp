@@ -57,7 +57,7 @@ bool ChromaticAberrationEffect::resolveUniforms()
 void ChromaticAberrationEffect::setUniforms(const Framebuffer& source, float deltaTime)
 {
     juce::ignoreUnused(source, deltaTime);
-    juce::OpenGLExtensionFunctions::glUniform1f(intensityLoc_, settings_.intensity * getIntensity());
+    juce::OpenGLExtensionFunctions::glUniform1f(intensityLoc_, settings_.intensity);
 }
 
 } // namespace multiscoper

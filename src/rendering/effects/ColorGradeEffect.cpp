@@ -59,14 +59,9 @@ static const char* colorGradeFragmentShader = R"(
         // 4. Saturation
         color = adjustSaturation(color, saturation);
 
-        // 5. Shadows/Highlights (Split Toning)
-        float lum = dot(color, vec3(0.2126, 0.7152, 0.0722));
-        
-        // Smooth blending using overlay-style logic
-        vec3 shadowTint = mix(vec3(1.0), shadows, 1.0 - lum);
-        vec3 highlightTint = mix(vec3(1.0), highlights, lum);
-        
-        color *= shadowTint * highlightTint;
+        // 5. Lift and gain: the shadows colour lifts the darks, the highlights colour scales
+        //    the brights. Black shadows and white highlights (the defaults) change nothing.
+        color = color * highlights + shadows * (1.0 - clamp(color, 0.0, 1.0));
 
         // NOTE: We output LINEAR HDR color here.
         // Tone Mapping (ACES) and Gamma Correction are handled in the final Blit shader
@@ -100,13 +95,11 @@ void ColorGradeEffect::setUniforms(const Framebuffer& source, float deltaTime)
 {
     juce::ignoreUnused(source, deltaTime);
 
-    // Apply intensity scaling
-    float const scale = getIntensity();
-    juce::OpenGLExtensionFunctions::glUniform1f(brightnessLoc_, settings_.brightness * scale);
-    juce::OpenGLExtensionFunctions::glUniform1f(contrastLoc_, 1.0f + ((settings_.contrast - 1.0f) * scale));
-    juce::OpenGLExtensionFunctions::glUniform1f(saturationLoc_, 1.0f + ((settings_.saturation - 1.0f) * scale));
-    juce::OpenGLExtensionFunctions::glUniform1f(temperatureLoc_, settings_.temperature * scale);
-    juce::OpenGLExtensionFunctions::glUniform1f(tintLoc_, settings_.tint * scale);
+    juce::OpenGLExtensionFunctions::glUniform1f(brightnessLoc_, settings_.brightness);
+    juce::OpenGLExtensionFunctions::glUniform1f(contrastLoc_, settings_.contrast);
+    juce::OpenGLExtensionFunctions::glUniform1f(saturationLoc_, settings_.saturation);
+    juce::OpenGLExtensionFunctions::glUniform1f(temperatureLoc_, settings_.temperature);
+    juce::OpenGLExtensionFunctions::glUniform1f(tintLoc_, settings_.tint);
 
     // Shadow and highlight colors
     juce::OpenGLExtensionFunctions::glUniform3f(shadowsLoc_, settings_.shadows.getFloatRed(),

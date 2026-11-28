@@ -7,6 +7,8 @@
 
 #include "rendering/effects/BloomEffect.h"
 
+#include <algorithm>
+
 #if MULTISCOPER_ENABLE_OPENGL
 
 namespace multiscoper
@@ -133,10 +135,12 @@ bool BloomEffect::isCompiled() const { return compiled_; }
 
 void BloomEffect::resizeMipChain(juce::OpenGLContext& context, int w, int h)
 {
+    int mipW = w;
+    int mipH = h;
     for (int i = 0; i < kMaxMipLevels; ++i)
     {
-        int const mipW = std::max(1, w >> (i + 1));
-        int const mipH = std::max(1, h >> (i + 1));
+        mipW = std::max(1, mipW / 2); // each level is half the one above
+        mipH = std::max(1, mipH / 2);
 
         if (mipChain_[static_cast<size_t>(i)]->isValid())
             mipChain_[static_cast<size_t>(i)]->destroy(context);
@@ -172,10 +176,12 @@ void BloomEffect::passPrefilter(Framebuffer* source, FramebufferPool& pool)
     mipChain_[0]->unbind();
 }
 
+int BloomEffect::blurLevels() const { return std::clamp(settings_.downsampleSteps, 1, kMaxMipLevels); }
+
 void BloomEffect::passDownsample(FramebufferPool& pool)
 {
     downsampleShader_->use();
-    for (int i = 0; i < kMaxMipLevels - 1; ++i)
+    for (int i = 0; i < blurLevels() - 1; ++i)
     {
         Framebuffer* src = mipChain_[static_cast<size_t>(i)].get();
         Framebuffer* dst = mipChain_[static_cast<size_t>(i) + 1].get();
@@ -196,7 +202,7 @@ void BloomEffect::passUpsample(FramebufferPool& pool)
     upsampleShader_->use();
     juce::OpenGLExtensionFunctions::glUniform1f(upsampleFilterRadiusLoc_, settings_.spread);
 
-    for (int i = kMaxMipLevels - 1; i > 0; --i)
+    for (int i = blurLevels() - 1; i > 0; --i)
     {
         Framebuffer* src = mipChain_[static_cast<size_t>(i)].get();
         Framebuffer* dst = mipChain_[static_cast<size_t>(i) - 1].get();
@@ -222,7 +228,11 @@ void BloomEffect::passCombine(Framebuffer* source, Framebuffer* destination, Fra
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, mipChain_[0]->colorTexture);
     juce::OpenGLExtensionFunctions::glUniform1i(combineBloomLoc_, 1);
-    juce::OpenGLExtensionFunctions::glUniform1f(combineIntensityLoc_, settings_.intensity);
+    // The upsample chain adds up every blur level it used, so an evenly lit area comes back that
+    // many times as bright. Normalised, the glow adds `intensity` times the light around it: a
+    // dense trace glows no more than its own light instead of washing the plot out.
+    juce::OpenGLExtensionFunctions::glUniform1f(combineIntensityLoc_,
+                                                settings_.intensity / static_cast<float>(blurLevels()));
 
     pool.renderFullscreenQuad();
 

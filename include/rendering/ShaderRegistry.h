@@ -89,9 +89,9 @@ private:
     void registerShaderType()
     {
         auto prototype = std::make_unique<T>();
-        auto id = prototype->getId();
+        auto const id = prototype->getId();
         shaders_[id] = std::move(prototype);
-        factories_[id] = []() { return std::make_unique<T>(); };
+        factories_[id] = [] { return std::make_unique<T>(); };
     }
 };
 

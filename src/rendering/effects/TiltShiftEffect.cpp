@@ -71,7 +71,7 @@ bool TiltShiftEffect::resolveUniforms()
 void TiltShiftEffect::setUniforms(const Framebuffer& source, float deltaTime)
 {
     juce::ignoreUnused(source, deltaTime);
-    juce::OpenGLExtensionFunctions::glUniform1f(blurRadiusLoc_, settings_.blurRadius * getIntensity());
+    juce::OpenGLExtensionFunctions::glUniform1f(blurRadiusLoc_, settings_.blurRadius);
     juce::OpenGLExtensionFunctions::glUniform1f(positionLoc_, settings_.position);
     juce::OpenGLExtensionFunctions::glUniform1f(rangeLoc_, settings_.range);
 }

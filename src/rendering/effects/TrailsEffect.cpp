@@ -4,6 +4,9 @@
 
 #include "rendering/effects/TrailsEffect.h"
 
+#include <algorithm>
+#include <cmath>
+
 #if MULTISCOPER_ENABLE_OPENGL
 
 namespace multiscoper
@@ -11,13 +14,14 @@ namespace multiscoper
 
 using namespace juce::gl;
 
-// Trails shader - blends current frame with history
+// Layers are straight alpha: rgb is colour, alpha is coverage. The trail keeps its colour and
+// loses coverage; the live trace goes over it.
 static const char* trailsFragmentShader = R"(
     #version 330 core
     uniform sampler2D currentTexture;
     uniform sampler2D historyTexture;
-    uniform float decay;
-    uniform float opacity;
+    uniform float fade;
+    uniform float trailOpacity;
 
     in vec2 vTexCoord;
     out vec4 fragColor;
@@ -25,23 +29,14 @@ static const char* trailsFragmentShader = R"(
     void main()
     {
         vec4 current = texture(currentTexture, vTexCoord);
-        vec4 history = texture(historyTexture, vTexCoord);
+        vec4 trail = texture(historyTexture, vTexCoord);
 
-        // Apply decay to history
-        // We fade alpha and rgb
-        vec4 fadedHistory = history * (1.0 - decay);
+        float trailAlpha = trail.a * fade * trailOpacity * (1.0 - current.a);
+        float alpha = current.a + trailAlpha;
+        vec3 light = current.rgb * current.a + trail.rgb * trailAlpha;
 
-        // Combine: current on top of history
-        // Standard alpha blending: src + dst * (1 - src.a)
-        // But here we want max brightness or additive accumulation?
-        // Let's use max for trails to preserve structure
-        
-        vec4 result = max(current, fadedHistory);
-        
-        // Apply master opacity
-        result.a *= opacity;
-
-        fragColor = result;
+        // Coverage this small shows nothing; dividing by it would only amplify rounding
+        fragColor = alpha > 1.0 / 4096.0 ? vec4(light / alpha, alpha) : vec4(0.0);
     }
 )";
 
@@ -70,10 +65,10 @@ bool TrailsEffect::compile(juce::OpenGLContext& context)
 
     currentTextureLoc_ = shader_->getUniformIDFromName("currentTexture");
     historyTextureLoc_ = shader_->getUniformIDFromName("historyTexture");
-    decayLoc_ = shader_->getUniformIDFromName("decay");
-    opacityLoc_ = shader_->getUniformIDFromName("opacity");
+    fadeLoc_ = shader_->getUniformIDFromName("fade");
+    trailOpacityLoc_ = shader_->getUniformIDFromName("trailOpacity");
 
-    if (currentTextureLoc_ < 0 || historyTextureLoc_ < 0 || decayLoc_ < 0 || opacityLoc_ < 0)
+    if (currentTextureLoc_ < 0 || historyTextureLoc_ < 0 || fadeLoc_ < 0 || trailOpacityLoc_ < 0)
     {
         DBG("TrailsEffect: Missing uniforms");
         shader_.reset();
@@ -96,67 +91,68 @@ void TrailsEffect::release(juce::OpenGLContext& context)
 
 bool TrailsEffect::isCompiled() const { return compiled_; }
 
-void TrailsEffect::apply(juce::OpenGLContext& context, Framebuffer* source, Framebuffer* destination,
-                         FramebufferPool& pool, float deltaTime)
+float TrailsEffect::coverageLeftAfter(float decay, float deltaTime)
 {
-    juce::ignoreUnused(context);
-    // This version doesn't have access to history - requires applyWithHistory
-    // Just copy source to destination as fallback
-    juce::ignoreUnused(deltaTime);
-
-    if (!compiled_ || !source || !destination)
-        return;
-
-    destination->bind();
-    glDisable(GL_DEPTH_TEST);
-    glDisable(GL_BLEND);
-
-    // Simple passthrough since we don't have history
-    shader_->use();
-    source->bindTexture(0);
-    juce::OpenGLExtensionFunctions::glUniform1i(currentTextureLoc_, 0);
-    source->bindTexture(1); // Use source as history too (no effect)
-    juce::OpenGLExtensionFunctions::glUniform1i(historyTextureLoc_, 1);
-    juce::OpenGLExtensionFunctions::glUniform1f(decayLoc_, 1.0f); // Full decay = no trails
-    juce::OpenGLExtensionFunctions::glUniform1f(opacityLoc_, 1.0f);
-
-    pool.renderFullscreenQuad();
-    destination->unbind();
+    float const leftPerFrame = std::clamp(1.0f - decay, 0.0f, 1.0f);
+    return std::pow(leftPerFrame, std::max(deltaTime, 0.0f) * kDecayFrameRate);
 }
 
-void TrailsEffect::applyWithHistory(juce::OpenGLContext& context, Framebuffer* source, Framebuffer* history,
-                                    Framebuffer* destination, FramebufferPool& pool, float deltaTime)
+float TrailsEffect::secondsToFadeOut(float decay)
 {
-    juce::ignoreUnused(context, deltaTime);
+    constexpr float kInvisible = 1.0f / 255.0f;
+    float const leftPerFrame = std::clamp(1.0f - decay, 0.0f, 1.0f);
+    // Gone in one step, or never fading (then nothing changes once frames stop)
+    if (leftPerFrame <= kInvisible || leftPerFrame >= 1.0f)
+        return 0.0f;
+    // leftPerFrame^(t * rate) = kInvisible  =>  t = ln(kInvisible) / (rate * ln(leftPerFrame))
+    return std::log(kInvisible) / (kDecayFrameRate * std::log(leftPerFrame));
+}
 
-    if (!compiled_ || !source || !history || !destination)
-        return;
-
-    destination->bind();
+void TrailsEffect::drawPass(Framebuffer& target, Framebuffer& source, Framebuffer& history, FramebufferPool& pool,
+                            float fade, float trailOpacity)
+{
+    target.bind();
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
 
     shader_->use();
-
-    // Bind current frame
-    source->bindTexture(0);
+    source.bindTexture(0);
     juce::OpenGLExtensionFunctions::glUniform1i(currentTextureLoc_, 0);
-
-    // Bind history
-    glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, history->colorTexture);
+    history.bindTexture(1);
     juce::OpenGLExtensionFunctions::glUniform1i(historyTextureLoc_, 1);
-
-    juce::OpenGLExtensionFunctions::glUniform1f(decayLoc_, settings_.decay * getIntensity());
-    juce::OpenGLExtensionFunctions::glUniform1f(opacityLoc_, settings_.opacity);
+    juce::OpenGLExtensionFunctions::glUniform1f(fadeLoc_, fade);
+    juce::OpenGLExtensionFunctions::glUniform1f(trailOpacityLoc_, trailOpacity);
 
     pool.renderFullscreenQuad();
 
     glActiveTexture(GL_TEXTURE0);
-    destination->unbind();
+    target.unbind();
+}
 
-    // Copy result back to history for next frame
-    // This is done by the RenderEngine after all processing
+void TrailsEffect::apply(juce::OpenGLContext& context, Framebuffer* source, Framebuffer* destination,
+                         FramebufferPool& pool, float deltaTime)
+{
+    // Without a history there is no trail: pass the frame through
+    juce::ignoreUnused(context, deltaTime);
+    if (!compiled_ || !source || !destination)
+        return;
+    drawPass(*destination, *source, *source, pool, 0.0f, 0.0f);
+}
+
+void TrailsEffect::applyWithHistory(juce::OpenGLContext& context, Framebuffer* source, Framebuffer* history,
+                                    Framebuffer* nextHistory, Framebuffer* destination, FramebufferPool& pool,
+                                    float deltaTime)
+{
+    juce::ignoreUnused(context);
+    if (!compiled_ || !source || !history || !nextHistory || !destination)
+        return;
+
+    float const fade = coverageLeftAfter(settings_.decay, deltaTime);
+
+    // The history keeps the whole trail; only the frame shown draws it at the trail's opacity,
+    // so the opacity does not compound frame after frame
+    drawPass(*nextHistory, *source, *history, pool, fade, 1.0f);
+    drawPass(*destination, *source, *history, pool, fade, settings_.opacity);
 }
 
 } // namespace multiscoper

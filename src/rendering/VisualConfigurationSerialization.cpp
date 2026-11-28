@@ -28,7 +28,6 @@ static void serializeBloom(juce::ValueTree& parent, const BloomSettings& bloom)
     t.setProperty("enabled", bloom.enabled, nullptr);
     t.setProperty("intensity", bloom.intensity, nullptr);
     t.setProperty("threshold", bloom.threshold, nullptr);
-    t.setProperty("iterations", bloom.iterations, nullptr);
     t.setProperty("downsampleSteps", bloom.downsampleSteps, nullptr);
     t.setProperty("spread", bloom.spread, nullptr);
     t.setProperty("softKnee", bloom.softKnee, nullptr);
@@ -102,7 +101,6 @@ static void serializeTiltShift(juce::ValueTree& parent, const TiltShiftSettings&
     t.setProperty("position", ts.position, nullptr);
     t.setProperty("range", ts.range, nullptr);
     t.setProperty("blurRadius", ts.blurRadius, nullptr);
-    t.setProperty("iterations", ts.iterations, nullptr);
     parent.addChild(t, -1, nullptr);
 }
 
@@ -112,13 +110,12 @@ static void serializeTiltShift(juce::ValueTree& parent, const TiltShiftSettings&
 
 static void deserializeBloom(const juce::ValueTree& tree, BloomSettings& bloom)
 {
-    auto t = tree.getChildWithName(BLOOM_TYPE);
+    auto const t = tree.getChildWithName(BLOOM_TYPE);
     if (!t.isValid())
         return;
     bloom.enabled = t.getProperty("enabled", false);
     bloom.intensity = t.getProperty("intensity", 1.0f);
     bloom.threshold = t.getProperty("threshold", 0.8f);
-    bloom.iterations = t.getProperty("iterations", 4);
     bloom.downsampleSteps = t.getProperty("downsampleSteps", 6);
     bloom.spread = t.getProperty("spread", 1.0f);
     bloom.softKnee = t.getProperty("softKnee", 0.5f);
@@ -126,7 +123,7 @@ static void deserializeBloom(const juce::ValueTree& tree, BloomSettings& bloom)
 
 static void deserializeRadialBlur(const juce::ValueTree& tree, RadialBlurSettings& rb)
 {
-    auto t = tree.getChildWithName(RADIALBLUR_TYPE);
+    auto const t = tree.getChildWithName(RADIALBLUR_TYPE);
     if (!t.isValid())
         return;
     rb.enabled = t.getProperty("enabled", false);
@@ -137,7 +134,7 @@ static void deserializeRadialBlur(const juce::ValueTree& tree, RadialBlurSetting
 
 static void deserializeTrails(const juce::ValueTree& tree, TrailSettings& trails)
 {
-    auto t = tree.getChildWithName(TRAILS_TYPE);
+    auto const t = tree.getChildWithName(TRAILS_TYPE);
     if (!t.isValid())
         return;
     trails.enabled = t.getProperty("enabled", false);
@@ -147,7 +144,7 @@ static void deserializeTrails(const juce::ValueTree& tree, TrailSettings& trails
 
 static void deserializeColorGrade(const juce::ValueTree& tree, ColorGradeSettings& cg)
 {
-    auto t = tree.getChildWithName(COLORGRADE_TYPE);
+    auto const t = tree.getChildWithName(COLORGRADE_TYPE);
     if (!t.isValid())
         return;
     cg.enabled = t.getProperty("enabled", false);
@@ -164,7 +161,7 @@ static void deserializeColorGrade(const juce::ValueTree& tree, ColorGradeSetting
 
 static void deserializeVignette(const juce::ValueTree& tree, VignetteSettings& v)
 {
-    auto t = tree.getChildWithName(VIGNETTE_TYPE);
+    auto const t = tree.getChildWithName(VIGNETTE_TYPE);
     if (!t.isValid())
         return;
     v.enabled = t.getProperty("enabled", false);
@@ -176,7 +173,7 @@ static void deserializeVignette(const juce::ValueTree& tree, VignetteSettings& v
 
 static void deserializeFilmGrain(const juce::ValueTree& tree, FilmGrainSettings& fg)
 {
-    auto t = tree.getChildWithName(FILMGRAIN_TYPE);
+    auto const t = tree.getChildWithName(FILMGRAIN_TYPE);
     if (!t.isValid())
         return;
     fg.enabled = t.getProperty("enabled", false);
@@ -186,7 +183,7 @@ static void deserializeFilmGrain(const juce::ValueTree& tree, FilmGrainSettings&
 
 static void deserializeChromaticAberration(const juce::ValueTree& tree, ChromaticAberrationSettings& ca)
 {
-    auto t = tree.getChildWithName(CHROMATIC_TYPE);
+    auto const t = tree.getChildWithName(CHROMATIC_TYPE);
     if (!t.isValid())
         return;
     ca.enabled = t.getProperty("enabled", false);
@@ -195,14 +192,13 @@ static void deserializeChromaticAberration(const juce::ValueTree& tree, Chromati
 
 static void deserializeTiltShift(const juce::ValueTree& tree, TiltShiftSettings& ts)
 {
-    auto t = tree.getChildWithName(TILTSHIFT_TYPE);
+    auto const t = tree.getChildWithName(TILTSHIFT_TYPE);
     if (!t.isValid())
         return;
     ts.enabled = t.getProperty("enabled", false);
     ts.position = t.getProperty("position", 0.5f);
     ts.range = t.getProperty("range", 0.3f);
     ts.blurRadius = t.getProperty("blurRadius", 2.0f);
-    ts.iterations = t.getProperty("iterations", 3);
 }
 
 // ============================================================================

@@ -1,7 +1,6 @@
 #pragma once
 
 #include "IEffectProvider.h"
-#include "RenderCommon.h"
 #include "VisualConfiguration.h"
 #include "subsystems/EffectPipeline.h"
 #include "subsystems/RenderBootstrapper.h"
@@ -95,9 +94,6 @@ public:
     // Global Settings
     // ========================================================================
 
-    void setQualityLevel(QualityLevel level);
-    [[nodiscard]] QualityLevel getQualityLevel() const { return qualityLevel_; }
-
     void setBackgroundColour(juce::Colour colour) { backgroundColour_ = colour; }
     [[nodiscard]] juce::Colour getBackgroundColour() const { return backgroundColour_; }
 
@@ -142,7 +138,6 @@ private:
 
     // Context and state
     juce::OpenGLContext* context_ = nullptr;
-    QualityLevel qualityLevel_ = QualityLevel::Normal;
     juce::Colour backgroundColour_{juce::Colours::transparentBlack};
 
     // Flags

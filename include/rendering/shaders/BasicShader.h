@@ -37,25 +37,32 @@ public:
 
     void render(juce::OpenGLContext& context, const std::vector<float>& channel1, const std::vector<float>* channel2,
                 const ShaderRenderParams& params) override;
+    bool renderPolyline(juce::OpenGLContext& context, std::span<const juce::Point<float>> points,
+                        const ShaderRenderParams& params) override;
 #endif
 
     void renderSoftware(juce::Graphics& g, const std::vector<float>& channel1, const std::vector<float>* channel2,
                         const ShaderRenderParams& params) override;
 
-    static constexpr float GLOW_INTENSITY = 0.8f;
-    static constexpr int GLOW_PASSES = 3;
+    static constexpr float GLOW_INTENSITY = 0.25f;   // Halo coverage next to the line
+    static constexpr int GLOW_PASSES = 3;            // Software halo: nested strokes
+    static constexpr float GLOW_WIDTH_FACTOR = 4.0f; // Halo's full width relative to the line width
+    /// Coverage of each software halo stroke: GLOW_PASSES of them stack to about GLOW_INTENSITY
+    static constexpr float kHaloPassAlpha = 0.09f;
 
 private:
 #if MULTISCOPER_ENABLE_OPENGL
     struct GLResources;
     std::unique_ptr<GLResources> gl_;
 
-    void drawGlowPasses(juce::OpenGLExtensionFunctions& ext, int vertexCount);
-    void resolveUniforms(juce::OpenGLContext& context);
-    bool validateUniforms() const;
-    void renderChannel(juce::OpenGLExtensionFunctions& ext, const std::vector<float>& samples, float centerY,
-                       float amplitude, float glowWidth, float boundsX, float boundsWidth);
-    std::vector<float> vertexBuffer_;
+    /// Stroke state, program, uniforms and buffers shared by render() and renderPolyline().
+    bool beginDraw(juce::OpenGLContext& context, const ShaderRenderParams& params);
+    void endDraw();
+    /// Look up this program's uniforms and stroke attributes; false when any is missing.
+    bool resolveUniforms();
+    void renderChannel(const std::vector<float>& samples, float centerY, float amplitude, float glowWidth,
+                       float boundsX, float boundsWidth);
+    std::vector<float> strokePoints_;
 #endif
 };
 

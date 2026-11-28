@@ -4,6 +4,8 @@
 
 #include "rendering/PresetManager.h"
 
+#include "core/UserDataDirectory.h"
+
 #include <optional>
 
 namespace multiscoper
@@ -16,7 +18,7 @@ static constexpr int PRESET_SCHEMA_VERSION = 1;
 
 std::optional<juce::ValueTree> PresetManager::parsePresetFile(const juce::File& file)
 {
-    auto xml = juce::XmlDocument::parse(file);
+    auto const xml = juce::XmlDocument::parse(file);
     if (xml == nullptr)
         return std::nullopt;
 
@@ -38,21 +40,12 @@ std::optional<juce::ValueTree> PresetManager::parsePresetFile(const juce::File& 
 
 namespace
 {
-juce::File userAppDataRoot()
-{
-    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-#if JUCE_MAC
-        .getChildFile("Application Support")
-#endif
-        .getChildFile("MultiScoper");
-}
-
-juce::File defaultPresetsDirectory() { return userAppDataRoot().getChildFile("presets"); }
+juce::File defaultPresetsDirectory() { return userDataDirectory().getChildFile("presets"); }
 
 /// Legacy location used by earlier builds (`Application Support/MultiScoper/MultiScoper/presets`).
 /// Kept as a read fallback so upgraders don't lose access to presets saved before
 /// the duplicate directory segment was removed.
-juce::File legacyPresetsDirectory() { return userAppDataRoot().getChildFile("MultiScoper").getChildFile("presets"); }
+juce::File legacyPresetsDirectory() { return userDataDirectory().getChildFile("MultiScoper").getChildFile("presets"); }
 
 void migrateLegacyPresets(const juce::File& legacyDir, const juce::File& newDir)
 {
@@ -61,7 +54,7 @@ void migrateLegacyPresets(const juce::File& legacyDir, const juce::File& newDir)
     for (const auto& entry : juce::RangedDirectoryIterator(legacyDir, false, "*.oscpreset"))
     {
         const auto& srcFile = entry.getFile();
-        auto destFile = newDir.getChildFile(srcFile.getFileName());
+        auto const destFile = newDir.getChildFile(srcFile.getFileName());
         if (destFile.existsAsFile())
             continue; // don't clobber newer file
         srcFile.copyFileTo(destFile);
@@ -92,8 +85,8 @@ std::vector<PresetInfo> PresetManager::getAvailablePresets() const
 
     std::vector<PresetInfo> presets;
 
-    auto builtIn = VisualConfiguration::getAvailablePresets();
-    auto files = getUserPresetFiles();
+    auto const builtIn = VisualConfiguration::getAvailablePresets();
+    auto const files = getUserPresetFiles();
     presets.reserve(builtIn.size() + files.size());
     for (const auto& [id, name] : builtIn)
     {
@@ -123,13 +116,13 @@ void PresetManager::invalidateListingCache() { listingCache_.reset(); }
 VisualConfiguration PresetManager::loadPreset(const juce::String& presetId) const
 {
     // Check user presets first (allows overriding built-ins)
-    auto file = getUserPresetFile(presetId);
+    auto const file = getUserPresetFile(presetId);
     if (file.existsAsFile())
     {
         auto wrapper = parsePresetFile(file);
         if (wrapper.has_value())
         {
-            auto configTree = wrapper->getChildWithName("VisualConfiguration");
+            auto const configTree = wrapper->getChildWithName("VisualConfiguration");
             if (configTree.isValid())
                 return VisualConfiguration::fromValueTree(configTree);
         }
@@ -161,7 +154,7 @@ std::optional<juce::String> PresetManager::saveUserPreset(const juce::String& na
         return std::nullopt;
     }
 
-    auto file = getUserPresetFile(id);
+    auto const file = getUserPresetFile(id);
     if (!xml->writeTo(file))
     {
         DBG("PresetManager::saveUserPreset: failed to write: " << file.getFullPathName());
@@ -176,7 +169,7 @@ bool PresetManager::deleteUserPreset(const juce::String& presetId)
     if (!isUserPreset(presetId))
         return false;
 
-    auto file = getUserPresetFile(presetId);
+    auto const file = getUserPresetFile(presetId);
     const bool deleted = file.deleteFile();
     if (deleted)
         invalidateListingCache();
@@ -188,7 +181,7 @@ bool PresetManager::renameUserPreset(const juce::String& presetId, const juce::S
     if (newName.isEmpty())
         return false;
 
-    auto file = getUserPresetFile(presetId);
+    auto const file = getUserPresetFile(presetId);
     auto wrapper = parsePresetFile(file);
     if (!wrapper.has_value())
         return false;
@@ -197,7 +190,7 @@ bool PresetManager::renameUserPreset(const juce::String& presetId, const juce::S
     if (newId == "user_")
         return false;
 
-    auto newFile = getUserPresetFile(newId);
+    auto const newFile = getUserPresetFile(newId);
     if (presetId != newId && newFile.existsAsFile())
         return false; // refuse to clobber a different user preset
 
@@ -211,13 +204,11 @@ bool PresetManager::renameUserPreset(const juce::String& presetId, const juce::S
     if (!newXml->writeTo(newFile))
         return false;
 
-    if (presetId != newId)
+    if ((presetId != newId) && (!file.deleteFile()))
+
     {
-        if (!file.deleteFile())
-        {
-            newFile.deleteFile(); // rollback so we don't leak a duplicate
-            return false;
-        }
+        newFile.deleteFile(); // rollback so we don't leak a duplicate
+        return false;
     }
 
     invalidateListingCache();
@@ -227,17 +218,17 @@ bool PresetManager::renameUserPreset(const juce::String& presetId, const juce::S
 bool PresetManager::exportPreset(const juce::String& presetId, const juce::File& destination) const
 {
     // Try user preset first
-    auto file = getUserPresetFile(presetId);
+    auto const file = getUserPresetFile(presetId);
     if (file.existsAsFile())
         return file.copyFileTo(destination);
 
     // For built-in presets, serialize them
-    auto config = VisualConfiguration::getPreset(presetId);
+    auto const config = VisualConfiguration::getPreset(presetId);
 
     juce::ValueTree wrapper(PRESET_WRAPPER_TYPE);
     wrapper.setProperty("presetId", presetId, nullptr);
 
-    auto builtInPresets = VisualConfiguration::getAvailablePresets();
+    auto const builtInPresets = VisualConfiguration::getAvailablePresets();
     for (const auto& [id, name] : builtInPresets)
     {
         if (id == presetId)

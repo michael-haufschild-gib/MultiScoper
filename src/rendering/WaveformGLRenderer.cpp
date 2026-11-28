@@ -59,6 +59,17 @@ WaveformGLRenderer::~WaveformGLRenderer()
     DBG("WaveformGLRenderer destroyed");
 }
 
+GpuStatus WaveformGLRenderer::getStatus() const
+{
+    return {
+        .contextReady = contextReady_.load(),
+        .engineReady = engineReady_.load(),
+        .glMajor = glMajor_.load(),
+        .glMinor = glMinor_.load(),
+        .coreProfile = coreProfile_.load(),
+    };
+}
+
 void WaveformGLRenderer::setContext(juce::OpenGLContext* context)
 {
     GL_LOG("setContext called, context=" << (context ? "valid" : "nullptr"));
@@ -85,6 +96,7 @@ void WaveformGLRenderer::initializeRenderEngine()
         // GPU-enable or context recreation would flash transparent-black until
         // the next theme change pushed a fresh value.
         renderEngine_->setBackgroundColour(backgroundColour_);
+        engineReady_.store(true);
         GL_LOG("RenderEngine initialized successfully");
         DBG("WaveformGLRenderer: RenderEngine initialized");
     }
@@ -103,6 +115,14 @@ void WaveformGLRenderer::newOpenGLContextCreated()
     }
 
     initializeRenderEngine();
+
+    if (context_ != nullptr)
+    {
+        const auto version = context_->getVersion();
+        glMajor_.store(version.major);
+        glMinor_.store(version.minor);
+        coreProfile_.store(context_->getProfile() == juce::OpenGLContext::Profile::core);
+    }
 
     // Initialize frame timing
     lastFrameTime_ = std::chrono::steady_clock::now();
@@ -183,6 +203,10 @@ void WaveformGLRenderer::openGLContextClosing()
 
     DBG("WaveformGLRenderer: OpenGL context closing");
     contextReady_.store(false);
+    engineReady_.store(false);
+    glMajor_.store(0);
+    glMinor_.store(0);
+    coreProfile_.store(false);
 
     // Shutdown render engine first (it has its own resources)
     {

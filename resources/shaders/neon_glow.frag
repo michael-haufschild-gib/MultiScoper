@@ -1,5 +1,14 @@
 #version 330 core
-in float vDistFromCenter;
+in vec2 vLocal;
+flat in float vLength;
+
+// Distance from the segment in half-widths: 0 on it, 1 at the stroke's edge.
+// Past either end it is the distance to that end, so caps and joins are round.
+float strokeDistance()
+{
+    float beyondEnds = vLocal.x - clamp(vLocal.x, 0.0, vLength);
+    return length(vec2(beyondEnds, vLocal.y));
+}
 
 uniform vec4 baseColor;
 uniform float opacity;
@@ -17,7 +26,10 @@ vec3 sRGBToLinear(vec3 srgb) {
 
 void main()
 {
-    float dist = abs(vDistFromCenter);
+    float dist = strokeDistance();
+    if (dist >= 1.0)
+        discard;
+    gl_FragDepth = dist; // The segment nearest this pixel shades it (depth test LESS)
     float d = dist * geometryScale;
 
     // --- Hyperbolic Glow (Soft Electric) ---
@@ -27,7 +39,8 @@ void main()
     // Add small epsilon to prevent singularity
     float glow = pow(glowRadius / (d + 0.05), glowFalloff);
 
-    glow *= glowIntensity;
+    // Fade out by the stroke's edge, so the quad's boundary never shows as a band
+    glow *= glowIntensity * (1.0 - smoothstep(0.0, 1.0, dist));
 
     // --- Hot Core ---
     // Thinner core, sharp falloff
@@ -51,10 +64,14 @@ void main()
     vec3 glowColor = rgb * glow;
 
     // Combine (HDR output in linear space)
-    vec3 finalColor = hotCore + glowColor;
+    vec3 finalColor = (hotCore + glowColor) * opacity;
 
     // --- Output ---
-    // Pre-multiply opacity for GL_ONE, GL_ONE blending
+    // The composite blends straight alpha. Brightness becomes coverage, so the haze fades into
+    // whatever is behind it instead of painting over it; the HDR core stays fully covering.
     // Output in linear space - blit shader will tonemap and apply gamma
-    fragColor = vec4(finalColor * opacity, 1.0);
+    float coverage = clamp(max(max(finalColor.r, finalColor.g), finalColor.b), 0.0, 1.0);
+    if (coverage <= 0.0)
+        discard;
+    fragColor = vec4(finalColor / coverage, coverage);
 }

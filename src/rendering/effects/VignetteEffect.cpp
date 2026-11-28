@@ -4,6 +4,8 @@
 
 #include "rendering/effects/VignetteEffect.h"
 
+#include "rendering/ColorSpace.h"
+
 #if MULTISCOPER_ENABLE_OPENGL
 
 namespace multiscoper
@@ -67,12 +69,11 @@ void VignetteEffect::setUniforms(const Framebuffer& source, float deltaTime)
     // smoothstep blend outside the intended falloff and push pixels beyond
     // the vignette colour.
     float const clampedIntensity = juce::jlimit(0.0f, 1.0f, settings_.intensity);
-    juce::OpenGLExtensionFunctions::glUniform1f(intensityLoc_, clampedIntensity * getIntensity());
+    juce::OpenGLExtensionFunctions::glUniform1f(intensityLoc_, clampedIntensity);
     float const safeSoftness = std::max(settings_.softness, 1.0e-4f);
     juce::OpenGLExtensionFunctions::glUniform1f(softnessLoc_, safeSoftness);
-    juce::OpenGLExtensionFunctions::glUniform4f(colorLoc_, settings_.colour.getFloatRed(),
-                                                settings_.colour.getFloatGreen(), settings_.colour.getFloatBlue(),
-                                                settings_.colour.getFloatAlpha());
+    const auto colour = toLinear(settings_.colour); // The vignette mixes in the linear scene
+    juce::OpenGLExtensionFunctions::glUniform4f(colorLoc_, colour.red, colour.green, colour.blue, colour.alpha);
 }
 
 } // namespace multiscoper

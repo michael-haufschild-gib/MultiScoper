@@ -4,6 +4,8 @@
 
 #include "rendering/GridRenderer.h"
 
+#include "rendering/GoniometerGeometry.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -280,6 +282,35 @@ void GridRenderer::generateChannelGrid(const GridConfiguration& config, float yT
         generateMusicalGrid(config, yTop, yBottom);
 }
 
+void GridRenderer::generateGoniometerGrid(float width, float height)
+{
+    if (width <= 0.0f || height <= 0.0f)
+        return;
+
+    // The viewport is the pane, so map pane-local pixels to NDC: the circle stays round
+    // on non-square panes and matches the software renderer exactly.
+    const auto toNdc = [width, height](juce::Point<float> p) {
+        return juce::Point<float>{((p.x / width) * 2.0f) - 1.0f, 1.0f - ((p.y / height) * 2.0f)};
+    };
+    const auto frame = goniometerFrameFor({0.0f, 0.0f, width, height});
+
+    for (const auto& line : goniometerAxes(frame))
+    {
+        const auto from = toNdc(line.from);
+        const auto to = toNdc(line.to);
+        addLine(line.major ? majorLines_ : minorLines_, from.x, from.y, to.x, to.y);
+    }
+
+    constexpr int kCircleSegments = 96;
+    const auto circle = goniometerCircle(frame, kCircleSegments);
+    for (std::size_t i = 1; i < circle.size(); ++i)
+    {
+        const auto from = toNdc(circle[i - 1]);
+        const auto to = toNdc(circle[i]);
+        addLine(majorLines_, from.x, from.y, to.x, to.y);
+    }
+}
+
 void GridRenderer::render(juce::OpenGLContext& context, const WaveformRenderData& data)
 {
     if (!initialized_ || !colorShader_ || gridVAO_ == 0 || gridVBO_ == 0)
@@ -299,7 +330,11 @@ void GridRenderer::render(juce::OpenGLContext& context, const WaveformRenderData
     timeMajorLines_.clear();
     timeMinorLines_.clear();
 
-    if (data.isStereo)
+    if (data.processingMode == ProcessingMode::Goniometer)
+    {
+        generateGoniometerGrid(data.bounds.getWidth(), data.bounds.getHeight());
+    }
+    else if (data.isStereo)
     {
         generateChannelGrid(config, 1.0f, 0.0f);
         generateChannelGrid(config, 0.0f, -1.0f);

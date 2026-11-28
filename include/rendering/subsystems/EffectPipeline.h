@@ -9,7 +9,6 @@
 #include "rendering/Framebuffer.h"
 #include "rendering/FramebufferPool.h"
 #include "rendering/IEffectProvider.h"
-#include "rendering/RenderCommon.h"
 #include "rendering/WaveformRenderState.h"
 #include "rendering/effects/PostProcessEffect.h"
 
@@ -40,7 +39,7 @@ public:
      * @return The framebuffer containing the result (or source if no effects applied).
      */
     Framebuffer* applyPostProcessing(Framebuffer* source, WaveformRenderState& state, juce::OpenGLContext& context,
-                                     float deltaTime, juce::OpenGLShaderProgram* compositeShader, GLint compositeLoc);
+                                     float deltaTime);
 
     /**
      * Get a post-process effect by ID.
@@ -52,12 +51,6 @@ public:
 
     FramebufferPool* getFramebufferPool() { return fbPool_.get(); }
     Framebuffer* getSceneFBO() { return sceneFBO_.get(); }
-
-    void setQualityLevel(QualityLevel level);
-
-    /// Copy the contents of one framebuffer to another using the composite shader.
-    void copyFramebuffer(juce::OpenGLContext& context, Framebuffer* source, Framebuffer* destination,
-                         juce::OpenGLShaderProgram* compositeShader, GLint compositeTextureLoc);
 
 private:
     void initializeEffects();

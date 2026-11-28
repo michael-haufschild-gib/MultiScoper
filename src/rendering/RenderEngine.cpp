@@ -4,6 +4,7 @@
 
 #include "rendering/RenderEngine.h"
 
+#include "rendering/ColorSpace.h"
 #include "rendering/ShaderRegistry.h"
 #include "rendering/effects/PostProcessEffect.h"
 
@@ -67,7 +68,7 @@ bool RenderEngine::initialize(juce::OpenGLContext& context)
     context_ = &context;
 
     // Get initial dimensions from target component
-    auto* targetComponent = context.getTargetComponent();
+    auto const* targetComponent = context.getTargetComponent();
     if (!targetComponent)
     {
         RE_LOG("RenderEngine: No target component");
@@ -161,7 +162,7 @@ void RenderEngine::beginFrame(float deltaTime)
     if (auto* sceneFBO = effectPipeline_->getSceneFBO())
     {
         sceneFBO->bind();
-        sceneFBO->clear(backgroundColour_, false);
+        sceneFBO->clear(toLinear(backgroundColour_), false);
         sceneFBO->unbind();
     }
 }
@@ -191,7 +192,7 @@ void RenderEngine::renderWaveformLayer(const WaveformRenderData& data, WaveformR
         return;
 
     waveformFBO->bind();
-    waveformFBO->clear(juce::Colours::transparentBlack, true);
+    waveformFBO->clear(LinearColour{.alpha = 0.0f}, true);
 
     if (hasWaveformGeometry)
         waveformPass_->renderWaveformGeometry(data, config, stats_.getTime());
@@ -201,9 +202,7 @@ void RenderEngine::renderWaveformLayer(const WaveformRenderData& data, WaveformR
     Framebuffer* processedFBO = waveformFBO;
     if (config.hasPostProcessing())
     {
-        processedFBO = effectPipeline_->applyPostProcessing(processedFBO, state, *context_, stats_.getDeltaTime(),
-                                                            bootstrapper_->getCompositeShader(),
-                                                            bootstrapper_->getCompositeTextureLoc());
+        processedFBO = effectPipeline_->applyPostProcessing(processedFBO, state, *context_, stats_.getDeltaTime());
         if (!processedFBO)
             processedFBO = waveformFBO;
     }
@@ -264,7 +263,7 @@ void RenderEngine::executeComposite(Framebuffer* source, const VisualConfigurati
 
     glEnable(GL_BLEND);
 
-    auto* shader = bootstrapper_->getCompositeShader();
+    auto const* shader = bootstrapper_->getCompositeShader();
     if (shader)
     {
         shader->use();
@@ -307,20 +306,20 @@ void RenderEngine::blitToScreen()
     // Bind default framebuffer
     juce::OpenGLExtensionFunctions::glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
-    auto* targetComponent = context_->getTargetComponent();
+    auto const* targetComponent = context_->getTargetComponent();
     if (!targetComponent)
         return;
 
     auto const desktopScale = static_cast<float>(context_->getRenderingScale());
-    auto width = static_cast<GLsizei>(static_cast<float>(targetComponent->getWidth()) * desktopScale);
-    auto height = static_cast<GLsizei>(static_cast<float>(targetComponent->getHeight()) * desktopScale);
+    auto const width = static_cast<GLsizei>(static_cast<float>(targetComponent->getWidth()) * desktopScale);
+    auto const height = static_cast<GLsizei>(static_cast<float>(targetComponent->getHeight()) * desktopScale);
     glViewport(0, 0, width, height);
 
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     glDisable(GL_DEPTH_TEST);
 
-    auto* shader = bootstrapper_->getBlitShader();
+    auto const* shader = bootstrapper_->getBlitShader();
     auto* sceneFBO = effectPipeline_->getSceneFBO();
 
     if (shader && sceneFBO && sceneFBO->isValid())

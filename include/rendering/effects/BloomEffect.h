@@ -80,13 +80,15 @@ private:
     // Internal framebuffers for mip chain (pyramid)
     // mipChain_[0] is half res, [1] is quarter res, etc.
     std::vector<std::unique_ptr<Framebuffer>> mipChain_;
-    static const int kMaxMipLevels = 6;
+    static constexpr int kMaxMipLevels = BloomSettings::kMaxBlurLevels;
 
     bool compiled_ = false;
     int lastWidth_ = 0;
     int lastHeight_ = 0;
 
     void resizeMipChain(juce::OpenGLContext& context, int w, int h);
+    /// Blur levels the glow sums (BloomSettings::downsampleSteps): each one doubles the halo's reach.
+    [[nodiscard]] int blurLevels() const;
     void passPrefilter(Framebuffer* source, FramebufferPool& pool);
     void passDownsample(FramebufferPool& pool);
     void passUpsample(FramebufferPool& pool);

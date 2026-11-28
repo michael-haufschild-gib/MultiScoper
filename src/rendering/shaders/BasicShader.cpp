@@ -23,10 +23,8 @@ struct BasicShader::GLResources : WaveformShader::WaveformGLResources
 {
     // Extra uniform locations (beyond base projection, baseColor, opacity)
     GLint glowIntensityLoc = -1;
-
-    // Attribute locations
-    GLint positionLoc = -1;
-    GLint distFromCenterLoc = -1;
+    GLint lineEdgeLoc = -1;
+    StrokeLocations stroke;
 };
 #endif
 
@@ -54,63 +52,31 @@ BasicShader::~BasicShader()
 
 #if MULTISCOPER_ENABLE_OPENGL
 
-void BasicShader::resolveUniforms(juce::OpenGLContext& context)
+bool BasicShader::resolveUniforms()
 {
-    juce::ignoreUnused(context);
     // Base uniforms (projection, baseColor, opacity) already resolved by compileFromBinaryData
     gl_->glowIntensityLoc = gl_->program->getUniformIDFromName("glowIntensity");
+    gl_->lineEdgeLoc = gl_->program->getUniformIDFromName("lineEdge");
+    bool const strokeFound = resolveStrokeLocations(*gl_, gl_->stroke);
 
-    BASIC_LOG("Uniform locations - projection=" << gl_->projectionLoc << ", baseColor=" << gl_->baseColorLoc
-                                                << ", opacity=" << gl_->opacityLoc
-                                                << ", glowIntensity=" << gl_->glowIntensityLoc);
-
-    gl_->positionLoc = juce::OpenGLExtensionFunctions::glGetAttribLocation(gl_->program->getProgramID(), "position");
-    gl_->distFromCenterLoc =
-        juce::OpenGLExtensionFunctions::glGetAttribLocation(gl_->program->getProgramID(), "distFromCenter");
-
-    if (gl_->positionLoc < 0)
-        BASIC_LOG("WARNING: attribute 'position' not found (location=" << gl_->positionLoc << ")");
-    if (gl_->distFromCenterLoc < 0)
-        BASIC_LOG("WARNING: attribute 'distFromCenter' not found (location=" << gl_->distFromCenterLoc << ")");
-
-    BASIC_LOG("Attribute locations - position=" << gl_->positionLoc << ", distFromCenter=" << gl_->distFromCenterLoc);
-}
-
-bool BasicShader::validateUniforms() const
-{
-    // Base uniforms (projection, baseColor, opacity) already validated by compileFromBinaryData
-    if (gl_->glowIntensityLoc < 0)
-    {
-        BASIC_LOG("Failed to find uniform 'glowIntensity'");
-        return false;
-    }
-    if (gl_->positionLoc < 0)
-    {
-        BASIC_LOG("Failed to find attribute 'position'");
-        return false;
-    }
-    if (gl_->distFromCenterLoc < 0)
-    {
-        BASIC_LOG("Failed to find attribute 'distFromCenter'");
-        return false;
-    }
-    return true;
+    BASIC_LOG("Locations - glowIntensity=" << gl_->glowIntensityLoc << ", lineEdge=" << gl_->lineEdgeLoc
+                                           << ", pointA=" << gl_->stroke.pointA << ", pointB=" << gl_->stroke.pointB
+                                           << ", halfWidth=" << gl_->stroke.halfWidth);
+    return strokeFound && gl_->glowIntensityLoc >= 0 && gl_->lineEdgeLoc >= 0;
 }
 
 bool BasicShader::compile(juce::OpenGLContext& context)
 {
     BASIC_LOG("compile() called, already compiled=" << static_cast<int>(gl_->compiled));
 
-    if (!compileFromBinaryData(*gl_, context, BinaryData::basic_vert, BinaryData::basic_vertSize,
+    if (!compileFromBinaryData(*gl_, context, BinaryData::stroke_vert, BinaryData::stroke_vertSize,
                                BinaryData::basic_frag, BinaryData::basic_fragSize, "BasicShader"))
     {
         BASIC_LOG("Base shader compilation failed");
         return false;
     }
 
-    resolveUniforms(context);
-
-    if (!validateUniforms())
+    if (!resolveUniforms())
     {
         BASIC_LOG("Shader compilation failed - missing extra uniforms");
         releaseGLResources(*gl_);
@@ -130,26 +96,41 @@ void BasicShader::release(juce::OpenGLContext& context)
 
 bool BasicShader::isCompiled() const { return gl_->compiled; }
 
-void BasicShader::drawGlowPasses(juce::OpenGLExtensionFunctions& ext, int vertexCount)
+void BasicShader::renderChannel(const std::vector<float>& samples, float centerY, float amplitude, float glowWidth,
+                                float boundsX, float boundsWidth)
 {
-    juce::ignoreUnused(ext);
-    for (int pass = GLOW_PASSES - 1; pass >= 0; --pass)
-    {
-        float const passIntensity = GLOW_INTENSITY * static_cast<float>(GLOW_PASSES - pass) / GLOW_PASSES;
-        juce::OpenGLExtensionFunctions::glUniform1f(gl_->glowIntensityLoc, passIntensity);
-        glDrawArrays(GL_TRIANGLE_STRIP, 0, vertexCount);
-    }
+    strokePoints_.clear();
+    buildStrokePoints(strokePoints_, samples, centerY, amplitude, boundsX, boundsWidth);
+    drawStroke(gl_->stroke, strokePoints_, glowWidth * 0.5f);
 }
 
-void BasicShader::renderChannel(juce::OpenGLExtensionFunctions& ext, const std::vector<float>& samples, float centerY,
-                                float amplitude, float glowWidth, float boundsX, float boundsWidth)
+bool BasicShader::beginDraw(juce::OpenGLContext& context, const ShaderRenderParams& params)
 {
-    vertexBuffer_.clear();
-    buildLineGeometry(vertexBuffer_, samples, centerY, amplitude, glowWidth, boundsX, boundsWidth);
-    juce::OpenGLExtensionFunctions::glBufferData(GL_ARRAY_BUFFER,
-                                                 static_cast<GLsizeiptr>(vertexBuffer_.size() * sizeof(float)),
-                                                 vertexBuffer_.data(), GL_DYNAMIC_DRAW);
-    drawGlowPasses(ext, static_cast<int>(vertexBuffer_.size() / 4));
+    auto& ext = context.extensions;
+    gl_->program->use();
+
+    if (!setup2DProjection(context, ext, gl_->projectionLoc))
+        return false;
+
+    beginStrokes();
+    juce::OpenGLExtensionFunctions::glUniform4f(gl_->baseColorLoc, params.colour.getFloatRed(),
+                                                params.colour.getFloatGreen(), params.colour.getFloatBlue(),
+                                                params.colour.getFloatAlpha());
+    juce::OpenGLExtensionFunctions::glUniform1f(gl_->opacityLoc, params.opacity);
+    juce::OpenGLExtensionFunctions::glUniform1f(gl_->glowIntensityLoc, GLOW_INTENSITY);
+    // The line's half width in the stroke quad's half widths (the quad also holds the halo)
+    juce::OpenGLExtensionFunctions::glUniform1f(gl_->lineEdgeLoc, 1.0f / GLOW_WIDTH_FACTOR);
+
+    juce::OpenGLExtensionFunctions::glBindVertexArray(gl_->vao);
+    juce::OpenGLExtensionFunctions::glBindBuffer(GL_ARRAY_BUFFER, gl_->vbo);
+    return true;
+}
+
+void BasicShader::endDraw()
+{
+    juce::OpenGLExtensionFunctions::glBindBuffer(GL_ARRAY_BUFFER, 0);
+    juce::OpenGLExtensionFunctions::glBindVertexArray(0);
+    endStrokes();
 }
 
 void BasicShader::render(juce::OpenGLContext& context, const std::vector<float>& channel1,
@@ -158,23 +139,8 @@ void BasicShader::render(juce::OpenGLContext& context, const std::vector<float>&
     if (!gl_->compiled || channel1.size() < 2)
         return;
 
-    auto& ext = context.extensions;
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-
-    gl_->program->use();
-
-    if (!setup2DProjection(context, ext, gl_->projectionLoc))
-    {
-        glDisable(GL_BLEND);
+    if (!beginDraw(context, params))
         return;
-    }
-
-    juce::OpenGLExtensionFunctions::glUniform4f(gl_->baseColorLoc, params.colour.getFloatRed(),
-                                                params.colour.getFloatGreen(), params.colour.getFloatBlue(),
-                                                params.colour.getFloatAlpha());
-    juce::OpenGLExtensionFunctions::glUniform1f(gl_->opacityLoc, params.opacity);
-    juce::OpenGLExtensionFunctions::glUniform1f(gl_->glowIntensityLoc, GLOW_INTENSITY);
 
     float const height = params.bounds.getHeight();
     float centerY1 = 0.0f;
@@ -183,86 +149,55 @@ void BasicShader::render(juce::OpenGLContext& context, const std::vector<float>&
     float amp2 = 0.0f;
     calculateStereoLayout(params, channel2, height, centerY1, centerY2, amp1, amp2);
 
-    juce::OpenGLExtensionFunctions::glBindVertexArray(gl_->vao);
-    juce::OpenGLExtensionFunctions::glBindBuffer(GL_ARRAY_BUFFER, gl_->vbo);
-
-    juce::OpenGLExtensionFunctions::glEnableVertexAttribArray(static_cast<GLuint>(gl_->positionLoc));
-    juce::OpenGLExtensionFunctions::glVertexAttribPointer(static_cast<GLuint>(gl_->positionLoc), 2, GL_FLOAT, GL_FALSE,
-                                                          4 * sizeof(float), nullptr);
-    juce::OpenGLExtensionFunctions::glEnableVertexAttribArray(static_cast<GLuint>(gl_->distFromCenterLoc));
-    juce::OpenGLExtensionFunctions::glVertexAttribPointer(
-        static_cast<GLuint>(gl_->distFromCenterLoc), 1, GL_FLOAT, GL_FALSE, 4 * sizeof(float),
-        reinterpret_cast<void*>(2 * sizeof(float))); // NOLINT(performance-no-int-to-ptr)
-
-    float const glowWidth = params.lineWidth * 10.0f;
-    renderChannel(ext, channel1, centerY1, amp1, glowWidth, params.bounds.getX(), params.bounds.getWidth());
+    float const glowWidth = params.lineWidth * GLOW_WIDTH_FACTOR;
+    renderChannel(channel1, centerY1, amp1, glowWidth, params.bounds.getX(), params.bounds.getWidth());
 
     if (params.isStereo && channel2 != nullptr && channel2->size() >= 2)
-        renderChannel(ext, *channel2, centerY2, amp2, glowWidth, params.bounds.getX(), params.bounds.getWidth());
+        renderChannel(*channel2, centerY2, amp2, glowWidth, params.bounds.getX(), params.bounds.getWidth());
 
-    juce::OpenGLExtensionFunctions::glDisableVertexAttribArray(static_cast<GLuint>(gl_->positionLoc));
-    juce::OpenGLExtensionFunctions::glDisableVertexAttribArray(static_cast<GLuint>(gl_->distFromCenterLoc));
-    juce::OpenGLExtensionFunctions::glBindBuffer(GL_ARRAY_BUFFER, 0);
-    juce::OpenGLExtensionFunctions::glBindVertexArray(0);
-    glDisable(GL_BLEND);
+    endDraw();
+}
+
+bool BasicShader::renderPolyline(juce::OpenGLContext& context, std::span<const juce::Point<float>> points,
+                                 const ShaderRenderParams& params)
+{
+    if (!gl_->compiled)
+        return false;
+    if (points.size() < 2 || !beginDraw(context, params))
+        return true;
+
+    strokePoints_.clear();
+    buildStrokePoints(strokePoints_, points);
+    drawStroke(gl_->stroke, strokePoints_, params.lineWidth * GLOW_WIDTH_FACTOR * 0.5f);
+
+    endDraw();
+    return true;
 }
 #endif
-
-namespace
-{
-void drawGlowingChannel(juce::Graphics& g, const std::vector<float>& samples, float centerY, float amplitude,
-                        float boundsX, float boundsWidth, const ShaderRenderParams& params)
-{
-    juce::Path path;
-    float const xScale = boundsWidth / static_cast<float>(samples.size() - 1);
-
-    path.startNewSubPath(boundsX, centerY - (samples[0] * amplitude));
-    for (size_t i = 1; i < samples.size(); ++i)
-    {
-        float const x = boundsX + (static_cast<float>(i) * xScale);
-        float const y = centerY - (samples[i] * amplitude);
-        path.lineTo(x, y);
-    }
-
-    for (int pass = BasicShader::GLOW_PASSES; pass >= 0; --pass)
-    {
-        float const glowWidth = params.lineWidth * (1.0f + (static_cast<float>(pass) * 1.5f));
-        float const alpha =
-            params.opacity * (0.15f + (0.25f * (1.0f - (static_cast<float>(pass) / BasicShader::GLOW_PASSES))));
-        g.setColour(params.colour.withAlpha(alpha));
-        g.strokePath(path,
-                     juce::PathStrokeType(glowWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    }
-
-    g.setColour(params.colour.withAlpha(params.opacity));
-    g.strokePath(path, juce::PathStrokeType(params.lineWidth));
-
-    g.setColour(params.colour.brighter(0.5f).withAlpha(params.opacity * 0.8f));
-    g.strokePath(path, juce::PathStrokeType(params.lineWidth * 0.5f));
-}
-} // namespace
 
 void BasicShader::renderSoftware(juce::Graphics& g, const std::vector<float>& channel1,
                                  const std::vector<float>* channel2, const ShaderRenderParams& params)
 {
-    if (channel1.size() < 2)
-        return;
+    forEachChannel(channel1, channel2, params, [&](const std::vector<float>& samples, float centerY, float amplitude) {
+        auto const band = channelBand(g, samples, centerY, amplitude, params);
+        auto const line = band.stroke(params.lineWidth); // Also the innermost glow pass
+        // A soft halo out to GLOW_WIDTH_FACTOR line widths, as on the GPU: nested strokes whose
+        // coverage adds up to about GLOW_INTENSITY next to the line and fades towards the edge
+        for (int pass = GLOW_PASSES; pass >= 1; --pass)
+        {
+            float const reach = static_cast<float>(pass) / static_cast<float>(GLOW_PASSES);
+            float const glowWidth = params.lineWidth * (1.0f + ((GLOW_WIDTH_FACTOR - 1.0f) * reach));
+            g.setColour(params.colour.withAlpha(params.opacity * kHaloPassAlpha));
+            g.fillPath(band.stroke(glowWidth));
+        }
 
-    auto bounds = params.bounds;
-    float const height = bounds.getHeight();
+        g.setColour(params.colour.withAlpha(params.opacity));
+        g.fillPath(line);
 
-    float centerY1 = 0.0f;
-    float centerY2 = 0.0f;
-    float amp1 = 0.0f;
-    float amp2 = 0.0f;
-    calculateStereoLayout(params, channel2, height, centerY1, centerY2, amp1, amp2);
-
-    drawGlowingChannel(g, channel1, centerY1, amp1, bounds.getX(), bounds.getWidth(), params);
-
-    if (params.isStereo && channel2 != nullptr && channel2->size() >= 2)
-    {
-        drawGlowingChannel(g, *channel2, centerY2, amp2, bounds.getX(), bounds.getWidth(), params);
-    }
+        // A faintly brighter centre keeps the line vivid without burning it to white
+        g.setColour(params.colour.brighter(0.2f).withAlpha(params.opacity));
+        g.fillPath(band.stroke(params.lineWidth * 0.5f));
+    });
 }
 
 } // namespace multiscoper

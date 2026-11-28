@@ -29,15 +29,18 @@ static const char* blitFragmentShader = R"(
     in vec2 vTexCoord;
     out vec4 fragColor;
 
-    // ACES Filmic Tone Mapping Curve
-    // Adapted for real-time rendering (Narkowicz 2015)
-    vec3 aces(vec3 x) {
-        const float a = 2.51;
-        const float b = 0.03;
-        const float c = 2.43;
-        const float d = 0.59;
-        const float e = 0.14;
-        return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+    // Display-referred tone map: every colour with all channels <= 1 passes through
+    // unchanged, so theme and oscillator colours (white backgrounds included) leave
+    // the GPU exactly as the software renderer paints them. HDR glow/bloom keeps its
+    // hue and blooms towards white instead of clipping per channel (which would
+    // shift the hue), continuously from peak = 1.
+    vec3 toneMap(vec3 x) {
+        x = max(x, 0.0);
+        float peak = max(max(x.r, x.g), x.b);
+        if (peak <= 1.0)
+            return x;
+        float bleed = 1.0 - 1.0 / peak;
+        return mix(x / peak, vec3(1.0), bleed * bleed);
     }
 
     // Simple hash for dithering
@@ -49,12 +52,10 @@ static const char* blitFragmentShader = R"(
         vec4 color = texture(sourceTexture, vTexCoord);
         vec3 hdrColor = color.rgb;
 
-        // 1. Tone Mapping (HDR -> LDR)
-        // ACES gives a filmic look with nice highlight rolloff
-        vec3 mapped = aces(hdrColor);
+        // 1. Tone mapping (HDR -> LDR), highlights only
+        vec3 mapped = toneMap(hdrColor);
 
-        // 2. Gamma Correction (Linear -> sRGB)
-        // Standard 2.2 gamma approximation
+        // 2. Encode with the gamma every input was decoded with (rendering/ColorSpace.h)
         mapped = pow(mapped, vec3(1.0 / 2.2));
 
         // 3. Dithering

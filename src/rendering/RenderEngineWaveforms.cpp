@@ -24,7 +24,7 @@ void RenderEngine::registerWaveform(int waveformId)
 
 void RenderEngine::unregisterWaveformLocked(int waveformId)
 {
-    auto it = waveformStates_.find(waveformId);
+    auto const it = waveformStates_.find(waveformId);
     if (it != waveformStates_.end())
     {
         if (context_)
@@ -43,7 +43,7 @@ void RenderEngine::unregisterWaveform(int waveformId)
 std::optional<VisualConfiguration> RenderEngine::getWaveformConfig(int waveformId) const
 {
     juce::SpinLock::ScopedLockType const lock(waveformStatesMutex_);
-    auto it = waveformStates_.find(waveformId);
+    auto const it = waveformStates_.find(waveformId);
     if (it != waveformStates_.end())
         return it->second.visualConfig;
     return std::nullopt;
@@ -58,7 +58,7 @@ bool RenderEngine::hasWaveform(int waveformId) const
 void RenderEngine::setWaveformConfig(int waveformId, const VisualConfiguration& config)
 {
     juce::SpinLock::ScopedLockType const lock(waveformStatesMutex_);
-    auto it = waveformStates_.find(waveformId);
+    auto const it = waveformStates_.find(waveformId);
     if (it != waveformStates_.end())
     {
         it->second.visualConfig = config;
@@ -109,13 +109,6 @@ void RenderEngine::syncWaveforms(const std::unordered_set<int>& activeIds)
 
     for (int const id : toRemove)
         unregisterWaveformLocked(id);
-}
-
-void RenderEngine::setQualityLevel(QualityLevel level)
-{
-    qualityLevel_ = level;
-    effectPipeline_->setQualityLevel(level);
-    RE_LOG("RenderEngine: Quality level set to " << static_cast<int>(level));
 }
 
 PostProcessEffect* RenderEngine::getEffect(const juce::String& effectId)

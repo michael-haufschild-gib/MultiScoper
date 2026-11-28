@@ -5,11 +5,14 @@
 
 #pragma once
 
+#include "rendering/TraceBand.h"
+
 #include <juce_core/juce_core.h>
 #include <juce_graphics/juce_graphics.h>
 #if MULTISCOPER_ENABLE_OPENGL
     #include <juce_opengl/juce_opengl.h>
 #endif
+#include <span>
 #include <vector>
 
 namespace multiscoper
@@ -90,6 +93,14 @@ public:
      */
     virtual void render(juce::OpenGLContext& context, const std::vector<float>& channel1,
                         const std::vector<float>* channel2, const ShaderRenderParams& params) = 0;
+
+    /**
+     * Draw a screen-space polyline (the goniometer's XY trace) in this shader's style.
+     * @return false when this shader has no polyline mode; the caller then falls back
+     *         to the basic shader.
+     */
+    virtual bool renderPolyline(juce::OpenGLContext& context, std::span<const juce::Point<float>> points,
+                                const ShaderRenderParams& params);
 #endif
 
     /**
@@ -99,8 +110,48 @@ public:
     virtual void renderSoftware(juce::Graphics& g, const std::vector<float>& channel1,
                                 const std::vector<float>* channel2, const ShaderRenderParams& params);
 
+    /**
+     * Software counterpart of renderPolyline: strokes the trace in the oscillator colour
+     * with a soft halo, so the goniometer reads the same in both render modes.
+     */
+    virtual void renderPolylineSoftware(juce::Graphics& g, std::span<const juce::Point<float>> points,
+                                        const ShaderRenderParams& params);
+
 protected:
     WaveformShader() = default;
+
+    /// One channel's trace, ready for software strokes of any width (see TraceBand).
+    [[nodiscard]] static TraceBand channelBand(juce::Graphics& g, const std::vector<float>& samples, float centerY,
+                                               float amplitude, const ShaderRenderParams& params);
+
+    /// One channel's trace as a path: samples spread across the bounds' width around centerY.
+    [[nodiscard]] static juce::Path channelPath(const std::vector<float>& samples, float centerY, float amplitude,
+                                                float boundsX, float boundsWidth);
+
+    /**
+     * Stroke a software path that is not a function of x (the goniometer's XY trace): fills
+     * JUCE's stroke outline of path once. CoreGraphics (macOS) double-covers a translucent
+     * strokePath at each joint, so glows would show bright dots along the trace; a filled outline
+     * does not. Time-domain traces use channelBand, which is far cheaper for dense traces.
+     */
+    static void strokeTrace(juce::Graphics& g, const juce::Path& path, const juce::PathStrokeType& type);
+
+    /// Call draw(samples, centerY, amplitude) for each channel in its lane: one lane, or two when stereo.
+    template <typename Draw>
+    static void forEachChannel(const std::vector<float>& channel1, const std::vector<float>* channel2,
+                               const ShaderRenderParams& params, Draw&& draw)
+    {
+        if (channel1.size() < 2)
+            return;
+        float centerY1 = 0.0f;
+        float centerY2 = 0.0f;
+        float amp1 = 0.0f;
+        float amp2 = 0.0f;
+        calculateStereoLayout(params, channel2, params.bounds.getHeight(), centerY1, centerY2, amp1, amp2);
+        draw(channel1, centerY1, amp1);
+        if (params.isStereo && channel2 != nullptr && channel2->size() >= 2)
+            draw(*channel2, centerY2, amp2);
+    }
 
 #if MULTISCOPER_ENABLE_OPENGL
     /**
@@ -148,13 +199,39 @@ protected:
     static bool compileShaderProgram(juce::OpenGLShaderProgram& program, const char* vertexSource,
                                      const char* fragmentSource);
 
+    /// Attribute and uniform locations of a program built on stroke.vert.
+    struct StrokeLocations
+    {
+        GLint pointA = -1;
+        GLint pointB = -1;
+        GLint halfWidth = -1;
+    };
+
+    /// Look up the stroke.vert locations in a linked program; false when any is missing.
+    [[nodiscard]] static bool resolveStrokeLocations(const WaveformGLResources& gl, StrokeLocations& locations);
+
+    /// Append the screen position (x, y) of each sample, spread evenly across the bounds' width.
+    static void buildStrokePoints(std::vector<float>& points, const std::vector<float>& samples, float centerY,
+                                  float amplitude, float boundsX, float boundsWidth);
+
+    /// Append the points (x, y) of a screen-space polyline.
+    static void buildStrokePoints(std::vector<float>& points, std::span<const juce::Point<float>> polyline);
+
     /**
-     * Helper to build a triangle strip for line rendering
-     * Creates anti-aliased line geometry from sample points
-     * @param boundsX X offset for screen-space coordinates (bounds.getX())
+     * GL state for strokes. Every fragment writes its distance from its segment as depth and the
+     * depth test keeps the smallest, so each pixel is shaded by the segment nearest to it: sharp
+     * turns and ends come out round instead of folding over. Blending is off; the stroke shaders
+     * output what their glow would have added up to. The target must have a depth buffer cleared
+     * to 1 (RenderEngine's waveform framebuffer is cleared for each trace).
      */
-    static void buildLineGeometry(std::vector<float>& vertices, const std::vector<float>& samples, float centerY,
-                                  float amplitude, float lineWidth, float boundsX, float boundsWidth);
+    static void beginStrokes();
+    static void endStrokes();
+
+    /**
+     * Draw the polyline in points (x, y pairs) with a stroke.vert program in use and its VAO and
+     * VBO bound: one instanced quad per segment, reaching halfWidth to each side and past each end.
+     */
+    static void drawStroke(const StrokeLocations& locations, const std::vector<float>& points, float halfWidth);
 
     /**
      * Helper to build a triangle strip for filling the area under the waveform.
@@ -181,7 +258,10 @@ protected:
 #endif
 
     /**
-     * Calculate stereo/mono layout positions for channel rendering.
+     * Lane centre and pixels per unit sample value for each channel, from the shared
+     * WaveformLanes mapping, so every shader draws a level where the software path,
+     * trigger line, axis labels and crosshair readout say it is. channel2 values equal
+     * channel1's for a single-lane view.
      */
     static void calculateStereoLayout(const ShaderRenderParams& params, const std::vector<float>* channel2,
                                       float height, float& centerY1, float& centerY2, float& amp1, float& amp2);

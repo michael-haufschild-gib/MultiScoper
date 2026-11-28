@@ -56,6 +56,8 @@ private:
 
     juce::OpenGLContext* context_ = nullptr;
     bool initialized_ = false;
+
+    std::vector<juce::Point<float>> goniometerTrace_; // Reused each frame (no per-frame allocation)
 };
 
 } // namespace multiscoper

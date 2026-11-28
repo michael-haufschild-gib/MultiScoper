@@ -4,6 +4,7 @@
 
 #include "rendering/subsystems/WaveformPass.h"
 
+#include "rendering/GoniometerGeometry.h"
 #include "rendering/subsystems/RenderStats.h"
 
 namespace multiscoper
@@ -77,20 +78,22 @@ void WaveformPass::prepareRender(const WaveformRenderData& /*data*/, WaveformRen
 WaveformPass::ViewportRect WaveformPass::computePaneViewport(const juce::Rectangle<float>& bounds) const
 {
     auto const scale = static_cast<float>(context_->getRenderingScale());
-    auto* target = context_->getTargetComponent();
+    auto const* target = context_->getTargetComponent();
     if (!target)
         return {.x = 0, .y = 0, .w = 1, .h = 1};
     auto const logicalHeight = static_cast<float>(target->getHeight());
 
-    return {.x = std::max(0, static_cast<int>(bounds.getX() * scale)),
-            .y = std::max(0, static_cast<int>((logicalHeight - (bounds.getY() + bounds.getHeight())) * scale)),
-            .w = std::max(1, static_cast<int>(bounds.getWidth() * scale)),
-            .h = std::max(1, static_cast<int>(bounds.getHeight() * scale))};
+    return {
+        .x = std::max(0, static_cast<int>(bounds.getX() * scale)),
+        .y = std::max(0, static_cast<int>((logicalHeight - (bounds.getY() + bounds.getHeight())) * scale)),
+        .w = std::max(1, static_cast<int>(bounds.getWidth() * scale)),
+        .h = std::max(1, static_cast<int>(bounds.getHeight() * scale)),
+    };
 }
 
 WaveformShader* WaveformPass::resolveShader(const juce::String& shaderId)
 {
-    auto it = compiledShaders_.find(shaderId);
+    auto const it = compiledShaders_.find(shaderId);
     if (it != compiledShaders_.end())
         return it->second.get();
 
@@ -105,7 +108,7 @@ WaveformShader* WaveformPass::resolveShader(const juce::String& shaderId)
         RE_LOG("WaveformPass: Failed to compile shader '" << shaderId << "', falling back to basic");
     }
 
-    auto basicIt = compiledShaders_.find("basic");
+    auto const basicIt = compiledShaders_.find("basic");
     return (basicIt != compiledShaders_.end()) ? basicIt->second.get() : nullptr;
 }
 
@@ -126,6 +129,17 @@ void WaveformPass::renderWaveformGeometry(const WaveformRenderData& data, const 
     params.time = accumulatedTime;
     params.shaderIntensity = config.bloom.enabled ? config.bloom.intensity : 1.0f;
 
+    if (data.processingMode == ProcessingMode::Goniometer)
+    {
+        buildGoniometerTrace(goniometerTrace_, data.channel1, data.channel2, data.bounds, data.verticalScale);
+        if (!shader->renderPolyline(*context_, goniometerTrace_, params))
+        {
+            if (auto* basic = resolveShader("basic"); basic != nullptr && basic != shader && basic->isCompiled())
+                basic->renderPolyline(*context_, goniometerTrace_, params);
+        }
+        return;
+    }
+
     const std::vector<float>* channel2Ptr = data.isStereo ? &data.channel2 : nullptr;
     shader->render(*context_, data.channel1, channel2Ptr, params);
 }
@@ -138,7 +152,7 @@ void WaveformPass::renderGrid(const WaveformRenderData& data)
     GLint prevViewport[4];
     glGetIntegerv(GL_VIEWPORT, prevViewport);
 
-    auto vp = computePaneViewport(data.bounds);
+    auto const vp = computePaneViewport(data.bounds);
     glViewport(vp.x, vp.y, vp.w, vp.h);
 
     gridRenderer_->render(*context_, data);

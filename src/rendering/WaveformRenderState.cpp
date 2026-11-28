@@ -13,41 +13,63 @@ namespace multiscoper
 
 void WaveformRenderState::enableTrails(juce::OpenGLContext& context, int width, int height)
 {
-    if (trailsEnabled && historyFBO && historyFBO->isValid())
+    if (trailsEnabled)
     {
         resizeHistoryFBO(context, width, height);
         return;
     }
 
-    if (!historyFBO)
-        historyFBO = std::make_unique<Framebuffer>();
-
-    if (historyFBO->create(context, width, height, 0, GL_RGBA8, false))
+    // Half float: an 8-bit history rounds a faint trail back to itself, so it never fades out
+    for (auto* buffer : {&historyFBO, &nextHistoryFBO})
     {
-        trailsEnabled = true;
-        historyFBO->bind();
-        historyFBO->clear(juce::Colours::black, false);
-        historyFBO->unbind();
+        *buffer = std::make_unique<Framebuffer>();
+        if (!(*buffer)->create(context, width, height, 0, GL_RGBA16F, false))
+        {
+            disableTrails(context);
+            return;
+        }
     }
+
+    trailsEnabled = true;
+    clearHistory();
 }
 
 void WaveformRenderState::disableTrails(juce::OpenGLContext& context)
 {
-    if (historyFBO)
+    for (auto* buffer : {&historyFBO, &nextHistoryFBO})
     {
-        historyFBO->destroy(context);
-        historyFBO.reset();
+        if (*buffer)
+        {
+            (*buffer)->destroy(context);
+            buffer->reset();
+        }
     }
     trailsEnabled = false;
 }
 
-// NOLINTNEXTLINE(readability-make-member-function-const) — mutates historyFBO via resize()
 void WaveformRenderState::resizeHistoryFBO(juce::OpenGLContext& context, int width, int height)
 {
-    if (historyFBO && historyFBO->isValid())
+    if (!trailsEnabled || !historyFBO || !nextHistoryFBO)
+        return;
+    if (historyFBO->width == width && historyFBO->height == height)
+        return;
+
+    historyFBO->resize(context, width, height);
+    nextHistoryFBO->resize(context, width, height);
+    // A re-created texture's contents are undefined
+    clearHistory();
+}
+
+void WaveformRenderState::clearHistory()
+{
+    for (auto const* buffer : {&historyFBO, &nextHistoryFBO})
     {
-        if (historyFBO->width != width || historyFBO->height != height)
-            historyFBO->resize(context, width, height);
+        if (*buffer && (*buffer)->isValid())
+        {
+            (*buffer)->bind();
+            (*buffer)->clear(LinearColour{.alpha = 0.0f}, false);
+            (*buffer)->unbind();
+        }
     }
 }
 

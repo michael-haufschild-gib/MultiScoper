@@ -74,22 +74,6 @@ public:
                        FramebufferPool& pool, float deltaTime = 0.0f) = 0;
 
     /**
-     * Set effect intensity/strength (0.0 = disabled, 1.0 = full effect).
-     * Not all effects use this.
-     */
-    void setIntensity(float intensity)
-    {
-        intensity_.store(juce::jlimit(0.0f, 1.0f, intensity), std::memory_order_relaxed);
-    }
-    [[nodiscard]] float getIntensity() const { return intensity_.load(std::memory_order_relaxed); }
-
-    /**
-     * Enable or disable the effect.
-     */
-    void setEnabled(bool enabled) { enabled_.store(enabled, std::memory_order_relaxed); }
-    [[nodiscard]] bool isEnabled() const { return enabled_.load(std::memory_order_relaxed); }
-
-    /**
      * Report whether a previous compile attempt failed permanently.
      * Callers (e.g. EffectPipeline's lazy compiler) should consult this before
      * retrying compile() so a bad shader does not re-allocate and re-log every
@@ -140,8 +124,6 @@ protected:
      */
     static const char* getFullscreenVertexShader();
 
-    std::atomic<float> intensity_{1.0f};
-    std::atomic<bool> enabled_{true};
     /// Set to true the first time compile() fails, to prevent per-frame retry loops.
     std::atomic<bool> compileFailedPermanently_{false};
 };

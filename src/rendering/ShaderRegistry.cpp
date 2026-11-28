@@ -26,19 +26,19 @@ void ShaderRegistry::registerBuiltInShaders()
 
 WaveformShader* ShaderRegistry::getShader(const juce::String& shaderId)
 {
-    auto it = shaders_.find(shaderId);
+    auto const it = shaders_.find(shaderId);
     return (it != shaders_.end()) ? it->second.get() : nullptr;
 }
 
 const WaveformShader* ShaderRegistry::getShader(const juce::String& shaderId) const
 {
-    auto it = shaders_.find(shaderId);
+    auto const it = shaders_.find(shaderId);
     return (it != shaders_.end()) ? it->second.get() : nullptr;
 }
 
 std::unique_ptr<WaveformShader> ShaderRegistry::createShader(const juce::String& shaderId) const
 {
-    auto it = factories_.find(shaderId);
+    auto const it = factories_.find(shaderId);
     if (it != factories_.end())
     {
         return it->second();
