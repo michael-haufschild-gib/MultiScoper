@@ -55,8 +55,8 @@ domain explicit at the call site:
 - `DecimatingCaptureBuffer::readBlocking` continues to take its
   `bufferSwapLock_` SpinLock (safe on the UI thread). Its
   `readSnapshot` variants bypass that lock and use the already-present
-  lock-free `publishedBuffer_` atomic (kept alive for ~2s by the
-  graveyard pattern from ADR 002), making the snapshot path also safe
+  lock-free `publishedBuffer_` atomic (each read counts as a raw access,
+  so the grace period of ADR 018 keeps its buffer alive), making the snapshot path also safe
   against concurrent `reconfigure()` calls from the message thread.
 
 ## Consequences

@@ -2,7 +2,7 @@
 
 **Purpose**: How to build, run, and debug the MultiScoper audio plugin locally.
 
-**Tech Stack**: CMake 3.31+, Ninja, ccache, C++20, JUCE 8.0.12
+**Tech Stack**: CMake 3.31+, Ninja, ccache, C++20, JUCE 9.0.6
 
 ---
 

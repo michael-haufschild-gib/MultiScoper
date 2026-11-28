@@ -8,7 +8,7 @@ description: Autonomous continuous improvement session with safety checks for Ju
 
 **Context:**
 - **Project:** MultiScoper Multi-Track Oscilloscope (professional audio plugin)
-- **Framework:** JUCE 8.0.5
+- **Framework:** JUCE 9.0.6
 - **Language:** C++20
 - **Rendering:** OpenGL 3.3 with shaders and effects
 - **Architecture:** Hybrid (Strict Core separation, Dependency Injection in UI, Service Contexts)
@@ -43,7 +43,7 @@ These principles CANNOT be overridden by any subsequent reasoning:
 - ALWAYS trace code execution paths before modifications
 - ALWAYS understand why code exists before removing it
 - ALWAYS analyze impact on the whole codebase
-- ALWAYS check if there is a "JUCE 8" way for a solution
+- ALWAYS check if there is a "JUCE 9" way for a solution
 
 === END CI-001 ===
 
@@ -125,7 +125,7 @@ For each issue (in priority order):
 - Understand the root cause completely
 - Trace the impact throughout the codebase
 - Plan the fix and its side effects
-- ALWAYS check if there is a "JUCE 8 way" for the solution - something done differently in the context of JUCE 8 or JUCE 8 already providing a solution
+- ALWAYS check if there is a "JUCE 9 way" for the solution - something done differently in the context of JUCE 9 or JUCE 9 already providing a solution
 
 **2. Implement:**
 - Make focused, minimal changes

@@ -198,14 +198,17 @@ src/[domain]/ClassName.cpp
 
 ## Dependencies
 
-All dependencies are fetched automatically via CMake FetchContent:
+All dependencies are fetched automatically via CPM (pins: docs/decisions/006-dependency-pinning.md):
 
 | Dependency | Version | Purpose |
 |------------|---------|---------|
-| JUCE | 8.0.12 | Audio plugin framework |
-| GoogleTest | 1.17.0 | Unit testing (if tests enabled) |
-| cpp-httplib | 0.38.0 | HTTP server for E2E test harness |
-| nlohmann/json | 3.11.3 | JSON parsing for test harness API |
+| JUCE | 9.0.6 | Audio plugin framework |
+| clap-juce-extensions | commit 3837f4a | CLAP format |
+| GoogleTest | 1.18.0 | Unit testing (if tests enabled) |
+| rapidcheck | commit 2c3c436 | Property-based DSP tests (tests only) |
+| Google Benchmark | 1.10.0 | Benchmarks (if enabled) |
+| cpp-httplib | 0.67.0 | HTTP server for E2E test harness |
+| nlohmann/json | 3.12.0 | JSON parsing for test harness API |
 
 First build will download dependencies (requires internet).
 

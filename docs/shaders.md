@@ -1,7 +1,7 @@
 # Shader Development Guide
 
 **Purpose**: Adding GPU-accelerated waveform shaders to MultiScoper.
-**Tech Stack**: C++20, JUCE 8.0.12 OpenGL, GLSL 3.30 Core (no legacy translation)
+**Tech Stack**: C++20, JUCE 9.0.6 OpenGL, GLSL 3.30 Core (no legacy translation)
 
 ## Quick Reference
 
@@ -37,11 +37,11 @@ WaveformGLRenderer
     └── renderWaveform(data)         ← Calls your shader's render()
 ```
 
-## JUCE 8 OpenGL Specifics
+## JUCE 9 OpenGL Specifics
 
 ### GLSL Syntax Requirements
 
-**CRITICAL**: Use modern **GLSL 3.30 Core** syntax. The project is configured for an OpenGL 3.2 Core Profile (or higher). Do **NOT** use legacy keywords like `attribute`, `varying`, or `gl_FragColor`. Do not rely on JUCE's translation helpers for new shaders.
+**CRITICAL**: Use modern **GLSL 3.30 Core** syntax. OpenGLLifecycleManager::configureContext requests OpenGL 3.3 with the core profile (`setPreferredVersion({3, 3})` + `setPreferredProfile(core)`; macOS serves 4.1 core). JUCE 9's default desktop profile is compatibility, which macOS maps to a legacy 2.1 context where every `#version 330` shader fails, so the core profile request is required. Do **NOT** use legacy keywords like `attribute`, `varying`, or `gl_FragColor`. Do not rely on JUCE's translation helpers for new shaders.
 
 ```cpp
 // CORRECT: Modern GLSL 3.30 Core syntax
@@ -115,8 +115,8 @@ For basic functions, use `juce::gl` namespace directly:
 ```cpp
 using namespace juce::gl;
 glEnable(GL_BLEND);
-glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-glDrawArrays(GL_TRIANGLE_STRIP, 0, vertexCount);
+glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, instanceCount);
 ```
 
 ## How to Add a New Shader
@@ -186,17 +186,59 @@ private:
 } // namespace multiscoper
 ```
 
-### Step 2: Create Implementation
+### Step 2: Write the Fragment Shader
+
+Line shaders share `resources/shaders/stroke.vert`: it draws each segment of the trace as one
+instanced quad and hands the fragment shader its position in the segment's frame. Create
+`resources/shaders/my_shader.frag` and start it with the stroke distance:
+
+```glsl
+#version 330 core
+in vec2 vLocal;
+flat in float vLength;
+
+// Distance from the segment in half-widths: 0 on it, 1 at the stroke's edge.
+// Past either end it is the distance to that end, so caps and joins are round.
+float strokeDistance()
+{
+    float beyondEnds = vLocal.x - clamp(vLocal.x, 0.0, vLength);
+    return length(vec2(beyondEnds, vLocal.y));
+}
+
+uniform vec4 baseColor;
+uniform float opacity;
+
+out vec4 fragColor;
+
+void main()
+{
+    float dist = strokeDistance();
+    if (dist >= 1.0)
+        discard;
+    gl_FragDepth = dist; // Required: the segment nearest each pixel shades it
+
+    // Your effect, as a function of dist. Blending is off for strokes, so output the
+    // final (pre-multiplied) colour the pixel should have in the waveform framebuffer.
+    float alpha = (1.0 - smoothstep(0.3, 1.0, dist)) * opacity * baseColor.a;
+    fragColor = vec4(pow(baseColor.rgb, vec3(2.2)) * alpha, alpha);
+}
+```
+
+Why depth: adjacent segment quads overlap at every join. Writing the distance as depth (with
+`beginStrokes()`'s `GL_LESS` test) keeps, for each pixel, the fragment of the nearest segment,
+so the result is exactly "shade by distance to the polyline": round joins and ends, no seams,
+no fold-over at sharp turns, whatever the shading function.
+
+Add the file to `juce_add_binary_data` in `CMakeLists.txt` (next to `stroke.vert`).
+
+### Step 3: Create the Implementation
 
 Create `src/rendering/shaders/MyShader.cpp`:
 
 ```cpp
-/*
-    MultiScoper - My Shader Implementation
-*/
-
 #include "rendering/shaders/MyShader.h"
-#include <cmath>
+
+#include "BinaryData.h"
 
 namespace multiscoper
 {
@@ -204,53 +246,9 @@ namespace multiscoper
 #if MULTISCOPER_ENABLE_OPENGL
 using namespace juce::gl;
 
-// GLSL shaders - Modern GLSL 3.30 Core
-static const char* vertexShaderSource = R"(
-    #version 330 core
-    in vec2 position;
-    in float distFromCenter;
-
-    uniform mat4 projection;
-
-    out float vDistFromCenter;
-
-    void main()
-    {
-        gl_Position = projection * vec4(position, 0.0, 1.0);
-        vDistFromCenter = distFromCenter;
-    }
-)";
-
-static const char* fragmentShaderSource = R"(
-    #version 330 core
-    in float vDistFromCenter;
-
-    uniform vec4 baseColor;
-    uniform float opacity;
-    
-    out vec4 fragColor;
-
-    void main()
-    {
-        // Your shader effect here
-        vec3 color = baseColor.rgb;
-        float alpha = opacity * baseColor.a;
-
-        fragColor = vec4(color, alpha);
-    }
-)";
-
-struct MyShader::GLResources
+struct MyShader::GLResources : WaveformShader::WaveformGLResources
 {
-    std::unique_ptr<juce::OpenGLShaderProgram> program;
-    GLuint vao = 0;
-    GLuint vbo = 0;
-    bool compiled = false;
-
-    // Uniform locations
-    GLint projectionLoc = -1;
-    GLint baseColorLoc = -1;
-    GLint opacityLoc = -1;
+    StrokeLocations stroke;
 };
 #endif
 
@@ -266,238 +264,103 @@ MyShader::~MyShader() = default;
 #if MULTISCOPER_ENABLE_OPENGL
 bool MyShader::compile(juce::OpenGLContext& context)
 {
-    if (gl_->compiled)
-        return true;
+    // Compiles, links, resolves projection/baseColor/opacity and creates the VAO and VBO
+    if (!compileFromBinaryData(*gl_, context, BinaryData::stroke_vert, BinaryData::stroke_vertSize,
+                               BinaryData::my_shader_frag, BinaryData::my_shader_fragSize, "MyShader"))
+        return false;
 
-    // Create shader program
-    gl_->program = std::make_unique<juce::OpenGLShaderProgram>(context);
-
-    // Direct compilation - no translation needed for GLSL 3.30
-    if (!gl_->program->addVertexShader(vertexShaderSource))
+    if (!resolveStrokeLocations(*gl_, gl_->stroke))
     {
-        DBG("MyShader: Vertex shader failed: " << gl_->program->getLastError());
-        gl_->program.reset();
+        releaseGLResources(*gl_);
         return false;
     }
-
-    if (!gl_->program->addFragmentShader(fragmentShaderSource))
-    {
-        DBG("MyShader: Fragment shader failed: " << gl_->program->getLastError());
-        gl_->program.reset();
-        return false;
-    }
-
-    if (!gl_->program->link())
-    {
-        DBG("MyShader: Link failed: " << gl_->program->getLastError());
-        gl_->program.reset();
-        return false;
-    }
-
-    // Get uniform locations
-    gl_->projectionLoc = gl_->program->getUniformIDFromName("projection");
-    gl_->baseColorLoc = gl_->program->getUniformIDFromName("baseColor");
-    gl_->opacityLoc = gl_->program->getUniformIDFromName("opacity");
-
-    // Validate uniforms
-    if (gl_->projectionLoc < 0 || gl_->baseColorLoc < 0 || gl_->opacityLoc < 0)
-    {
-        DBG("MyShader: Missing uniforms");
-        gl_->program.reset();
-        return false;
-    }
-
-    // Create VAO and VBO (required for OpenGL 3.2 Core Profile)
-    context.extensions.glGenVertexArrays(1, &gl_->vao);
-    context.extensions.glGenBuffers(1, &gl_->vbo);
-
-    gl_->compiled = true;
     return true;
 }
 
-void MyShader::release(juce::OpenGLContext& context)
-{
-    if (!gl_->compiled)
-        return;
+void MyShader::release(juce::OpenGLContext&) { releaseGLResources(*gl_); }
 
-    auto& ext = context.extensions;
+bool MyShader::isCompiled() const { return gl_->compiled; }
 
-    if (gl_->vbo != 0)
-    {
-        ext.glDeleteBuffers(1, &gl_->vbo);
-        gl_->vbo = 0;
-    }
-
-    if (gl_->vao != 0)
-    {
-        ext.glDeleteVertexArrays(1, &gl_->vao);
-        gl_->vao = 0;
-    }
-
-    gl_->program.reset();
-    gl_->compiled = false;
-}
-
-bool MyShader::isCompiled() const
-{
-    return gl_->compiled;
-}
-
-void MyShader::render(
-    juce::OpenGLContext& context,
-    const std::vector<float>& channel1,
-    const std::vector<float>* channel2,
-    const ShaderRenderParams& params)
+void MyShader::render(juce::OpenGLContext& context, const std::vector<float>& channel1,
+                      const std::vector<float>* channel2, const ShaderRenderParams& params)
 {
     if (!gl_->compiled || channel1.size() < 2)
         return;
 
-    auto& ext = context.extensions;
-
-    // Enable blending for transparency
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-
-    // Use shader program
     gl_->program->use();
-
-    // Set up orthographic projection
-    auto* targetComponent = context.getTargetComponent();
-    if (!targetComponent)
+    if (!setup2DProjection(context, context.extensions, gl_->projectionLoc))
         return;
 
-    float viewportWidth = static_cast<float>(targetComponent->getWidth());
-    float viewportHeight = static_cast<float>(targetComponent->getHeight());
+    beginStrokes();
+    juce::OpenGLExtensionFunctions::glUniform4f(gl_->baseColorLoc, params.colour.getFloatRed(),
+                                                params.colour.getFloatGreen(), params.colour.getFloatBlue(),
+                                                params.colour.getFloatAlpha());
+    juce::OpenGLExtensionFunctions::glUniform1f(gl_->opacityLoc, params.opacity);
+    juce::OpenGLExtensionFunctions::glBindVertexArray(gl_->vao);
+    juce::OpenGLExtensionFunctions::glBindBuffer(GL_ARRAY_BUFFER, gl_->vbo);
 
-    float left = 0.0f, right = viewportWidth;
-    float top = 0.0f, bottom = viewportHeight;
+    // The same lanes the software path, grid and readouts use
+    float centerY1 = 0.0f, centerY2 = 0.0f, amp1 = 0.0f, amp2 = 0.0f;
+    calculateStereoLayout(params, channel2, params.bounds.getHeight(), centerY1, centerY2, amp1, amp2);
 
-    float projection[16] = {
-        2.0f / (right - left), 0.0f, 0.0f, 0.0f,
-        0.0f, 2.0f / (top - bottom), 0.0f, 0.0f,
-        0.0f, 0.0f, -1.0f, 0.0f,
-        -(right + left) / (right - left),
-        -(top + bottom) / (top - bottom), 0.0f, 1.0f
-    };
+    float const halfWidth = params.lineWidth * 4.0f; // Half the width of the glow geometry
+    strokePoints_.clear();
+    buildStrokePoints(strokePoints_, channel1, centerY1, amp1, params.bounds.getX(), params.bounds.getWidth());
+    drawStroke(gl_->stroke, strokePoints_, halfWidth);
 
-    ext.glUniformMatrix4fv(gl_->projectionLoc, 1, GL_FALSE, projection);
-
-    // Set color uniforms
-    ext.glUniform4f(gl_->baseColorLoc,
-        params.colour.getFloatRed(),
-        params.colour.getFloatGreen(),
-        params.colour.getFloatBlue(),
-        params.colour.getFloatAlpha());
-    ext.glUniform1f(gl_->opacityLoc, params.opacity);
-
-    // Calculate layout
-    float height = params.bounds.getHeight();
-    float centerY = params.bounds.getCentreY();
-    float amplitude = height * 0.45f * params.verticalScale;
-
-    // Get attribute locations
-    GLint programID = 0;
-    glGetIntegerv(GL_CURRENT_PROGRAM, &programID);
-    GLint positionLoc = ext.glGetAttribLocation(
-        static_cast<GLuint>(programID), "position");
-    GLint distFromCenterLoc = ext.glGetAttribLocation(
-        static_cast<GLuint>(programID), "distFromCenter");
-
-    // Bind VAO and VBO
-    ext.glBindVertexArray(gl_->vao);
-    ext.glBindBuffer(GL_ARRAY_BUFFER, gl_->vbo);
-
-    // Build geometry using base class helper
-    std::vector<float> vertices;
-    buildLineGeometry(vertices, channel1, centerY, amplitude,
-        params.lineWidth, params.bounds.getX(), params.bounds.getWidth());
-
-    ext.glBufferData(GL_ARRAY_BUFFER,
-        static_cast<GLsizeiptr>(vertices.size() * sizeof(float)),
-        vertices.data(), GL_DYNAMIC_DRAW);
-
-    // Set up vertex attributes
-    ext.glEnableVertexAttribArray(static_cast<GLuint>(positionLoc));
-    ext.glVertexAttribPointer(static_cast<GLuint>(positionLoc),
-        2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), nullptr);
-    ext.glEnableVertexAttribArray(static_cast<GLuint>(distFromCenterLoc));
-    ext.glVertexAttribPointer(static_cast<GLuint>(distFromCenterLoc),
-        1, GL_FLOAT, GL_FALSE, 4 * sizeof(float),
-        reinterpret_cast<void*>(2 * sizeof(float)));
-
-    // Draw
-    glDrawArrays(GL_TRIANGLE_STRIP, 0,
-        static_cast<GLsizei>(vertices.size() / 4));
-
-    // Handle stereo channel if present
     if (params.isStereo && channel2 != nullptr && channel2->size() >= 2)
     {
-        float centerY2 = params.bounds.getY() + height * 0.75f;
-        vertices.clear();
-        buildLineGeometry(vertices, *channel2, centerY2, amplitude,
-            params.lineWidth, params.bounds.getX(), params.bounds.getWidth());
-
-        ext.glBufferData(GL_ARRAY_BUFFER,
-            static_cast<GLsizeiptr>(vertices.size() * sizeof(float)),
-            vertices.data(), GL_DYNAMIC_DRAW);
-
-        glDrawArrays(GL_TRIANGLE_STRIP, 0,
-            static_cast<GLsizei>(vertices.size() / 4));
+        strokePoints_.clear();
+        buildStrokePoints(strokePoints_, *channel2, centerY2, amp2, params.bounds.getX(), params.bounds.getWidth());
+        drawStroke(gl_->stroke, strokePoints_, halfWidth);
     }
 
-    // Cleanup
-    ext.glDisableVertexAttribArray(static_cast<GLuint>(positionLoc));
-    ext.glDisableVertexAttribArray(static_cast<GLuint>(distFromCenterLoc));
-    ext.glBindBuffer(GL_ARRAY_BUFFER, 0);
-    ext.glBindVertexArray(0);
-    glDisable(GL_BLEND);
+    juce::OpenGLExtensionFunctions::glBindBuffer(GL_ARRAY_BUFFER, 0);
+    juce::OpenGLExtensionFunctions::glBindVertexArray(0);
+    endStrokes();
 }
 #endif
 
-void MyShader::renderSoftware(
-    juce::Graphics& g,
-    const std::vector<float>& channel1,
-    const std::vector<float>* channel2,
-    const ShaderRenderParams& params)
+void MyShader::renderSoftware(juce::Graphics& g, const std::vector<float>& channel1,
+                              const std::vector<float>* channel2, const ShaderRenderParams& params)
 {
-    // REQUIRED: Fallback when OpenGL is disabled
-    // Call base class implementation or provide custom CPU rendering
+    // REQUIRED: fallback when OpenGL is disabled
     WaveformShader::renderSoftware(g, channel1, channel2, params);
 }
 
 } // namespace multiscoper
 ```
 
-### Step 3: Register the Shader
+Declare `struct GLResources; std::unique_ptr<GLResources> gl_; std::vector<float> strokePoints_;`
+in the header's private section.
+
+### Step 4: Register the Shader and Give It a Preset
 
 Edit `src/rendering/ShaderRegistry.cpp`:
 
 ```cpp
-#include "rendering/shaders/BasicShader.h"
 #include "rendering/shaders/MyShader.h"  // Add include
 
 void ShaderRegistry::registerBuiltInShaders()
 {
-    registerShader(std::make_unique<BasicShader>());
-    registerShader(std::make_unique<MyShader>());  // Add registration
+    registerShaderType<BasicShader>();
+    // ...
+    registerShaderType<MyShader>();  // Add registration
 }
 ```
 
-### Step 4: Add to CMakeLists.txt
+Users reach a shader only through a visual preset; an oscillator stores its preset id, never a shader id.
+In `include/rendering/VisualConfiguration.h` add a `ShaderType` value, map it to `"my_shader"` in
+`shaderTypeToId`/`idToShaderType` (`src/rendering/VisualConfiguration.cpp`), and add a `my_shader`
+style preset to `getPreset()` and `getAvailablePresets()`. `TraceStyles.EveryRegisteredShaderCanBeChosenThroughAPreset`
+fails until you do.
 
-Add to `target_sources(MultiScoper PRIVATE ...)`:
+### Step 5: Add the Source
 
-```cmake
-src/rendering/shaders/MyShader.cpp
-```
+Add `${CMAKE_SOURCE_DIR}/src/rendering/shaders/MyShader.cpp` to `cmake/Sources.cmake` next to
+`BasicShader.cpp` (the plugin, tests and harness all build from that list).
 
-Also add to `test_harness/CMakeLists.txt` if testing:
-
-```cmake
-${CMAKE_SOURCE_DIR}/src/rendering/shaders/MyShader.cpp
-```
-
-### Step 5: Build and Test
+### Step 6: Build and Test
 
 ```bash
 cmake --preset dev
@@ -519,23 +382,24 @@ Parameters passed to `render()` and `renderSoftware()`:
 
 ## Helper Functions in WaveformShader Base Class
 
-### buildLineGeometry()
-
-Creates triangle strip geometry for anti-aliased line rendering:
+### Strokes: buildStrokePoints(), beginStrokes(), drawStroke(), endStrokes()
 
 ```cpp
-static void buildLineGeometry(
-    std::vector<float>& vertices,   // Output: x, y, distFromCenter, reserved
-    const std::vector<float>& samples,
-    float centerY,
-    float amplitude,
-    float lineWidth,
-    float boundsX,                  // Screen X offset
-    float boundsWidth
-);
+// Screen position (x, y) of each sample, spread across the bounds' width
+static void buildStrokePoints(std::vector<float>& points, const std::vector<float>& samples,
+                              float centerY, float amplitude, float boundsX, float boundsWidth);
+// A screen-space polyline (the goniometer trace)
+static void buildStrokePoints(std::vector<float>& points, std::span<const juce::Point<float>> polyline);
+
+static void beginStrokes(); // depth test LESS on, blending off
+static void drawStroke(const StrokeLocations& locations, const std::vector<float>& points, float halfWidth);
+static void endStrokes();
 ```
 
-Vertex format: 4 floats per vertex (x, y, distFromCenter, reserved)
+`drawStroke` uploads 2 floats per point and draws one instanced quad per segment: `pointA`
+and `pointB` read the same buffer at offsets 0 and 1, and `stroke.vert` builds the quad from
+`gl_VertexID`. The target must have a depth buffer cleared to 1; RenderEngine's waveform
+framebuffer is cleared before each trace.
 
 ### compileShaderProgram()
 
@@ -601,13 +465,33 @@ What visual effect do you want?
 - Check `isCompiled()` before rendering
 
 **Software Fallback**
-- ALWAYS implement `renderSoftware()` - OpenGL may be disabled
-- Use `juce::Path` and `juce::Graphics::strokePath()` for CPU rendering
+- ALWAYS implement `renderSoftware()` to match the GL look - OpenGL may be disabled
+- Inside `forEachChannel()`, build each channel once with `channelBand()` and fill
+  `band.stroke(width)` for every pen (`band.ring(inner, outer)` for lines alongside the trace).
+  `TraceBand` keeps the trace's extent per device-pixel column and makes each stroke one simple
+  polygon of two vertices per column, so a glow of several pens stays cheap whatever the sample
+  count and a translucent pen covers each pixel once.
+- Never stroke the sample polyline (`Graphics::strokePath()` or `strokeTrace(channelPath(...))`):
+  at two samples per pixel its outline has thousands of overlapping pieces that took CoreGraphics
+  seconds a frame to fill, and CoreGraphics' own `strokePath` covers a translucent stroke twice at
+  every joint. `strokeTrace()` is for paths that are not a function of x (the goniometer).
+  `TraceBand.*` and `TraceStyles.TranslucentTracesLookTheSameOnTheNativeRenderer` catch both
+- Software frames are paced by their paint time (ADR-019 rule 5), so a slow style lowers the frame
+  rate rather than blocking the host's message thread
+
+**Composite Alpha**
+- The waveform FBO is composited with straight alpha (`SRC_ALPHA, ONE_MINUS_SRC_ALPHA`), so a fragment's
+  alpha is how much of what is behind it shows through. A glow must fade its alpha to 0 by the stroke's edge;
+  alpha 1 across the quad paints an opaque band (see `neon_glow.frag`)
+- Alpha is coverage and must stay within [0, 1]. Brightness beyond full coverage goes into the colour
+  (HDR, above 1), never into alpha: the FBO is RGBA16F, so alpha 5 is stored, subtracts what is behind
+  the core and makes trails and bloom (which weigh light by coverage) burn the trace to white. `basic.frag`
+  caps it; `neon_glow.frag` turns brightness into coverage
 
 **Coordinate System**
 - Projection maps (0,0) to top-left, (width,height) to bottom-right
 - Use `params.bounds` for waveform area, not viewport dimensions
-- `buildLineGeometry()` already adds `boundsX` offset
+- `buildStrokePoints()` already adds the `boundsX` offset
 
 ## Debugging Tips
 
@@ -638,10 +522,12 @@ MY_LOG("projection=" << gl_->projectionLoc
 Location: `src/rendering/shaders/BasicShader.cpp`
 
 Key features:
-- Multi-pass rendering for glow buildup
-- Additive blending (`GL_SRC_ALPHA, GL_ONE`)
-- `distFromCenter` varying for edge fadeout
-- Exponential glow falloff in fragment shader
+- Shared `stroke.vert`; shading is a function of the distance to the trace (`strokeDistance()`)
+- A line anti-aliased over one pixel (`fwidth`) at `lineEdge` = 1 / `GLOW_WIDTH_FACTOR` of the quad
+- A soft halo from the line's edge to the quad's edge, at `GLOW_INTENSITY` coverage next to the line,
+  fading exponentially to 0 by the quad's edge; a faintly brighter centre (×1.25, not white)
+- `renderSoftware` draws the same look: `GLOW_PASSES` nested strokes of `kHaloPassAlpha` out to
+  `GLOW_WIDTH_FACTOR` line widths under the line
 
 ### Ideas for New Shaders
 

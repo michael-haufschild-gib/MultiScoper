@@ -281,45 +281,53 @@ cmake --build --preset dev --target MultiScoperTestHarness
 "./build/dev/test_harness/MultiScoperTestHarness_artefacts/Debug/MultiScoper Test Harness.app/Contents/MacOS/MultiScoper Test Harness" &
 ```
 
+The harness keeps preferences, themes and presets in a temp folder of its own (printed as "Plugin data
+directory" at start, deleted at shutdown), so every run starts from the defaults and the user's own
+MultiScoper data is never read or changed.
+
 ### Python E2E Test Pattern
+
+Tests take fixtures from `tests/e2e/conftest.py` (`client`, `editor` with the editor open, `oscillator`,
+`source_id`, `options_section`, ...) and talk to the harness through `MultiScoperTestClient`. Every wait
+is a condition: `wait_until(predicate, timeout_s, desc)` raises `TimeoutError` naming what never happened.
+List queries (`get_oscillators`, `get_panes`, `get_sources`, `get_tracks`, the `*_for_track` ones) raise
+`HarnessQueryError` when the harness cannot answer (busy message thread, unknown track); `[]` always means
+"none". Inside `wait_until` that error counts as "not yet" and is retried. `/state/reset` (the `editor`
+fixture) also resets the run's user preferences, so every test starts from default status bar, tooltips
+and new-instance layout.
+
 ```python
-import requests
-import time
-import pytest
+from multiscoper_test_utils import MultiScoperTestClient
 
-BASE_URL = "http://localhost:8765"
 
-@pytest.fixture(scope="module")
-def editor():
-    """Ensure editor is open before tests."""
-    requests.post(f"{BASE_URL}/track/0/showEditor")
-    time.sleep(1)
-    yield
-    # Cleanup if needed
-
-def test_oscillator_creation(editor):
-    # Get initial count
-    initial = requests.get(f"{BASE_URL}/oscillators").json()
-    initial_count = len(initial["oscillators"])
-
-    # Add oscillator
-    requests.post(f"{BASE_URL}/oscillator/add", json={
-        "name": "Test Osc",
-        "processingMode": "Mono"
-    })
-
-    # Verify
-    after = requests.get(f"{BASE_URL}/oscillators").json()
-    assert len(after["oscillators"]) == initial_count + 1
-
-def test_ui_click_button(editor):
-    # Click add button
-    response = requests.post(f"{BASE_URL}/ui/click", json={
-        "elementId": "sidebar_oscillators_add"
-    })
-    assert response.status_code == 200
-    time.sleep(0.5)
+def test_choosing_a_style_draws_with_it(editor: MultiScoperTestClient, oscillator: str):
+    """Bug caught: the preset changed but the trace kept the basic shader."""
+    editor.click("sidebar_oscillators_item_0_settings")
+    editor.wait_for_visible("configPopup", timeout_s=3.0)
+    assert editor.select_dropdown_item("configPopup_visualPresetDropdown", "neon_glow")
+    editor.wait_until(
+        lambda: editor.get_displayed_waveform()["shaderId"] == "neon_glow",
+        timeout_s=3.0,
+        desc="the waveform drawing with neon_glow",
+    )
 ```
+
+- Audio-dependent checks wait on processed audio, not time: `client.wait_for_new_audio()` lets one
+  display window of the signal you just set play through (`samples=1024` for the peak meter).
+- `scripts/e2e_test_lint.py` (ctest `E2ETestLint`, label `lint`) rejects skip/xfail, `time.sleep`
+  in test files, and swallowed timeouts (`suppress(TimeoutError)`, `except TimeoutError: pass/continue`).
+
+### YAML Scenarios
+
+`tests/e2e/scenarios/*.yaml` run with `./tests/e2e/run_e2e --scenarios-only` (`--scenario <file>` for one
+file, `scenario_runner.py --dry-run` to validate without a harness). A step is one of:
+
+- `action: {...}` — a harness call; one the harness refuses ends the scenario. Add `wait_for: <checks>`
+  when the next step builds on its result; not reaching it within 5 s ends the scenario.
+- `check: [...]` — polled until every check passes (5 s), then recorded. Add `hold_for: 300ms` when the
+  checks must also stay true, for something that must *not* happen after an action.
+
+There is no fixed `wait:` step; the lint rejects one.
 
 ---
 
@@ -436,6 +444,22 @@ std::this_thread::sleep_for(100ms);
 EXPECT_TRUE(component.isAnimating());  // May fail!
 ```
 **Do**: Test state directly or use proper synchronization
+
+---
+
+**Don't**: Use the user's data directories
+```cpp
+// Bad: reads and rewrites ~/Library/Application Support/MultiScoper/preferences.xml
+GlobalPreferences prefs;
+ThemeManager themes;
+```
+**Do**: Give every store a scratch location
+```cpp
+GlobalPreferences prefs{juce::File{}};            // in memory; or GlobalPreferences{tempDir.getChildFile("prefs.xml")}
+ThemeManager themes{tempDir.getChildFile("themes")};
+PresetManager presets{tempDir.getChildFile("presets")};
+```
+`MultiScoperPluginTestFixture` does this for you; `test::makeProcessor()` defaults to in-memory preferences.
 
 ---
 

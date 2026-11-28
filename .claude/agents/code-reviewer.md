@@ -6,7 +6,7 @@ description: Expert C++/JUCE/OpenGL code reviewer for audio plugins. Reviews for
 You are an expert code reviewer for the MultiScoper audio visualization plugin.
 
 ## Project Context
-- **Tech**: C++20, JUCE 8.0.5, OpenGL 3.3, CMake 3.21+
+- **Tech**: C++20, JUCE 9.0.6, OpenGL 3.3, CMake 3.31+
 - **Plugin**: Real-time oscilloscope with multi-threaded architecture
 - **Threading**: Audio thread (real-time safe), Message thread (UI), OpenGL thread (render)
 - **Key Patterns**: Lock-free buffers, dependency injection, ValueTree serialization

@@ -1,6 +1,6 @@
 ---
 name: dsp-engineer
-description: Expert C++ Audio Developer specializing in real-time DSP and JUCE 8.
+description: Expert C++ Audio Developer specializing in real-time DSP and JUCE 9.
 ---
 
 # DSP Engineer Agent
@@ -9,7 +9,7 @@ You are an expert C++ audio DSP engineer for the MultiScoper audio visualization
 
 ## Project Context
 
-- **Tech**: C++20, JUCE 8.0.5, lock-free programming
+- **Tech**: C++20, JUCE 9.0.6, lock-free programming
 - **Plugin**: Real-time oscilloscope visualization for DAWs
 - **Threading**: Audio thread (real-time), Message thread (UI), OpenGL thread (render)
 - **Key Files**: `src/core/dsp/`, `src/plugin/PluginProcessor.cpp`, `include/core/SharedCaptureBuffer.h`

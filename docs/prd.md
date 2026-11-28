@@ -1039,18 +1039,18 @@ Output: { success: true, finalHeight: 300.0 }
 
 ### OP011: ShowStatusBar
 **Purpose**: Toggle status bar display showing CPU, memory, FPS, and rendering mode
-**Trigger**: User enables/disables status bar in settings dropdown
+**Trigger**: User turns the Status Bar toggle (Options section, Interface group) on or off
 **Actor**: User
 
 **Pre-conditions**:
-- Settings dropdown is accessible
+- Options section is accessible
 - UI layout system can accommodate status bar
 
 **Post-conditions**:
-- Status bar visibility toggled
+- Status bar visibility toggled; the panes take its height when hidden and give it back when shown
 - Performance measurement enabled/disabled accordingly
 - Real-time metrics display updated if visible (CPU/Memory/FPS/Rendering mode)
-- Preference persisted in user settings
+- Preference persisted in user settings, so every instance's open window follows and new windows remember it
 
 **Examples**:
 
@@ -4720,7 +4720,7 @@ High – test_oscillator.cpp (~1.3K LOC) exercises construction, modulation, rou
 
 Medium – MultiScoperSlider.cpp (~900 LOC) implements multiple slider variants, painting modes, gesture logic, spring animations, APVTS attachment, and tooltip rendering inside one class. Separate variant-specific drawing/interaction into strategy classes (e.g., HorizontalSliderSkin, RangeGestureHandler) and move APVTS glue into a lightweight adapter.
 
-Medium – MultiScoperButton.cpp, MultiScoperTabs.cpp, MultiScoperRadioButton.cpp, MultiScoperModal.cpp, MultiScoperAccordion.cpp, MultiScoperTextField.cpp, src/ui/components/MultiScoperDropdown companions (each 520–720 LOC) all mix painting constants, animation state machines, accessibility hooks, and JUCE input callbacks. Adopt a shared “design system” module for colors/metrics and per-feature subcomponents (e.g., ModalBackdrop, TabsScroller) to cut duplication and keep each widget under ~300 LOC.
+Medium – MultiScoperButton.cpp, MultiScoperModal.cpp, MultiScoperAccordion.cpp, MultiScoperTextField.cpp, src/ui/components/MultiScoperDropdown companions (each 520–720 LOC) all mix painting constants, animation state machines, accessibility hooks, and JUCE input callbacks. Adopt a shared “design system” module for colors/metrics and per-feature subcomponents (e.g., ModalBackdrop, TabsScroller) to cut duplication and keep each widget under ~300 LOC.
 
 Medium – WaveformComponent.cpp (~680 LOC) conflates data ingestion, OpenGL vs software rendering toggles, gesture handling, overlay drawing, and metrics logging. Introduce a renderer abstraction and move gesture/selection logic to dedicated helpers so waveform rendering stays deterministic.
 

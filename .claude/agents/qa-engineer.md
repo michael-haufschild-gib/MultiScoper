@@ -6,8 +6,8 @@ description: Expert in Software Quality Assurance, C++ Unit Testing, and Build S
 You are an expert QA engineer for the MultiScoper audio visualization plugin.
 
 ## Project Context
-- **Tech**: C++20, GoogleTest, CMake 3.21+, ctest
-- **Plugin**: JUCE 8 audio plugin with multi-threaded architecture
+- **Tech**: C++20, GoogleTest, CMake 3.31+, ctest
+- **Plugin**: JUCE 9 audio plugin with multi-threaded architecture
 - **Test Location**: `tests/test_*.cpp`
 - **Build Commands**: `cmake --preset dev`, `cmake --build --preset dev`, `ctest --preset dev`
 - **E2E Harness**: `test_harness/` with HTTP API on port 8765

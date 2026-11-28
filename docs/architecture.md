@@ -2,7 +2,7 @@
 
 **Purpose**: Where to put code and what patterns to follow in this JUCE audio plugin.
 
-**Tech Stack**: C++20, JUCE 8.0.12, OpenGL 3.3, CMake 3.31+, GoogleTest
+**Tech Stack**: C++20, JUCE 9.0.6, OpenGL 3.3, CMake 3.31+, GoogleTest
 
 ---
 
@@ -40,19 +40,37 @@ include/ui/panels/Foo.h      ←→    src/ui/panels/Foo.cpp
 
 ### 3. Dependency Injection
 
-**Pattern**: Pass dependencies via constructor, not global singletons.
+**Pattern**: Pass dependencies via constructor, not global singletons. `PluginFactory` (the composition
+root) owns the process-wide services and hands them to each processor in a `PluginProcessorConfig`.
+Process-wide means shared by every instance, not one per editor: the `FramePacer` that keeps software
+painting to half the message thread works only because all editors report to the same one (ADR-019).
 
 ```cpp
 // Good: Dependencies injected
-MultiScoperPluginProcessor(IInstanceRegistry& registry, IThemeService& theme);
+MultiScoperPluginProcessor(const PluginProcessorConfig& config); // registry, themes, shaders, presets, memory, preferences, frame pacer
 
 // Bad: Hidden dependencies
 MultiScoperPluginProcessor() { registry_ = GlobalRegistry::getInstance(); }
 ```
 
+### 4. Project State vs User Preferences
+
+- A setting that belongs to the song (oscillators, panes, layout, sidebar width and collapse, window size,
+  grid, gain, GPU mode, timing) lives in `MultiScoperState`, is saved with the DAW session, and is what an editor opens with.
+- A choice the user makes for every instance and project (theme, status bar, tooltips, and the layout,
+  sidebar width and window size a *new* instance starts with, taken from their last change; the window size
+  is the one the last window closed at) lives in `GlobalPreferences`:
+  `Application Support/MultiScoper/preferences.xml`, one per process, reached through
+  `MultiScoperPluginProcessor::getGlobalPreferences()`. A change notifies `GlobalPreferences::Listener`
+  synchronously; every open editor listens, so all windows follow at once.
+- `userDataDirectory()` (core/UserDataDirectory.h) is the one definition of where preferences.xml, themes/
+  and presets/ live. `PluginFactory(dataDirectory)` puts all three somewhere else; the test harness uses
+  it with a temp folder it deletes at shutdown.
+- Tests never touch the user's file: `GlobalPreferences(juce::File{})` keeps preferences in memory, and
+  `test::makeProcessor()` uses such an instance unless a test passes its own.
+
 ---
 
-## Where to Put New Code
 
 ### Decision Tree: "Where does X go?"
 
@@ -225,43 +243,46 @@ private:
 
 ### Post-Process Effect Pattern
 
-Effects go in `rendering/effects/`:
+Effects go in `rendering/effects/`. A one-pass effect derives from `SingleShaderEffect`, which
+compiles the shader, binds the source and draws the quad; the effect gives only its GLSL and uniforms
+(`VignetteEffect` is the smallest example):
 
 ```cpp
 // include/rendering/effects/MyEffect.h
 #pragma once
 
-#include "rendering/effects/PostProcessEffect.h"
+#include "SingleShaderEffect.h"
+#include "rendering/VisualConfiguration.h"
+
+#if MULTISCOPER_ENABLE_OPENGL
 
 namespace multiscoper
 {
 
-class MyEffect : public PostProcessEffect
+class MyEffect : public SingleShaderEffect
 {
 public:
-    MyEffect() = default;
-    ~MyEffect() override = default;
-
     [[nodiscard]] juce::String getId() const override { return "my_effect"; }
     [[nodiscard]] juce::String getDisplayName() const override { return "My Effect"; }
+    void configure(const VisualConfiguration& config) override { settings_ = config.myEffect; }
 
-    void setIntensity(float intensity) { intensity_ = intensity; }
-
-#if MULTISCOPER_ENABLE_OPENGL
-    bool compile(juce::OpenGLContext& context) override;
-    void release(juce::OpenGLContext& context) override;
-    void apply(juce::OpenGLContext& context,
-               Framebuffer& input,
-               Framebuffer& output,
-               const EffectParams& params) override;
-#endif
+protected:
+    [[nodiscard]] const char* getFragmentSource() const override; // Reads and writes straight alpha
+    bool resolveUniforms() override;                               // false when a uniform is missing
+    void setUniforms(const Framebuffer& source, float deltaTime) override;
 
 private:
-    float intensity_ = 1.0f;
+    MyEffectSettings settings_; // Its settings live in VisualConfiguration, validated and serialized there
+    GLint amountLoc_ = -1;
 };
 
 } // namespace multiscoper
+
+#endif
 ```
+
+Then add it in `EffectPipeline::createEffectInstances()` and give it a place in the chain's order in
+`EffectPipeline::buildEffectChain()`, enabled by its settings' `enabled` flag.
 
 ---
 

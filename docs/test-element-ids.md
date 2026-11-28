@@ -1,275 +1,206 @@
-# Test Element ID Naming Convention
+# Test Element IDs
 
-## Overview
+The IDs e2e tests use to find, click and read plugin controls through the test harness
+(`tests/e2e/multiscoper_test_utils.py`, HTTP API on `localhost:8765`). Every ID below is
+registered by the code; the `ElementIdDocLint` ctest (`scripts/element_id_doc_lint.py`, label
+`lint`) fails when a documented ID is one the code never builds.
 
-This document defines the naming convention for test element IDs used in E2E automation. All UI components that need to be testable must register with `TestElementRegistry` using these IDs.
+## Naming
 
-## Naming Rules
+- `{area}_{control}` in camelCase: `sidebar_options_tooltipsToggle`, `configPopup_nameField`.
+- The suffix names the control: `Btn`/`Button`, `Toggle`, `Dropdown`, `Slider`, `Field` (text entry),
+  `Display` (read-only label).
+- A part inside a control appends `_{part}` to its parent's ID: a segmented control's segments
+  (`sidebar_timing_modeToggle_time`), a colour picker's hex field (`..._hex`), a pane selector's
+  dropdown (`..._dropdown`).
+- `{placeholder}` marks the part computed at run time: `{index}` is a 0-based display position,
+  `{paneId}` the pane's ID from the state API.
 
-### Format
-```
-{category}_{component}_{qualifier}
-```
+## When elements exist
 
-### Rules
-1. Use **camelCase** for all IDs
-2. Use underscores `_` to separate logical parts
-3. Dynamic indices use `_{index}` suffix (0-based)
-4. Dynamic IDs use `_{id}` suffix for UUIDs
-5. Child elements append `_{childName}` to parent ID
+Opening the editor registers everything below, dialogs included: each dialog is built once and
+hidden. Check `visible` (or `client.wait_for_visible`), not existence, to know whether a dialog or
+a collapsed section's controls are on screen. Expand a sidebar section by clicking its ID
+(`sidebar_oscillators`, `sidebar_timing`, `sidebar_options`).
 
-### Examples
-```
-toolbar_columnSelector          # Toolbar > Column selector dropdown
-sidebar_oscillators_item_0      # Sidebar > Oscillators section > Item at index 0
-sidebar_oscillators_item_0_editBtn  # Edit button on oscillator item 0
-configPopup_nameField           # Config popup > Name text field
-pane_0_header                   # Pane at index 0 > Header (drag handle)
-```
+Each pane registers the same `pane_*` child IDs; a lookup returns the control of the pane that
+registered first. Address another pane through `pane_{paneId}` bounds, or the per-track routes
+(`get_element_for_track`, `click_on_track`) for other plugin instances.
 
----
+## Registry
 
-## Element ID Registry
+### Sidebar
+| ID | Owner | What it is |
+|----|-------|------------|
+| `sidebar` | SidebarComponent | Sidebar container |
+| `sidebar_resizeHandle` | SidebarComponent | Drag handle that resizes the sidebar |
+| `sidebar_oscillators` | SidebarComponent | Oscillators section header (click to expand) |
+| `sidebar_timing` | SidebarComponent | Timing section header (click to expand) |
+| `sidebar_options` | SidebarComponent | Options section header (click to expand) |
 
-### Toolbar Elements
-| ID | Component | Type | Description |
-|----|-----------|------|-------------|
-| `toolbar_columnSelector` | PluginEditor | ComboBox | Column layout dropdown (1/2/3) |
-| `toolbar_addOscillatorBtn` | PluginEditor | Button | Add oscillator button |
-| `toolbar_themeSelector` | PluginEditor | ComboBox | Theme dropdown |
-| `toolbar_sidebarToggleBtn` | PluginEditor | Button | Sidebar collapse/expand |
-| `toolbar_settingsBtn` | PluginEditor | Button | Settings dropdown trigger |
+### Oscillators section
+| ID | Owner | What it is |
+|----|-------|------------|
+| `sidebar_addOscillator` | OscillatorSidebarSection | Opens the Add Oscillator dialog |
+| `oscillatorList` | OscillatorListComponent | List of oscillators |
+| `sidebar_oscillators_item_{index}` | OscillatorListItem | Oscillator row at that display position |
+| `sidebar_oscillators_item_{index}_name` | OscillatorListItem | Name; double-click to rename |
+| `sidebar_oscillators_item_{index}_vis_btn` | OscillatorListItem | Show/hide the trace |
+| `sidebar_oscillators_item_{index}_settings` | OscillatorListItem | Opens the oscillator config popup |
+| `sidebar_oscillators_item_{index}_delete` | OscillatorListItem | Deletes the oscillator |
+| `sidebar_oscillators_item_{index}_mode` | OscillatorListItem | Processing-mode buttons (shown on the selected row) |
 
-### Sidebar Container
-| ID | Component | Type | Description |
-|----|-----------|------|-------------|
-| `sidebar` | SidebarComponent | Component | Main sidebar container |
-| `sidebar_resizeHandle` | SidebarComponent | Component | Resize drag handle |
+### Timing section
+| ID | Owner | What it is |
+|----|-------|------------|
+| `sidebar_timing_modeToggle` | TimingSidebarSection | TIME / MELODIC segmented control |
+| `sidebar_timing_modeToggle_time` | TimingSidebarSection | TIME segment |
+| `sidebar_timing_modeToggle_melodic` | TimingSidebarSection | MELODIC segment |
+| `sidebar_timing_intervalField` | TimingSidebarSection | Time interval in ms (TIME mode) |
+| `sidebar_timing_noteDropdown` | TimingSidebarSection | Note interval (MELODIC mode) |
+| `sidebar_timing_syncToggle` | TimingSidebarSection | Sync to host tempo (MELODIC mode) |
+| `sidebar_timing_bpmField` | TimingSidebarSection | Manual BPM while not synced |
+| `sidebar_timing_bpmDisplay` | TimingSidebarSection | Host BPM while synced |
+| `sidebar_timing_waveformModeDropdown` | TimingSidebarSection | Waveform mode: Free Running, Restart on Play, Restart on Note, Triggered |
+| `sidebar_timing_triggerLevelField` | TimingSidebarSection | Trigger level (Triggered mode) |
+| `sidebar_timing_triggerEdge` | TimingSidebarSection | Trigger edge segmented control (Triggered mode) |
+| `sidebar_timing_triggerEdge_rising` | TimingSidebarSection | Rising edge |
+| `sidebar_timing_triggerEdge_falling` | TimingSidebarSection | Falling edge |
+| `sidebar_timing_triggerEdge_both` | TimingSidebarSection | Either edge |
 
-### Sources Section
-| ID | Component | Type | Description |
-|----|-----------|------|-------------|
-| `sidebar_sources` | SourceSelectorComponent | Component | Sources section container |
-| `sidebar_sources_header` | SourceSelectorComponent | Component | Section header (collapsible) |
-| `sidebar_sources_item_{sourceId}` | SourceItemComponent | Component | Individual source item |
-| `sidebar_sources_item_{sourceId}_indicator` | SourceItemComponent | Component | Activity indicator |
-| `sidebar_sources_item_{sourceId}_paneDropdown` | SourceItemComponent | ComboBox | Add to pane dropdown |
+### Options section
+| ID | Owner | What it is |
+|----|-------|------------|
+| `sidebar_options_gainSlider` | OptionsSection | Display gain |
+| `sidebar_options_autoScaleToggle` | OptionsSection | Auto-scale traces |
+| `sidebar_options_gridToggle` | OptionsSection | Show grid |
+| `sidebar_options_layoutDropdown` | OptionsSection | Pane column layout |
+| `sidebar_options_themeDropdown` | OptionsSection | Theme |
+| `sidebar_options_editThemesButton` | OptionsSection | Opens the theme editor |
+| `sidebar_options_gpuRenderingToggle` | OptionsSection | GPU (OpenGL) rendering |
+| `sidebar_options_qualityPresetDropdown` | OptionsSection | Capture quality preset |
+| `sidebar_options_bufferDurationDropdown` | OptionsSection | History length kept for scrubbing |
+| `sidebar_options_autoAdjustToggle` | OptionsSection | Adjust capture quality to fit the memory budget as sources come and go |
+| `sidebar_options_statusBarToggle` | OptionsSection | Show the status bar (user preference, every instance) |
+| `sidebar_options_tooltipsToggle` | OptionsSection | Show tooltips (user preference, every instance) |
 
-### Oscillators Section
-| ID | Component | Type | Description |
-|----|-----------|------|-------------|
-| `sidebar_oscillators` | OscillatorPanel | Component | Oscillators section container |
-| `sidebar_oscillators_header` | OscillatorPanel | Component | Section header |
-| `sidebar_oscillators_list` | OscillatorPanel | Component | Oscillator list container |
-| `sidebar_oscillators_item_{index}` | OscillatorListItem | Component | Oscillator item at index |
-| `sidebar_oscillators_item_{index}_colorIndicator` | OscillatorListItem | Component | Color swatch |
-| `sidebar_oscillators_item_{index}_name` | OscillatorListItem | Label | Oscillator name |
-| `sidebar_oscillators_item_{index}_sourceName` | OscillatorListItem | Label | Source name |
-| `sidebar_oscillators_item_{index}_settingsBtn` | OscillatorListItem | Button | Settings gear icon |
-| `sidebar_oscillators_item_{index}_visibilityBtn` | OscillatorListItem | Button | Eye icon toggle |
-| `sidebar_oscillators_item_{index}_deleteBtn` | OscillatorListItem | Button | Delete button |
-| `sidebar_oscillators_item_{index}_modeBtn_{mode}` | OscillatorListItem | Button | Mode button (stereo/mono/mid/side/l/r) |
+### Panes
+| ID | Owner | What it is |
+|----|-------|------------|
+| `pane_{paneId}` | PaneComponent | A pane |
+| `pane_nameLabel` | PaneHeader | Pane name; double-click to rename |
+| `pane_closeBtn` | PaneHeader | Removes the pane |
+| `pane_holdBtn` | PaneActionBar | Hold (freeze) the display |
+| `pane_statsBtn` | PaneActionBar | Shows the statistics overlay |
+| `pane_body` | PaneBody | Trace area; sideways scroll (or Shift + wheel) moves a held view back in time |
+| `pane_historyTimeline` | HistoryTimeline | Scrubber under a held pane (visible only while held) |
+| `pane_liveBtn` | HistoryTimeline | Releases the hold (Live) |
+| `crosshairOverlay` | PaneBody | Crosshair readout while the mouse is over the trace |
+| `statsOverlay` | StatsOverlay | Per-pane statistics |
+| `statsOverlay_resetBtn` | StatsOverlay | Resets the statistics |
 
-### Timing Section
-| ID | Component | Type | Description |
-|----|-----------|------|-------------|
-| `sidebar_timing` | TimingSidebarSection | Component | Timing section container |
-| `sidebar_timing_header` | TimingSidebarSection | Component | Section header |
-| `sidebar_timing_modeToggle` | TimingSidebarSection | SegmentedButton | TIME/MELODIC mode |
-| `sidebar_timing_intervalSlider` | TimingSidebarSection | Slider | Time interval slider |
-| `sidebar_timing_noteDropdown` | TimingSidebarSection | ComboBox | Note interval dropdown |
-| `sidebar_timing_hostSyncToggle` | TimingSidebarSection | Toggle | Host sync toggle |
-| `sidebar_timing_resetOnPlayToggle` | TimingSidebarSection | Toggle | Reset on play toggle |
-| `sidebar_timing_bpmDisplay` | TimingSidebarSection | Label | BPM display |
-| `sidebar_timing_intervalDisplay` | TimingSidebarSection | Label | Calculated interval |
+### Add Oscillator dialog
+| ID | Owner | What it is |
+|----|-------|------------|
+| `addOscillatorModal` | DialogManager | Modal window |
+| `addOscillatorDialog` | AddOscillatorDialog | Dialog content |
+| `addOscillatorDialog_sourceDropdown` | AddOscillatorDialog | Source |
+| `addOscillatorDialog_nameField` | AddOscillatorDialog | Name |
+| `addOscillatorDialog_paneSelector` | AddOscillatorDialog | Target pane |
+| `addOscillatorDialog_paneSelector_dropdown` | PaneSelectorComponent | Target pane dropdown |
+| `addOscillatorDialog_colorPicker` | AddOscillatorDialog | Trace colour |
+| `addOscillatorDialog_visualPresetDropdown` | AddOscillatorDialog | Visual preset |
+| `addOscillatorDialog_okBtn` | AddOscillatorDialog | Adds the oscillator |
+| `addOscillatorDialog_cancelBtn` | AddOscillatorDialog | Closes without adding |
 
-### Master Controls Section
-| ID | Component | Type | Description |
-|----|-----------|------|-------------|
-| `sidebar_masterControls` | MasterControlsSection | Component | Master controls container |
-| `sidebar_masterControls_header` | MasterControlsSection | Component | Section header |
-| `sidebar_masterControls_timebaseSlider` | MasterControlsSection | Slider | Timebase slider |
-| `sidebar_masterControls_timebaseValue` | MasterControlsSection | Label | Timebase value display |
-| `sidebar_masterControls_gainSlider` | MasterControlsSection | Slider | Gain slider |
-| `sidebar_masterControls_gainValue` | MasterControlsSection | Label | Gain value display |
+### Oscillator config popup
+| ID | Owner | What it is |
+|----|-------|------------|
+| `configModal` | DialogManager | Modal window |
+| `configPopup` | OscillatorConfigDialog | Popup content |
+| `configPopup_closeBtn` | OscillatorConfigDialog | Close |
+| `configPopup_nameField` | OscillatorConfigDialog | Name |
+| `configPopup_sourceDropdown` | OscillatorConfigDialog | Source |
+| `configPopup_paneSelector` | OscillatorConfigDialog | Pane |
+| `configPopup_paneSelector_dropdown` | PaneSelectorComponent | Pane dropdown |
+| `configPopup_modeSelector` | OscillatorConfigDialog | Processing-mode segmented control |
+| `configPopup_modeSelector_stereo` | OscillatorConfigDialog | Stereo |
+| `configPopup_modeSelector_mono` | OscillatorConfigDialog | Mono |
+| `configPopup_modeSelector_mid` | OscillatorConfigDialog | Mid |
+| `configPopup_modeSelector_side` | OscillatorConfigDialog | Side |
+| `configPopup_modeSelector_left` | OscillatorConfigDialog | Left |
+| `configPopup_modeSelector_right` | OscillatorConfigDialog | Right |
+| `configPopup_modeSelector_goniometer` | OscillatorConfigDialog | Goniometer (stereo field) |
+| `configPopup_colorPicker` | OscillatorConfigDialog | Trace colour |
+| `configPopup_lineWidthSlider` | OscillatorConfigDialog | Line width |
+| `configPopup_opacitySlider` | OscillatorConfigDialog | Opacity |
+| `configPopup_visualPresetDropdown` | OscillatorConfigDialog | Visual preset |
 
-### Trigger Settings Section
-| ID | Component | Type | Description |
-|----|-----------|------|-------------|
-| `sidebar_trigger` | TriggerSettingsSection | Component | Trigger section container |
-| `sidebar_trigger_header` | TriggerSettingsSection | Component | Section header |
-| `sidebar_trigger_modeDropdown` | TriggerSettingsSection | ComboBox | Trigger mode dropdown |
-| `sidebar_trigger_thresholdSlider` | TriggerSettingsSection | Slider | Threshold slider |
-| `sidebar_trigger_edgeToggle` | TriggerSettingsSection | SegmentedButton | Rising/Falling edge |
+### Colour, pane and theme dialogs
+| ID | Owner | What it is |
+|----|-------|------------|
+| `colorDialogModal` | DialogManager | Colour dialog window |
+| `colorDialog_swatches` | OscillatorColorDialog | Palette swatches |
+| `colorDialog_picker` | OscillatorColorDialog | Colour picker |
+| `colorDialog_picker_hex` | MultiScoperColorPicker | Hex entry |
+| `colorDialog_okBtn` | OscillatorColorDialog | Applies the colour |
+| `colorDialog_cancelBtn` | OscillatorColorDialog | Closes without applying |
+| `selectPaneModal` | DialogManager | Select Pane window |
+| `selectPaneDialog` | SelectPaneDialog | Dialog content |
+| `selectPaneDialog_paneSelector` | SelectPaneDialog | Pane |
+| `selectPaneDialog_paneSelector_dropdown` | PaneSelectorComponent | Pane dropdown |
+| `selectPaneDialog_okBtn` | SelectPaneDialog | Confirms |
+| `selectPaneDialog_cancelBtn` | SelectPaneDialog | Cancels |
+| `themeEditorModal` | DialogManager | Theme editor window |
+| `themeEditor` | ThemeEditorComponent | Theme editor content |
+| `themeEditor_themeList` | ThemeEditorComponent | Themes |
+| `themeEditor_nameField` | ThemeEditorComponent | Theme name |
+| `themeEditor_createBtn` | ThemeEditorComponent | New theme |
+| `themeEditor_cloneBtn` | ThemeEditorComponent | Duplicate the selected theme |
+| `themeEditor_deleteBtn` | ThemeEditorComponent | Delete the selected theme |
+| `themeEditor_importBtn` | ThemeEditorComponent | Import a theme file |
+| `themeEditor_exportBtn` | ThemeEditorComponent | Export the selected theme |
+| `themeEditor_applyBtn` | ThemeEditorComponent | Apply changes |
+| `themeEditor_closeBtn` | ThemeEditorComponent | Close |
 
-### Display Options Section
-| ID | Component | Type | Description |
-|----|-----------|------|-------------|
-| `sidebar_display` | DisplayOptionsSection | Component | Display section container |
-| `sidebar_display_header` | DisplayOptionsSection | Component | Section header |
-| `sidebar_display_gridToggle` | DisplayOptionsSection | Toggle | Show grid toggle |
-| `sidebar_display_autoScaleToggle` | DisplayOptionsSection | Toggle | Auto-scale toggle |
-| `sidebar_display_holdToggle` | DisplayOptionsSection | Toggle | Hold display toggle |
+### Status bar
+| ID | Owner | What it is |
+|----|-------|------------|
+| `statusBar` | StatusBarComponent | Status bar (hidden when the user turns it off) |
+| `statusBar_fps` | StatusBarComponent | Frames per second |
+| `statusBar_cpu` | StatusBarComponent | Processing load |
+| `statusBar_mem` | StatusBarComponent | Capture buffer memory |
+| `statusBar_mode` | StatusBarComponent | Rendering mode (GPU/CPU) |
+| `statusBar_osc` | StatusBarComponent | Oscillator count |
+| `statusBar_src` | StatusBarComponent | Source count |
 
-### Pane Components
-| ID | Component | Type | Description |
-|----|-----------|------|-------------|
-| `pane_{index}` | PaneComponent | Component | Pane at column index |
-| `pane_{index}_header` | PaneComponent | Component | Pane header (drag zone) |
-| `pane_{index}_waveform` | WaveformComponent | Component | Waveform display |
+## Giving a control an ID
 
-### Config Popup
-| ID | Component | Type | Description |
-|----|-----------|------|-------------|
-| `configPopup` | OscillatorConfigPopup | Component | Popup overlay |
-| `configPopup_closeBtn` | OscillatorConfigPopup | Button | Close button |
-| `configPopup_nameField` | OscillatorConfigPopup | TextEditor | Name input |
-| `configPopup_sourceDropdown` | OscillatorConfigPopup | ComboBox | Source selector |
-| `configPopup_paneDropdown` | OscillatorConfigPopup | ComboBox | Pane selector |
-| `configPopup_modeSelector` | OscillatorConfigPopup | SegmentedButton | Processing mode |
-| `configPopup_colorPicker` | OscillatorConfigPopup | Component | Color picker |
-| `configPopup_lineWidthSlider` | OscillatorConfigPopup | Slider | Line width |
-| `configPopup_opacitySlider` | OscillatorConfigPopup | Slider | Opacity |
-| `configPopup_verticalScaleSlider` | OscillatorConfigPopup | Slider | Vertical scale |
-| `configPopup_verticalOffsetSlider` | OscillatorConfigPopup | Slider | Vertical offset |
-| `configPopup_deleteBtn` | OscillatorConfigPopup | Button | Delete oscillator |
+The MultiScoper UI primitives (`MultiScoperButton`, `MultiScoperToggle`, `MultiScoperDropdown`,
+`MultiScoperSlider`, `MultiScoperTextField`, ...) take the ID as a constructor argument and
+register themselves:
 
-### Settings Dropdown
-| ID | Component | Type | Description |
-|----|-----------|------|-------------|
-| `settingsDropdown` | SettingsDropdown | Component | Settings popup |
-| `settingsDropdown_statusBarToggle` | SettingsDropdown | Toggle | Status bar visibility |
-| `settingsDropdown_layout1Btn` | SettingsDropdown | Button | 1-column layout |
-| `settingsDropdown_layout2Btn` | SettingsDropdown | Button | 2-column layout |
-| `settingsDropdown_layout3Btn` | SettingsDropdown | Button | 3-column layout |
-| `settingsDropdown_editThemeBtn` | SettingsDropdown | Button | Edit theme button |
-
-### Theme Editor
-| ID | Component | Type | Description |
-|----|-----------|------|-------------|
-| `themeEditor` | ThemeEditorComponent | Component | Theme editor modal |
-| `themeEditor_closeBtn` | ThemeEditorComponent | Button | Close button |
-| `themeEditor_themeList` | ThemeEditorComponent | ListBox | Theme list |
-| `themeEditor_themeList_item_{index}` | ThemeEditorComponent | Component | Theme item |
-| `themeEditor_createBtn` | ThemeEditorComponent | Button | Create theme |
-| `themeEditor_cloneBtn` | ThemeEditorComponent | Button | Clone theme |
-| `themeEditor_deleteBtn` | ThemeEditorComponent | Button | Delete theme |
-| `themeEditor_exportBtn` | ThemeEditorComponent | Button | Export theme |
-| `themeEditor_importBtn` | ThemeEditorComponent | Button | Import theme |
-| `themeEditor_nameField` | ThemeEditorComponent | TextEditor | Theme name |
-| `themeEditor_colorSwatch_{colorName}` | ThemeEditorComponent | Component | Color swatch |
-| `themeEditor_applyBtn` | ThemeEditorComponent | Button | Apply changes |
-
-### Status Bar
-| ID | Component | Type | Description |
-|----|-----------|------|-------------|
-| `statusBar` | StatusBarComponent | Component | Status bar container |
-| `statusBar_fpsLabel` | StatusBarComponent | Label | FPS display |
-| `statusBar_cpuLabel` | StatusBarComponent | Label | CPU % display |
-| `statusBar_memoryLabel` | StatusBarComponent | Label | Memory MB display |
-| `statusBar_renderModeLabel` | StatusBarComponent | Label | Rendering mode |
-| `statusBar_oscillatorCountLabel` | StatusBarComponent | Label | Oscillator count |
-| `statusBar_sourceCountLabel` | StatusBarComponent | Label | Source count |
-
----
-
-## Usage in Components
-
-### For Single-Instance Components
 ```cpp
-#include "TestableComponent.h"
-
-class MyComponent : public juce::Component
-{
-public:
-    MyComponent()
-    {
-        REGISTER_TESTABLE("sidebar_timing");
-    }
-
-private:
-    DECLARE_TESTABLE();
-};
+statusBarToggle_ = std::make_unique<MultiScoperToggle>(getThemeService(), "Status Bar", "sidebar_options_statusBarToggle");
 ```
 
-### For Multi-Instance Components (with index)
-```cpp
-class OscillatorListItem : public juce::Component
-{
-public:
-    OscillatorListItem(int index)
-    {
-        REGISTER_TESTABLE(TEST_ID_WITH_INDEX("sidebar_oscillators_item", index));
-    }
+A component deriving from `TestIdSupport` calls `setTestId(id)`, which registers through its
+`registerTestId()` override (`MULTISCOPER_REGISTER_TEST_ID(testId_)`). A plain JUCE child is
+registered by its owner with `MULTISCOPER_REGISTER_CHILD_TEST_ID(*child, "parent_child")`. The macros
+(`ui/components/TestId.h`) compile to nothing outside the test harness build. Add the new ID to the
+registry above in the same change; `ctest --preset dev -L lint` checks the doc against the code.
 
-private:
-    DECLARE_TESTABLE();
-};
-```
+## Querying elements
 
-### For Child Elements
-```cpp
-void MyComponent::setupChildren()
-{
-    addAndMakeVisible(nameField_);
-    REGISTER_TESTABLE_CHILD(nameField_, "configPopup_nameField");
-}
-
-~MyComponent()
-{
-    UNREGISTER_TESTABLE_CHILD("configPopup_nameField");
-}
-```
-
-### For Reusable Components (testId as parameter)
-```cpp
-class MultiScoperSlider : public juce::Slider
-{
-public:
-    MultiScoperSlider(const juce::String& testId = "")
-    {
-        if (testId.isNotEmpty())
-            REGISTER_TESTABLE(testId);
-    }
-
-private:
-    DECLARE_TESTABLE();
-};
-
-// Usage:
-MultiScoperSlider gainSlider_{"sidebar_masterControls_gainSlider"};
-```
-
----
-
-## Querying Elements
-
-### Via HTTP API
 ```bash
-# Get all registered elements
-curl http://localhost:8765/ui/state
-
-# Get specific element
-curl http://localhost:8765/ui/element/sidebar_timing_intervalSlider
-
-# Click element
-curl -X POST http://localhost:8765/ui/click \
-  -H "Content-Type: application/json" \
-  -d '{"elementId": "toolbar_addOscillatorBtn"}'
-
-# Set slider value
-curl -X POST http://localhost:8765/ui/slider \
-  -H "Content-Type: application/json" \
-  -d '{"elementId": "sidebar_masterControls_gainSlider", "value": -6.0}'
+curl http://localhost:8765/ui/elements                                   # every registered ID with its state
+curl http://localhost:8765/ui/element/sidebar_options_statusBarToggle    # one element
+curl -X POST http://localhost:8765/ui/click -H "Content-Type: application/json" \
+  -d '{"elementId": "sidebar_addOscillator"}'
+curl -X POST http://localhost:8765/ui/slider -H "Content-Type: application/json" \
+  -d '{"elementId": "sidebar_options_gainSlider", "value": -6.0}'
 ```
 
-### Via Test Scripts
-```python
-def click_element(element_id):
-    response = requests.post(f"{BASE_URL}/ui/click",
-        json={"elementId": element_id})
-    return response.json()["success"]
-
-# Example
-click_element("toolbar_addOscillatorBtn")
-```
+In tests use the client (`client.click(id)`, `client.toggle(id, True)`, `client.get_element(id)`);
+an element's JSON has `testId`, `visible`, `showing`, `enabled`, `bounds`, its control state
+(`toggled`, `value`, `selectedText`, `text`, ...) and `tooltip` when it has one.

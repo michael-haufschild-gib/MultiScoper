@@ -100,7 +100,7 @@ If you cannot check all boxes, DELEGATE.
 **Project**: MultiScoper Multi-Track Oscilloscope
 **Type**: Professional Audio Plugin (VST3, AU, CLAP, Standalone)
 **Language**: C++20
-**Framework**: JUCE 8.0.12
+**Framework**: JUCE 9.0.6
 **Build System**: CMake 3.31+ (with Ninja & ccache support)
 
 MultiScoper is a professional audio visualization platform designed for engineers and producers to analyze multi-track audio signals. It offers real-time oscilloscope visualization with cross-DAW compatibility, allowing multiple plugin instances to communicate and display signals on a single aggregator interface.
@@ -205,11 +205,12 @@ The project includes a standalone `MultiScoperTestHarness` that hosts the plugin
 
     ```python
     import requests, time
+
     URL = "http://localhost:8765"
 
     # 1. Open Editor (Critical!)
     requests.post(f"{URL}/track/0/showEditor")
-    time.sleep(1) # Wait for UI
+    time.sleep(1)  # Wait for UI
 
     # 2. Inspect Element
     info = requests.get(f"{URL}/ui/element/my_test_id").json()
@@ -221,7 +222,7 @@ The project includes a standalone `MultiScoperTestHarness` that hosts the plugin
 ## Coding Conventions
 
 - **Standard**: C++20
-- **Style**: Follow existing JUCE-based patterns (JUCE 8)
+- **Style**: Follow existing JUCE-based patterns (JUCE 9)
 - **Shaders**: GLSL 3.30
 - **Headers**: Use `#pragma once`
 - **Memory**: Use smart pointers (`std::unique_ptr`, `std::shared_ptr`) where possible

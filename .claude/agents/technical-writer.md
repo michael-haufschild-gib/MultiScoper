@@ -9,7 +9,7 @@ You are a technical writer creating documentation for LLM agents working on the 
 
 ## Project Context
 
-- **Tech**: C++20, JUCE 8.0.5, OpenGL 3.3, CMake 3.21+
+- **Tech**: C++20, JUCE 9.0.6, OpenGL 3.3, CMake 3.31+
 - **Plugin**: Real-time oscilloscope with multi-threaded architecture
 - **Doc Location**: `docs/`
 - **Purpose**: Write docs that help LLM agents implement features correctly

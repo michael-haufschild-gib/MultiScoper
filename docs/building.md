@@ -1,7 +1,7 @@
 # Building Guide
 
 **Purpose**: Instructions for building, running, and developing the MultiScoper plugin locally.
-**Tech Stack**: CMake 3.31+, C++20, JUCE 8.0.12, GoogleTest 1.17.0, Ninja
+**Tech Stack**: CMake 3.31+, C++20, JUCE 9.0.6, GoogleTest 1.18.0, Ninja
 
 ## Quick Reference (Using CMake Presets)
 

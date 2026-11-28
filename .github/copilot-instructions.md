@@ -5,10 +5,10 @@ This file provides context for GitHub Copilot coding agent when working on this 
 ## Project Overview
 
 **MultiScoper** is a multi-track oscilloscope VST3/AU audio plugin built with:
-- **Framework**: JUCE 8.0.12
+- **Framework**: JUCE 9.0.6
 - **Language**: C++20
 - **Build System**: CMake 3.31+ with CMakePresets.json
-- **Testing**: GoogleTest 1.17.0
+- **Testing**: GoogleTest 1.18.0
 - **CI/CD**: GitHub Actions (macOS, Linux, Windows)
 
 All code lives in the `multiscoper` namespace.
@@ -69,8 +69,8 @@ For detailed guidance, refer to:
 - Ensure `testPresets` match `configurePresets`
 
 ### 2. Dependency Issues
-- Dependencies are fetched via `FetchContent` in CMakeLists.txt
-- Current versions: JUCE 8.0.12, GoogleTest 1.17.0, cpp-httplib 0.27.0, nlohmann/json 3.12.0
+- Dependencies are fetched via CPM (`CPMAddPackage` in CMakeLists.txt and cmake/Tests.cmake); pins and policy: docs/decisions/006-dependency-pinning.md
+- Current versions: JUCE 9.0.6, GoogleTest 1.18.0, cpp-httplib 0.67.0, nlohmann/json 3.12.0
 
 ### 3. Platform-Specific Failures
 - **macOS**: Universal binary (arm64;x86_64), requires Xcode tools

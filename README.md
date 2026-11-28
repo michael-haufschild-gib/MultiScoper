@@ -5,7 +5,7 @@
 [![Build and Test](https://github.com/michael-haufschild-gib/MultiScoper/actions/workflows/build_and_test.yml/badge.svg)](https://github.com/michael-haufschild-gib/MultiScoper/actions/workflows/build_and_test.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](https://en.cppreference.com/w/cpp/20)
-[![JUCE 8](https://img.shields.io/badge/JUCE-8.0.12-green.svg)](https://juce.com)
+[![JUCE 9](https://img.shields.io/badge/JUCE-9.0.6-green.svg)](https://juce.com)
 
 MultiScoper is a real-time audio visualization platform that lets you analyze multiple audio sources simultaneously. Drop it on any track in your DAW — each instance registers as a signal source, and a single aggregator displays all waveforms together with sample-accurate timing.
 
@@ -14,11 +14,16 @@ MultiScoper is a real-time audio visualization platform that lets you analyze mu
 - **Multi-track visualization** — unlimited simultaneous audio sources, rendered in a single view
 - **Per-oscillator signal processing** — Stereo, Mono, Mid, Side, Left, Right modes
 - **Cross-instance communication** — plugin instances auto-discover each other across DAW tracks
-- **OpenGL-accelerated rendering** — GPU-composited waveforms at 60 fps with shader effects (Neon Glow, Gradient Fill, Dual Outline)
+- **Trace styles** — Default, Neon Glow, Dual Outline and Gradient Fill, picked per oscillator from the visual preset dropdown; each draws the same with or without the GPU
+- **Hover help** — controls explain themselves (and name their shortcuts) in tooltips, switchable for every instance under Options → Interface; animations follow the system's Reduce Motion setting
+- **OpenGL-accelerated rendering** — GPU-composited waveforms at 60 fps
 - **Post-processing pipeline** — Bloom, Vignette, Film Grain, Chromatic Aberration, Trails, and more
 - **Flexible layout** — multi-pane waveform display with drag-and-drop oscillator assignment
 - **Theming** — custom color schemes with live preview
 - **Timing modes** — time-based and melodic (beat-synced) waveform display
+- **Edge trigger** — rising, falling or both, at a level you drag on the scope or type in the sidebar; each trace shows TRIG'D or AUTO
+- **Hold and scroll back** — freeze the display and move back through recent history
+- **Crosshair readout** — time, musical position and each channel's level under the pointer
 
 ## Formats
 
@@ -72,7 +77,7 @@ Higher layers depend on lower layers, never the reverse. See [docs/architecture.
 ## Tech Stack
 
 - **Language:** C++20
-- **Framework:** [JUCE 8.0.12](https://juce.com)
+- **Framework:** [JUCE 9.0.6](https://juce.com)
 - **Graphics:** OpenGL 3.3 / GLSL 3.30
 - **Build:** CMake 3.31+ with presets, CPM for dependencies
 - **Testing:** GoogleTest (unit), custom HTTP test harness (E2E)
@@ -93,7 +98,7 @@ Higher layers depend on lower layers, never the reverse. See [docs/architecture.
 
 MultiScoper is developed with AI-assisted tooling (primarily [Claude Code](https://claude.ai/claude-code)) operating under the project's lint and test gates:
 
-- every commit passes through a pre-commit hook running ten independent lint checks (formatting, file/function size, test quality, source registry, placeholder detection, architecture boundaries, comment quality, forbidden-pattern ratchets (ADR-014), harness MT-dispatch capture rules (ADR-016), clang-tidy) — see [`scripts/pre-commit`](scripts/pre-commit);
+- every commit passes through a pre-commit hook whose every check is an error: for C++ formatting, clang-tidy, file/function size, test quality, source registry, placeholder detection, architecture boundaries, comment quality, forbidden-pattern ratchets (ADR-019) and harness MT-dispatch capture rules (ADR-016); for Python, Ruff lint and formatting (ADR-017) and the e2e test-quality lint — see [`scripts/pre-commit`](scripts/pre-commit);
 - every push runs the same lint gate plus a multi-platform build (macOS, Windows, Linux), `pluginval` validation at strictness level 10, unit tests, and RealtimeSanitizer on audio-path tests — see [`.github/workflows/build_and_test.yml`](.github/workflows/build_and_test.yml);
 - architectural layer boundaries are enforced by [`scripts/architecture_lint.py`](scripts/architecture_lint.py) and documented in [ADR-005](docs/decisions/005-architecture-lint-enforcement.md);
 - CI failures are investigated by humans, not auto-routed to AI agents — see [ADR-007](docs/decisions/007-ci-failure-triage.md).

@@ -65,6 +65,12 @@ Four built-in shaders, each with GPU (OpenGL) and software (juce::Graphics) path
 
 Shaders are lazy-compiled: only `basic` compiles at startup; others compile on first use.
 
+A user picks a shader through a visual preset: `VisualConfiguration::getPreset(id).shaderType` is the only
+source of an oscillator's shader, and `WaveformComponent::setVisualPresetId` derives the shader id both
+render paths use from it. Each shader has a style preset of its own id (`neon_glow`, `dual_outline`,
+`gradient_fill`); `TraceStyles.EveryRegisteredShaderCanBeChosenThroughAPreset` fails when a registered
+shader has none.
+
 ### Adding a Shader
 
 1. Create `include/rendering/shaders/MyShader.h` inheriting `WaveformShader`
@@ -76,21 +82,26 @@ Shaders are lazy-compiled: only `basic` compiles at startup; others compile on f
 
 ## Post-Processing Effects
 
-11 effects, each implementing `PostProcessEffect`:
+8 effects, each implementing `PostProcessEffect`, applied in this order (trails first, by
+`EffectPipeline`; the rest by `EffectChain`):
 
 | Effect | Settings struct | Description |
 |-|-|-|
-| Bloom | `BloomSettings` | Brightness extraction + multi-pass blur |
+| Trails | `TrailSettings` | Persistence: a ping-ponged pair of RGBA16F history FBOs per waveform; `decay` is the share of coverage lost per 1/60 s, applied per unit of time so a trail lasts as long at any frame rate |
+| Bloom | `BloomSettings` | Threshold on light (colour × coverage), `downsampleSteps` blur levels averaged so `intensity` is the glow's share of the trace's light |
 | RadialBlur | `RadialBlurSettings` | Zoom/radial blur |
 | TiltShift | `TiltShiftSettings` | Fake depth of field |
-| ColorGrade | `ColorGradeSettings` | Brightness, contrast, saturation, temperature |
+| ColorGrade | `ColorGradeSettings` | Brightness, contrast, saturation, temperature, tint; lift/gain (black shadows and white highlights are neutral) |
 | ChromaticAberration | `ChromaticAberrationSettings` | RGB channel offset |
-| Scanlines | `ScanlineSettings` | CRT-style scanlines |
-| Distortion | `DistortionSettings` | Wave distortion |
 | Vignette | `VignetteSettings` | Edge darkening |
-| FilmGrain | `FilmGrainSettings` | Animated noise |
-| Glitch | `GlitchSettings` | Digital glitch blocks |
-| Trails | `TrailSettings` | Persistence/decay via history FBO |
+| FilmGrain | `FilmGrainSettings` | Animated noise, strongest in mid-tones and none on black or on HDR highlights |
+
+Every effect reads and writes the waveform layer's straight alpha: `rgb` is colour (above 1 for an
+HDR core), `a` is coverage in [0, 1]. Effects that add light together (trails, bloom) work on
+`rgb * a` and divide back by the new coverage, skipping coverage below 1/4096.
+
+Trails are in no built-in preset: on a free-running display the trace moves every frame, so
+persistence fills the band it rolls through with a solid block (`TrailsFade.NoBuiltInPresetSmearsARollingDisplay`).
 
 Effects are lazy-compiled and configured per-frame via `EffectChain`.
 
@@ -98,19 +109,17 @@ Effects are lazy-compiled and configured per-frame via `EffectChain`.
 
 `VisualConfiguration` aggregates all per-waveform visual settings:
 - Shader type selection
-- All 11 post-processing effect settings
+- All 8 post-processing effect settings
 - Compositing blend mode and opacity
 - Preset identifier
 
-Presets: `default`, `vector_scope`. Serialized via `toValueTree()`/`fromValueTree()`.
+Presets: `default`, `vector_scope` (bloom, film grain, colour grade) and the trace styles `neon_glow`,
+`dual_outline`, `gradient_fill` (the default look with another shader). Serialized via
+`toValueTree()`/`fromValueTree()`.
 
 ## Framebuffer Management
 
 - `FramebufferPool` — owns waveformFBO (per-waveform scratch) and pingPong FBOs (effect chain)
 - `sceneFBO` — accumulates all composited waveforms
-- Per-waveform `historyFBO` — for trails effect persistence
+- Per-waveform `historyFBO` + `nextHistoryFBO` (RGBA16F) — trails read one and write the other, then swap
 - All FBOs resize on window resize
-
-## Quality Levels
-
-`QualityLevel` enum controls effect fidelity (bloom iterations, blur samples, etc.).

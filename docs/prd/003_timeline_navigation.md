@@ -1,6 +1,6 @@
 # Feature Requirements: Timeline & Navigation
 
-**Status**: Draft
+**Status**: Partly implemented (2026-11-28): freeze (pane Hold), scrubbing (sideways wheel / Shift + wheel, scrubber drag, arrow/Home/End keys), scrolling back engages freeze, scrubber bar with view and "now" markers, Live button. Not yet: timeline zoom, amplitude minimap, freeze at playhead, export of the visible range. Design: ADR-020 (docs/decisions/020-frozen-history-view.md).
 **Priority**: High
 **Dependencies**: History System
 

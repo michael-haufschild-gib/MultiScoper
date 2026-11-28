@@ -114,7 +114,7 @@ curl http://localhost:8765/ui/element/sidebar_oscillators_add
 
 | Method | Endpoint | Purpose |
 |--------|----------|---------|
-| GET | `/sources` | List available sources |
+| GET | `/sources` | List available sources; each has `activity`: `signal`, `silent` or `idle` (no write for 500 ms) |
 | POST | `/source/add` | Create test source |
 | DELETE | `/source/{id}` | Remove test source |
 
@@ -301,6 +301,7 @@ import requests
 import time
 
 BASE = "http://localhost:8765"
+
 
 def test_add_oscillator():
     # 1. Open editor

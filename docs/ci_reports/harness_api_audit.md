@@ -68,13 +68,6 @@ Last re-audit: 2026-04-18 (after ADR 016 MT-dispatch migration).
 | GET  | /ui/elements | list elements (visible/enabled/bounds) | MT-sync |
 | GET  | /ui/element/{id} | single-element info | MT-sync |
 | POST | /screenshot | capture window or element PNG | MT-sync (TestScreenshot internals) |
-| POST | /screenshot/compare | diff against baseline | HTTP (pure image work) |
-| POST | /baseline/save | save baseline PNG | HTTP (filesystem only) |
-| POST | /verify/waveform | pixel-level waveform pass/fail | HTTP (pure image) |
-| POST | /verify/color | background/contains colour | HTTP |
-| POST | /verify/bounds | width/height tolerance | MT-sync (queries bounds) |
-| POST | /verify/visible | element visibility | MT-sync |
-| GET  | /analyze/waveform | amplitude/activity/zero-crossings | HTTP (pure image) |
 | POST | /metrics/start | begin collection timer | HTTP (metrics collector is self-locked) |
 | POST | /metrics/stop | stop collection | HTTP |
 | GET  | /metrics/current | latest snapshot | HTTP (atomic snapshot) |

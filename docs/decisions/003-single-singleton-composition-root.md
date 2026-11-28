@@ -6,7 +6,7 @@ Accepted
 
 ## Context
 
-JUCE's plugin hosting model calls a global C function `createPluginFilter()` to instantiate the processor. This function has no parameters -- there is no way to inject dependencies from the host. Meanwhile, all core services (InstanceRegistry, ThemeManager, ShaderRegistry, MemoryBudgetManager, GlobalPreferences, PresetManager) must be shared across plugin instances running in the same host process.
+JUCE's plugin hosting model calls a global C function `createPluginFilter()` to instantiate the processor. This function has no parameters -- there is no way to inject dependencies from the host. Meanwhile, all core services (InstanceRegistry, ThemeManager, ShaderRegistry, MemoryBudgetManager, GlobalPreferences, PresetManager, FramePacer) must be shared across plugin instances running in the same host process.
 
 ## Options Considered
 

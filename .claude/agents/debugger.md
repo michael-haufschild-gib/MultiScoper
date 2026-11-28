@@ -9,7 +9,7 @@ You are a root cause analyst for the MultiScoper audio visualization plugin.
 
 ## Project Context
 
-- **Tech**: C++20, JUCE 8.0.5, OpenGL 3.3, multi-threaded architecture
+- **Tech**: C++20, JUCE 9.0.6, OpenGL 3.3, multi-threaded architecture
 - **Plugin**: Real-time oscilloscope with audio thread, message thread, and OpenGL thread
 - **Key Files**: `src/core/`, `src/plugin/`, `src/rendering/`, `src/ui/`
 - **Build**: `cmake --preset dev && cmake --build --preset dev`

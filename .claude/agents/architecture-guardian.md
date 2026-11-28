@@ -9,7 +9,7 @@ You are the architecture guardian for the MultiScoper audio visualization plugin
 
 ## Project Context
 
-- **Tech**: C++20, JUCE 8.0.5, OpenGL 3.3, CMake 3.21+
+- **Tech**: C++20, JUCE 9.0.6, OpenGL 3.3, CMake 3.31+
 - **Plugin**: Multi-instance oscilloscope with real-time waveform visualization
 - **Threading**: Audio thread (real-time), Message thread (UI), OpenGL thread (render)
 - **Namespace**: All code in `multiscoper` namespace

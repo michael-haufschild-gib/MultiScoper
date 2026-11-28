@@ -2,7 +2,10 @@
 
 ## Status
 
-Accepted
+Superseded by [ADR-019](019-change-gated-frame-presentation.md). The peak-based
+signal gate below never held: every JUCE repaint inside a GPU editor schedules a
+GL frame, and each waveform repainted on every display refresh. Rule 1 (no
+continuous repainting) carries over to ADR-019.
 
 ## Context
 

@@ -167,4 +167,5 @@ This document describes how to test all features of the new render pipeline usin
 To add new test presets, modify `VisualConfiguration::getPreset()` in:
 `src/rendering/VisualConfiguration.cpp`
 
-And add the preset to the list in `getAvailablePresets()` with an ID and display name.
+And add the preset to the list in `getAvailablePresets()` with an ID and display name. The preset's
+`shaderType` is the trace style the oscillator draws with in both render modes.

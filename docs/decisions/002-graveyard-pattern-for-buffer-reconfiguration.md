@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted
+Superseded by ADR-018 (the graveyard was swept only by the next reconfigure, so replaced
+buffers piled up; replaced by grace-period reclamation).
 
 ## Context
 `DecimatingCaptureBuffer` may be reconfigured from the message thread (user changes quality preset) while the audio thread is writing to the current buffer. Reconfiguration replaces the internal `SharedCaptureBuffer` and `ProcessingContext`. The old objects must not be destroyed while the audio thread holds a pointer to them.
