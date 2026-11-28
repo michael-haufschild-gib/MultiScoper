@@ -51,10 +51,10 @@ void AccentPresetRow::paint(juce::Graphics& g)
 
     for (const auto& preset : presets_)
     {
-        auto colour = juce::Colour::fromHSL(preset.hue / 360.0f, preset.saturation, preset.lightness, 1.0f);
-        auto btnBounds = juce::Rectangle<float>(static_cast<float>(x), static_cast<float>(y),
-                                                static_cast<float>(btnSize), static_cast<float>(btnSize))
-                             .reduced(2.0f);
+        auto const colour = juce::Colour::fromHSL(preset.hue / 360.0f, preset.saturation, preset.lightness, 1.0f);
+        auto const btnBounds = juce::Rectangle<float>(static_cast<float>(x), static_cast<float>(y),
+                                                      static_cast<float>(btnSize), static_cast<float>(btnSize))
+                                   .reduced(2.0f);
         g.setColour(colour);
         g.fillEllipse(btnBounds);
 
@@ -85,7 +85,7 @@ void AccentPresetRow::mouseUp(const juce::MouseEvent& e)
     if (!isEnabled())
         return;
 
-    auto pos = e.getPosition();
+    auto const pos = e.getPosition();
     auto bounds = getLocalBounds();
     bounds.removeFromTop(22);
 
@@ -97,7 +97,7 @@ void AccentPresetRow::mouseUp(const juce::MouseEvent& e)
 
     for (const auto& preset : presets_)
     {
-        auto btnBounds = juce::Rectangle<int>(x, y, btnSize, btnSize);
+        auto const btnBounds = juce::Rectangle<int>(x, y, btnSize, btnSize);
         if (btnBounds.contains(pos))
         {
             if (onAccentSelected)
@@ -124,9 +124,8 @@ void ThemeEditorComponent::finalizeCreateTheme(const juce::String& name)
     }
     else
     {
-        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Create Failed",
-                                               "Could not create theme. The name may already exist or "
-                                               "contain invalid characters.");
+        showNotice(juce::MessageBoxIconType::WarningIcon, "Create Failed",
+                   "Could not create theme. The name may already exist or contain invalid characters.");
     }
 }
 
@@ -142,32 +141,50 @@ void ThemeEditorComponent::finalizeCloneTheme(const juce::String& sourceTheme, c
     }
     else
     {
-        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Clone Failed",
-                                               "Could not clone theme. The name may already exist or "
-                                               "contain invalid characters.");
+        showNotice(juce::MessageBoxIconType::WarningIcon, "Clone Failed",
+                   "Could not clone theme. The name may already exist or contain invalid characters.");
     }
+}
+
+void ThemeEditorComponent::showNotice(juce::MessageBoxIconType icon, const juce::String& title,
+                                      const juce::String& message)
+{
+    messageBox_ = juce::AlertWindow::showScopedAsync(
+        juce::MessageBoxOptions::makeOptionsOk(icon, title, message, {}, this), nullptr);
+}
+
+void ThemeEditorComponent::promptForThemeName(const juce::String& title, const juce::String& message,
+                                              const juce::String& initialName, const juce::String& confirmText,
+                                              std::function<void(const juce::String&)> onConfirm)
+{
+    if (namePrompt_ != nullptr)
+        namePrompt_->exitModalState(0);
+
+    // Raw new is intentional — JUCE's enterModalState(deleteWhenDismissed=true) takes ownership.
+    auto* prompt = new juce::AlertWindow(title, message, juce::MessageBoxIconType::QuestionIcon, this);
+    prompt->addTextEditor("name", initialName, "Name:");
+    prompt->addButton(confirmText, 1, juce::KeyPress(juce::KeyPress::returnKey));
+    prompt->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+    namePrompt_ = prompt;
+
+    // ModalComponentManager pops the window off the modal stack before it runs this
+    // callback (and deletes it afterwards), so the window has to be reached through its
+    // own SafePointer — getCurrentlyModalComponent() no longer returns it at this point.
+    juce::Component::SafePointer<juce::AlertWindow> const promptRef(prompt);
+    juce::Component::SafePointer<ThemeEditorComponent> const self(this);
+    prompt->enterModalState(
+        true, juce::ModalCallbackFunction::create([promptRef, self, confirm = std::move(onConfirm)](int result) {
+            if (result != 1 || promptRef == nullptr || self == nullptr)
+                return;
+            confirm(promptRef->getTextEditorContents("name").trim());
+        }),
+        true);
 }
 
 void ThemeEditorComponent::handleCreateTheme()
 {
-    // Raw new is intentional — JUCE's enterModalState(deleteWhenDismissed=true) takes ownership.
-    auto* nameInput =
-        new juce::AlertWindow("New Theme", "Enter a name for the new theme:", juce::MessageBoxIconType::QuestionIcon);
-
-    nameInput->addTextEditor("name", "My Theme", "Name:");
-    nameInput->addButton("Create", 1, juce::KeyPress(juce::KeyPress::returnKey));
-    nameInput->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
-
-    nameInput->enterModalState(true, juce::ModalCallbackFunction::create([this](int result) {
-                                   if (result != 1)
-                                       return;
-                                   auto* aw =
-                                       dynamic_cast<juce::AlertWindow*>(juce::Component::getCurrentlyModalComponent());
-                                   if (aw == nullptr)
-                                       return;
-                                   finalizeCreateTheme(aw->getTextEditorContents("name").trim());
-                               }),
-                               true);
+    promptForThemeName("New Theme", "Enter a name for the new theme:", "My Theme", "Create",
+                       [this](const juce::String& name) { finalizeCreateTheme(name); });
 }
 
 void ThemeEditorComponent::handleCloneTheme()
@@ -175,25 +192,9 @@ void ThemeEditorComponent::handleCloneTheme()
     if (selectedThemeName_.isEmpty())
         return;
 
-    // Raw new is intentional — JUCE's enterModalState(deleteWhenDismissed=true) takes ownership.
-    auto* nameInput = new juce::AlertWindow(
-        "Clone Theme", "Enter a name for the cloned theme:", juce::MessageBoxIconType::QuestionIcon);
-
-    nameInput->addTextEditor("name", selectedThemeName_ + " Copy", "Name:");
-    nameInput->addButton("Clone", 1, juce::KeyPress(juce::KeyPress::returnKey));
-    nameInput->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
-
-    auto sourceTheme = selectedThemeName_;
-    nameInput->enterModalState(true, juce::ModalCallbackFunction::create([this, sourceTheme](int result) {
-                                   if (result != 1)
-                                       return;
-                                   auto* aw =
-                                       dynamic_cast<juce::AlertWindow*>(juce::Component::getCurrentlyModalComponent());
-                                   if (aw == nullptr)
-                                       return;
-                                   finalizeCloneTheme(sourceTheme, aw->getTextEditorContents("name").trim());
-                               }),
-                               true);
+    auto const sourceTheme = selectedThemeName_;
+    promptForThemeName("Clone Theme", "Enter a name for the cloned theme:", sourceTheme + " Copy", "Clone",
+                       [this, sourceTheme](const juce::String& name) { finalizeCloneTheme(sourceTheme, name); });
 }
 
 void ThemeEditorComponent::handleDeleteTheme()
@@ -203,51 +204,60 @@ void ThemeEditorComponent::handleDeleteTheme()
 
     if (getThemeService().isSystemTheme(selectedThemeName_))
     {
-        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Cannot Delete",
-                                               "System themes cannot be deleted.");
+        showNotice(juce::MessageBoxIconType::WarningIcon, "Cannot Delete", "System themes cannot be deleted.");
         return;
     }
 
-    auto themeName = selectedThemeName_;
-    juce::AlertWindow::showOkCancelBox(juce::MessageBoxIconType::QuestionIcon, "Delete Theme",
-                                       "Are you sure you want to delete '" + themeName + "'?", "Delete", "Cancel",
-                                       nullptr, juce::ModalCallbackFunction::create([this, themeName](int result) {
-                                           if (result == 1)
-                                           {
-                                               getThemeService().deleteTheme(themeName);
-                                               refreshThemeList();
-                                               if (!themeNames_.empty())
-                                               {
-                                                   selectTheme(themeNames_[0]);
-                                               }
-                                           }
-                                       }));
+    constexpr int kDeleteResult = 1;
+    constexpr int kCancelResult = 0;
+    auto const themeName = selectedThemeName_;
+    auto const options =
+        juce::MessageBoxOptions()
+            .withIconType(juce::MessageBoxIconType::QuestionIcon)
+            .withTitle("Delete Theme")
+            .withMessage("Are you sure you want to delete '" + themeName + "'?")
+            .withButton(
+                juce::MessageBoxButtonOptions("Delete", kDeleteResult).withRole(juce::MessageBoxButtonRole::destroy))
+            .withButton(
+                juce::MessageBoxButtonOptions("Cancel", kCancelResult).withRole(juce::MessageBoxButtonRole::cancel))
+            .withAssociatedComponent(this);
+
+    // messageBox_ closes the box if this editor goes away first, so capturing this is safe.
+    messageBox_ = juce::AlertWindow::showScopedAsync(options, [this, themeName](int result) {
+        if (result != kDeleteResult)
+            return;
+        getThemeService().deleteTheme(themeName);
+        refreshThemeList();
+        if (!themeNames_.empty())
+            selectTheme(themeNames_[0]);
+    });
 }
 
 void ThemeEditorComponent::handleImportTheme()
 {
-    auto chooser = std::make_shared<juce::FileChooser>(
+    auto const chooser = std::make_shared<juce::FileChooser>(
         "Import Theme", juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), "*.xml");
 
+    // The native chooser can outlive this editor (host closes the window), so the
+    // completion handler reaches the editor only through a SafePointer.
+    juce::Component::SafePointer<ThemeEditorComponent> const self(this);
     chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                         [this, chooser](const juce::FileChooser& fc) {
-                             auto file = fc.getResult();
-                             if (file.existsAsFile())
+                         [self, chooser](const juce::FileChooser& fc) {
+                             auto const file = fc.getResult();
+                             if (self == nullptr || !file.existsAsFile())
+                                 return;
+
+                             if (self->getThemeService().importTheme(file.loadFileAsString()))
                              {
-                                 auto xmlContent = file.loadFileAsString();
-                                 if (getThemeService().importTheme(xmlContent))
-                                 {
-                                     refreshThemeList();
-                                     juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon,
-                                                                            "Import Successful",
-                                                                            "Theme imported successfully.");
-                                 }
-                                 else
-                                 {
-                                     juce::AlertWindow::showMessageBoxAsync(
-                                         juce::MessageBoxIconType::WarningIcon, "Import Failed",
-                                         "Failed to import theme. Check that the file is a valid MultiScoper theme.");
-                                 }
+                                 self->refreshThemeList();
+                                 self->showNotice(juce::MessageBoxIconType::InfoIcon, "Import Successful",
+                                                  "Theme imported successfully.");
+                             }
+                             else
+                             {
+                                 self->showNotice(
+                                     juce::MessageBoxIconType::WarningIcon, "Import Failed",
+                                     "Failed to import theme. Check that the file is a valid MultiScoper theme.");
                              }
                          });
 }
@@ -257,33 +267,29 @@ void ThemeEditorComponent::handleExportTheme()
     if (selectedThemeName_.isEmpty())
         return;
 
-    auto json = getThemeService().exportTheme(selectedThemeName_);
+    auto const json = getThemeService().exportTheme(selectedThemeName_);
     if (json.isEmpty())
         return;
 
-    auto chooser = std::make_shared<juce::FileChooser>(
+    auto const chooser = std::make_shared<juce::FileChooser>(
         "Export Theme",
         juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile(selectedThemeName_ + ".xml"),
         "*.xml");
 
-    chooser->launchAsync(
-        juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
-        [json, chooser](const juce::FileChooser& fc) {
-            auto file = fc.getResult();
-            if (file != juce::File())
-            {
-                if (file.replaceWithText(json))
-                {
-                    juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon, "Export Successful",
-                                                           "Theme exported successfully.");
-                }
-                else
-                {
-                    juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Export Failed",
-                                                           "Failed to save theme file.");
-                }
-            }
-        });
+    juce::Component::SafePointer<ThemeEditorComponent> const self(this);
+    chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
+                         [self, json, chooser](const juce::FileChooser& fc) {
+                             auto const file = fc.getResult();
+                             if (self == nullptr || file == juce::File())
+                                 return;
+
+                             if (file.replaceWithText(json))
+                                 self->showNotice(juce::MessageBoxIconType::InfoIcon, "Export Successful",
+                                                  "Theme exported successfully.");
+                             else
+                                 self->showNotice(juce::MessageBoxIconType::WarningIcon, "Export Failed",
+                                                  "Failed to save theme file.");
+                         });
 }
 
 void ThemeEditorComponent::handleApplyTheme()
@@ -295,14 +301,13 @@ void ThemeEditorComponent::handleApplyTheme()
 
     if (!isSystem)
     {
-        auto newName = nameEditor_->getText().trim();
+        auto const newName = nameEditor_->getText().trim();
         if (newName.isNotEmpty() && newName != selectedThemeName_)
         {
             if (!getThemeService().renameTheme(selectedThemeName_, newName))
             {
-                juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Rename Failed",
-                                                       "Could not rename theme. The name may already be in use or "
-                                                       "contain invalid characters.");
+                showNotice(juce::MessageBoxIconType::WarningIcon, "Rename Failed",
+                           "Could not rename theme. The name may already be in use or contain invalid characters.");
                 return;
             }
             selectedThemeName_ = newName;

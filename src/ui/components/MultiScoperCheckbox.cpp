@@ -123,7 +123,7 @@ int MultiScoperCheckbox::getPreferredWidth() const
 
     if (label_.isNotEmpty())
     {
-        auto font = Typography::headingRegular();
+        auto const font = Typography::headingRegular();
         juce::GlyphArrangement glyphs;
         glyphs.addLineOfText(font, label_, 0, 0);
         int const labelWidth = static_cast<int>(glyphs.getBoundingBox(0, -1, false).getWidth());
@@ -140,7 +140,7 @@ int MultiScoperCheckbox::getPreferredHeight() const
 
 void MultiScoperCheckbox::paint(juce::Graphics& g)
 {
-    auto bounds = getLocalBounds();
+    auto const bounds = getLocalBounds();
     float const opacity = enabled_ ? 1.0f : ComponentLayout::DISABLED_OPACITY;
 
     // Calculate box bounds
@@ -158,7 +158,8 @@ void MultiScoperCheckbox::paint(juce::Graphics& g)
                                    ComponentLayout::CHECKBOX_SIZE, ComponentLayout::CHECKBOX_SIZE);
 
         // Draw label
-        auto labelBounds = bounds.toFloat().withLeft(ComponentLayout::CHECKBOX_SIZE + ComponentLayout::SPACING_SM);
+        auto const labelBounds =
+            bounds.toFloat().withLeft(ComponentLayout::CHECKBOX_SIZE + ComponentLayout::SPACING_SM);
 
         g.setColour(getTheme().textPrimary.withAlpha(opacity));
         g.setFont(Typography::headingRegular());
@@ -166,13 +167,13 @@ void MultiScoperCheckbox::paint(juce::Graphics& g)
     }
     else
     {
-        auto font = Typography::headingRegular();
+        auto const font = Typography::headingRegular();
         juce::GlyphArrangement glyphs;
         glyphs.addLineOfText(font, label_, 0, 0);
         float const labelWidthF = glyphs.getBoundingBox(0, -1, false).getWidth();
 
         // Draw label on left
-        auto labelBounds = juce::Rectangle<float>(0, 0, labelWidthF, static_cast<float>(bounds.getHeight()));
+        auto const labelBounds = juce::Rectangle<float>(0, 0, labelWidthF, static_cast<float>(bounds.getHeight()));
 
         g.setColour(getTheme().textPrimary.withAlpha(opacity));
         g.setFont(font);
@@ -224,7 +225,7 @@ void MultiScoperCheckbox::paintBox(juce::Graphics& g, const juce::Rectangle<floa
         g.fillRect(bounds);
 
         // Border: accent when checked
-        auto borderColour = surface.borderDefault.interpolatedWith(surface.accent, fillAmount);
+        auto const borderColour = surface.borderDefault.interpolatedWith(surface.accent, fillAmount);
         g.setColour(borderColour.withAlpha(borderColour.getFloatAlpha() * opacity));
         g.drawRect(bounds, 1.0f);
     }
@@ -235,7 +236,7 @@ void MultiScoperCheckbox::paintBox(juce::Graphics& g, const juce::Rectangle<floa
         g.fillRect(bounds);
 
         // Hover: borderStrong instead of borderDefault
-        auto borderColour = (hoverAmount > 0.5f) ? surface.borderStrong : surface.borderDefault;
+        auto const borderColour = (hoverAmount > 0.5f) ? surface.borderStrong : surface.borderDefault;
         g.setColour(borderColour.withAlpha(borderColour.getFloatAlpha() * opacity));
         g.drawRect(bounds, 1.0f);
     }
@@ -280,8 +281,8 @@ void MultiScoperCheckbox::paintIndeterminate(juce::Graphics& g, const juce::Rect
     float const lineWidth = bounds.getWidth() * 0.5f;
     float const lineHeight = 2.0f;
 
-    auto lineBounds = juce::Rectangle<float>(bounds.getCentreX() - (lineWidth / 2),
-                                             bounds.getCentreY() - (lineHeight / 2), lineWidth, lineHeight);
+    auto const lineBounds = juce::Rectangle<float>(bounds.getCentreX() - (lineWidth / 2),
+                                                   bounds.getCentreY() - (lineHeight / 2), lineWidth, lineHeight);
 
     g.fillRect(lineBounds);
 }
@@ -370,10 +371,9 @@ void MultiScoperCheckbox::timerCallback()
 
 void MultiScoperCheckbox::updateAnimations()
 {
-    float const dt = AnimationTiming::FRAME_DURATION_60FPS;
-    checkSpring_.update(dt);
-    hoverSpring_.update(dt);
-    scaleSpring_.update(dt);
+    checkSpring_.advance();
+    hoverSpring_.advance();
+    scaleSpring_.advance();
 }
 
 void MultiScoperCheckbox::notifyStateChanged()

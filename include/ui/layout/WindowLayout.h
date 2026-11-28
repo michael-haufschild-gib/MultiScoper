@@ -6,7 +6,6 @@
 #pragma once
 
 #include <juce_core/juce_core.h>
-#include <juce_data_structures/juce_data_structures.h>
 
 namespace multiscoper
 {
@@ -34,21 +33,6 @@ public:
     static constexpr int DEFAULT_SIDEBAR_WIDTH = 300;
 
     WindowLayout();
-
-    /**
-     * Create from ValueTree state
-     */
-    explicit WindowLayout(const juce::ValueTree& state);
-
-    /**
-     * Serialize to ValueTree
-     */
-    juce::ValueTree toValueTree() const;
-
-    /**
-     * Load from ValueTree
-     */
-    void fromValueTree(const juce::ValueTree& state);
 
     // Window dimensions
     [[nodiscard]] int getWindowWidth() const noexcept { return windowWidth_; }
@@ -167,15 +151,5 @@ struct SidebarResizeState
         previewWidth = originalSidebarWidth;
     }
 };
-
-// ValueTree identifiers for WindowLayout
-namespace WindowLayoutIds
-{
-inline const juce::Identifier WindowLayout{"WindowLayout"};
-inline const juce::Identifier WindowWidth{"windowWidth"};
-inline const juce::Identifier WindowHeight{"windowHeight"};
-inline const juce::Identifier SidebarWidth{"sidebarWidth"};
-inline const juce::Identifier SidebarCollapsed{"sidebarCollapsed"};
-} // namespace WindowLayoutIds
 
 } // namespace multiscoper

@@ -33,7 +33,8 @@ public:
      * @param allowNewPane If true, adds "New pane" as the first option
      * @param testId Optional test ID for the component
      */
-    PaneSelectorComponent(IThemeService& themeService, bool allowNewPane = true, const juce::String& testId = "");
+    explicit PaneSelectorComponent(IThemeService& themeService, bool allowNewPane = true,
+                                   const juce::String& testId = "");
     ~PaneSelectorComponent() override;
 
     void resized() override;

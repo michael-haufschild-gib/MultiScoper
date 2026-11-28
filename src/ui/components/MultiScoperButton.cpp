@@ -106,7 +106,7 @@ void MultiScoperButton::setShortcut(const juce::KeyPress& key) { shortcutKey_ = 
 
 void MultiScoperButton::setTooltip(const juce::String& tooltip)
 {
-    tooltipText_ = tooltip;
+    SettableTooltipClient::setTooltip(tooltip);
     setHelpText(tooltip);
 }
 
@@ -151,7 +151,7 @@ int MultiScoperButton::getPreferredWidth() const
     if (variant_ == ButtonVariant::Icon)
         return ComponentLayout::BUTTON_HEIGHT;
 
-    auto font = Typography::headingRegular();
+    auto const font = Typography::headingRegular();
     juce::GlyphArrangement glyphs;
     glyphs.addLineOfText(font, label_, 0, 0);
     float const textWidth = glyphs.getBoundingBox(0, -1, false).getWidth();
@@ -325,10 +325,8 @@ void MultiScoperButton::timerCallback()
 
 void MultiScoperButton::updateAnimations()
 {
-    float const dt = AnimationTiming::FRAME_DURATION_60FPS;
-
-    scaleSpring_.update(dt);
-    brightnessSpring_.update(dt);
+    scaleSpring_.advance();
+    brightnessSpring_.advance();
 
     currentScale_ = scaleSpring_.position;
     currentBrightness_ = brightnessSpring_.position;

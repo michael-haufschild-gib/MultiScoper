@@ -10,10 +10,41 @@
 #include "core/interfaces/IAudioDataProvider.h"
 #include "core/interfaces/IInstanceRegistry.h"
 #include "ui/controllers/GpuRenderCoordinator.h"
+#include "ui/layout/sections/TimingSidebarSection.h"
 #include "ui/managers/DialogManager.h"
+
+#include <map>
 
 namespace multiscoper
 {
+
+namespace
+{
+using HeldByPane = std::map<juce::String, WaveformStack::HeldHistory>;
+
+/// The frozen view of every held pane, by pane id, before the panes are rebuilt.
+HeldByPane takeHeldHistories(const std::vector<std::unique_ptr<PaneComponent>>& panes)
+{
+    HeldByPane held;
+    for (auto const& pane : panes)
+    {
+        if (auto history = pane->getHeldHistory())
+            held.emplace(pane->getPaneId().id, std::move(*history));
+    }
+    return held;
+}
+
+/// Hands each rebuilt pane the frozen view its predecessor held, so a rebuild (a GPU
+/// toggle, an oscillator added elsewhere) does not throw away what the user froze.
+void restoreHeldHistories(const std::vector<std::unique_ptr<PaneComponent>>& panes, HeldByPane held)
+{
+    for (auto const& pane : panes)
+    {
+        if (auto const it = held.find(pane->getPaneId().id); it != held.end())
+            pane->holdWith(std::move(it->second));
+    }
+}
+} // namespace
 
 OscillatorPanelController::OscillatorPanelController(IAudioDataProvider& dataProvider, ServiceContext& serviceContext,
                                                      PaneContainerComponent& container,
@@ -49,7 +80,6 @@ void OscillatorPanelController::refreshSidebar(const std::vector<Oscillator>& os
     if (!sidebar_)
         return;
 
-    sidebar_->refreshSourceList(serviceContext_.instanceRegistry.getAllSources());
     sidebar_->refreshPaneList(layoutManager.getPanes());
 
     std::vector<Oscillator> sortedOscs = oscillators;
@@ -65,6 +95,7 @@ void OscillatorPanelController::runRefreshIteration()
     isUpdating_ = true;
     pendingRefresh_ = false;
 
+    auto held = takeHeldHistories(paneComponents_);
     gpuCoordinator_.clearWaveforms();
     paneComponents_.clear();
 
@@ -77,6 +108,7 @@ void OscillatorPanelController::runRefreshIteration()
     createPaneComponents(oscillators, layoutManager);
     refreshSidebar(oscillators, layoutManager);
     reapplyGlobalSettings();
+    restoreHeldHistories(paneComponents_, std::move(held)); // after the window length is known
     gpuCoordinator_.propagateGpuStateToPanes(paneComponents_);
 
     if (layoutNeededCallback_)
@@ -157,6 +189,13 @@ void OscillatorPanelController::createPaneComponents(const std::vector<Oscillato
         // Set up pane close callback
         paneComponent->onPaneCloseRequested([this](const PaneId& id) { handlePaneClose(id); });
 
+        // A dragged trigger line sets the one trigger level, the sidebar's: it updates the
+        // field, the timing engine and every pane, as typing the level does
+        paneComponent->onTriggerLevelDragged([this](float level) {
+            if (auto* timing = sidebar_ != nullptr ? sidebar_->getTimingSection() : nullptr)
+                timing->setTriggerLevel(level);
+        });
+
         // Set up pane name change callback
         paneComponent->onPaneNameChanged([this](const PaneId& paneId, const juce::String& newName) {
             auto& mgr = dataProvider_.getState().getLayoutManager();
@@ -167,7 +206,7 @@ void OscillatorPanelController::createPaneComponents(const std::vector<Oscillato
         });
 
         // Add oscillators to pane
-        auto it = oscillatorsByPane.find(pane.getId().id);
+        auto const it = oscillatorsByPane.find(pane.getId().id);
         if (it != oscillatorsByPane.end())
         {
             for (const auto& osc : it->second)
@@ -186,7 +225,7 @@ void OscillatorPanelController::createPaneComponents(const std::vector<Oscillato
 
 void OscillatorPanelController::reapplyGlobalSettings()
 {
-    auto& state = dataProvider_.getState();
+    auto const& state = dataProvider_.getState();
 
     // Re-apply timing settings (display samples)
     // IMPORTANT: Use capture rate (decimated), not source rate, since display buffers are decimated
@@ -211,9 +250,9 @@ void OscillatorPanelController::reapplyGlobalSettings()
     // Re-apply visual settings
     if (displaySettings_)
     {
-        auto& timingEngine = dataProvider_.getTimingEngine();
-        auto hostInfo = timingEngine.getHostInfo();
-        auto engineConfig = timingEngine.getConfig();
+        auto const& timingEngine = dataProvider_.getTimingEngine();
+        auto const hostInfo = timingEngine.getHostInfo();
+        auto const engineConfig = timingEngine.getConfig();
 
         GridConfiguration gridConfig;
         gridConfig.enabled = state.isShowGridEnabled();
@@ -228,6 +267,7 @@ void OscillatorPanelController::reapplyGlobalSettings()
         displaySettings_->setShowGridForAll(state.isShowGridEnabled());
         displaySettings_->setAutoScaleForAll(state.isAutoScaleEnabled());
         displaySettings_->setGainDbForAll(state.getGainDb());
+        displaySettings_->setTriggerForAll(timingEngine.getDisplayTrigger());
     }
 }
 

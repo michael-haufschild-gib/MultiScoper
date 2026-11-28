@@ -50,7 +50,7 @@ protected:
 
         if constexpr (std::is_void_v<ReturnType>)
         {
-            auto done = std::make_shared<juce::WaitableEvent>();
+            auto const done = std::make_shared<juce::WaitableEvent>();
             // NOLINTNEXTLINE(bugprone-exception-escape)
             juce::MessageManager::callAsync([f = std::forward<Func>(func), done]() mutable {
                 try
@@ -76,8 +76,8 @@ protected:
         {
             static_assert(std::is_same_v<ReturnType, nlohmann::json>,
                           "runOnMessageThread with non-void return only supports nlohmann::json");
-            auto result = std::make_shared<ReturnType>();
-            auto done = std::make_shared<juce::WaitableEvent>();
+            auto const result = std::make_shared<ReturnType>();
+            auto const done = std::make_shared<juce::WaitableEvent>();
             // NOLINTNEXTLINE(bugprone-exception-escape)
             juce::MessageManager::callAsync([f = std::forward<Func>(func), result, done]() mutable {
                 try
@@ -148,7 +148,7 @@ protected:
         response["totalTests"] = static_cast<int>(tests.size());
         response["passed"] = passedCount;
         response["failed"] = static_cast<int>(tests.size()) - passedCount;
-        response["allPassed"] = (std::cmp_equal(passedCount, tests.size()));
+        response["allPassed"] = std::cmp_equal(passedCount, tests.size());
     }
 
     MultiScoperPluginEditor& editor_;

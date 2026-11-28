@@ -8,6 +8,8 @@
 #include "ui/theme/ThemeManager.h"
 #include "ui/theme/Typography.h"
 
+#include "rendering/GoniometerGeometry.h"
+
 #include <cmath>
 
 namespace multiscoper
@@ -70,6 +72,12 @@ void SoftwareGridRenderer::render(juce::Graphics& g, juce::Rectangle<int> bounds
         return;
 
     const auto& theme = themeService_.getCurrentTheme();
+
+    if (processingMode == ProcessingMode::Goniometer)
+    {
+        drawGoniometerGrid(g, bounds);
+        return;
+    }
 
     if (processingMode == ProcessingMode::FullStereo)
     {
@@ -181,7 +189,7 @@ void SoftwareGridRenderer::drawMelodicVerticalLines(juce::Graphics& g, juce::Rec
     const auto& theme = themeService_.getCurrentTheme();
     int const width = area.getWidth();
 
-    auto div = resolveGridDivisions(gridConfig_.noteInterval, gridConfig_.timeSigNumerator);
+    auto const div = resolveGridDivisions(gridConfig_.noteInterval, gridConfig_.timeSigNumerator);
     float const widthPerDiv = static_cast<float>(width) / static_cast<float>(div.count);
 
     // Major division lines
@@ -262,13 +270,32 @@ float SoftwareGridRenderer::calculateGridStepSize(float totalDuration, int targe
     return niceStep;
 }
 
-void SoftwareGridRenderer::renderLabels(juce::Graphics& g, juce::Rectangle<int> bounds, ProcessingMode processingMode)
+juce::String amplitudeAxisLabel(float value)
+{
+    if (std::abs(value) < 0.005f)
+        return "0";
+    auto text = juce::String(std::abs(value), 2);
+    while (text.endsWithChar('0'))
+        text = text.dropLastCharacters(1);
+    if (text.endsWithChar('.'))
+        text = text.dropLastCharacters(1);
+    return (value > 0.0f ? "+" : "-") + text;
+}
+
+void SoftwareGridRenderer::renderLabels(juce::Graphics& g, juce::Rectangle<int> bounds, ProcessingMode processingMode,
+                                        float verticalScale)
 {
     const auto& theme = themeService_.getCurrentTheme();
 
     // 9pt axis labels preserved — grid label boxes tuned for this size.
     g.setFont(Typography::caption().withHeight(9.0f));
     g.setColour(theme.textSecondary.withAlpha(0.7f));
+
+    if (processingMode == ProcessingMode::Goniometer)
+    {
+        drawGoniometerLabels(g, bounds);
+        return;
+    }
 
     int const height = bounds.getHeight();
     bool const isStereo = (processingMode == ProcessingMode::FullStereo);
@@ -286,16 +313,49 @@ void SoftwareGridRenderer::renderLabels(juce::Graphics& g, juce::Rectangle<int> 
     if (isStereo)
     {
         int const halfHeight = height / 2;
-        auto topBounds = bounds.withHeight(halfHeight);
-        auto bottomBounds = bounds.withTrimmedTop(halfHeight);
+        auto const topBounds = bounds.withHeight(halfHeight);
+        auto const bottomBounds = bounds.withTrimmedTop(halfHeight);
 
-        drawAmplitudeLabels(g, topBounds, true, "L");
-        drawAmplitudeLabels(g, bottomBounds, true, "R");
+        drawAmplitudeLabels(g, topBounds, true, "L", verticalScale);
+        drawAmplitudeLabels(g, bottomBounds, true, "R", verticalScale);
     }
     else
     {
-        drawAmplitudeLabels(g, bounds, false, "");
+        drawAmplitudeLabels(g, bounds, false, "", verticalScale);
     }
+}
+
+void SoftwareGridRenderer::drawGoniometerGrid(juce::Graphics& g, juce::Rectangle<int> bounds) const
+{
+    const auto& theme = themeService_.getCurrentTheme();
+    const auto frame = goniometerFrameFor(bounds.toFloat());
+
+    for (const auto& line : goniometerAxes(frame))
+    {
+        g.setColour(line.major ? theme.gridMajor : theme.gridMinor);
+        g.drawLine({line.from, line.to}, 1.0f);
+    }
+
+    g.setColour(theme.gridMajor);
+    const float diameter = frame.radius * 2.0f;
+    g.drawEllipse(juce::Rectangle<float>(diameter, diameter).withCentre(frame.centre), 1.0f);
+}
+
+void SoftwareGridRenderer::drawGoniometerLabels(juce::Graphics& g, juce::Rectangle<int> bounds) const
+{
+    const auto frame = goniometerFrameFor(bounds.toFloat());
+    const auto axes = goniometerAxes(frame);
+    constexpr float kBox = 14.0f;
+
+    // Each label sits just outside the upper end of its axis.
+    auto const labelAt = [&](juce::Point<float> anchor, juce::Point<float> outward, const char* text) {
+        const auto centre = anchor + (outward * (kBox * 0.6f));
+        g.drawText(text, juce::Rectangle<float>(kBox, kBox).withCentre(centre), juce::Justification::centred, false);
+    };
+    labelAt(axes[0].from, {0.0f, -1.0f}, "M");
+    labelAt(axes[2].from, {-0.7f, -0.7f}, "L");
+    labelAt(axes[3].from, {0.7f, -0.7f}, "R");
+    labelAt(axes[1].to, {1.0f, 0.0f}, "S");
 }
 
 void SoftwareGridRenderer::drawTimeAxisLabels(juce::Graphics& g, juce::Rectangle<int> bounds, int leftMargin) const
@@ -330,7 +390,7 @@ void SoftwareGridRenderer::drawTimeAxisLabels(juce::Graphics& g, juce::Rectangle
 void SoftwareGridRenderer::drawMelodicAxisLabels(juce::Graphics& g, juce::Rectangle<int> bounds, int leftMargin) const
 {
     int const width = bounds.getWidth();
-    auto div = resolveGridDivisions(gridConfig_.noteInterval, gridConfig_.timeSigNumerator);
+    auto const div = resolveGridDivisions(gridConfig_.noteInterval, gridConfig_.timeSigNumerator);
     float const widthPerDiv = static_cast<float>(width) / static_cast<float>(div.count);
 
     if (widthPerDiv >= 25.0f)
@@ -342,7 +402,7 @@ void SoftwareGridRenderer::drawMelodicAxisLabels(juce::Graphics& g, juce::Rectan
 
             int const labelWidth = 20;
             int const xPos = (i == 0) ? x + leftMargin : x - (labelWidth / 2);
-            auto justify = (i == 0) ? juce::Justification::centredLeft : juce::Justification::centred;
+            auto const justify = (i == 0) ? juce::Justification::centredLeft : juce::Justification::centred;
 
             g.drawText(label, xPos, bounds.getBottom() - 14, labelWidth, 12, justify);
         }
@@ -350,13 +410,19 @@ void SoftwareGridRenderer::drawMelodicAxisLabels(juce::Graphics& g, juce::Rectan
 }
 
 void SoftwareGridRenderer::drawAmplitudeLabels(juce::Graphics& g, juce::Rectangle<int> area, bool showChannelLabel,
-                                               const juce::String& channelLabel)
+                                               const juce::String& channelLabel, float verticalScale)
 {
     int const centerY = area.getCentreY();
+    constexpr int labelWidth = 32;
+    // The lane edges stand for +-1/scale: with gain or auto-scale applied, the labels
+    // say what the trace is showing, not the unscaled full scale.
+    float const edgeValue = verticalScale > 0.0f ? 1.0f / verticalScale : 1.0f;
 
-    g.drawText("+1", area.getX() + 2, area.getY() + 2, 20, 12, juce::Justification::centredLeft);
-    g.drawText("0", area.getX() + 2, centerY - 6, 20, 12, juce::Justification::centredLeft);
-    g.drawText("-1", area.getX() + 2, area.getBottom() - 26, 20, 12, juce::Justification::centredLeft);
+    g.drawText(amplitudeAxisLabel(edgeValue), area.getX() + 2, area.getY() + 2, labelWidth, 12,
+               juce::Justification::centredLeft);
+    g.drawText("0", area.getX() + 2, centerY - 6, labelWidth, 12, juce::Justification::centredLeft);
+    g.drawText(amplitudeAxisLabel(-edgeValue), area.getX() + 2, area.getBottom() - 26, labelWidth, 12,
+               juce::Justification::centredLeft);
 
     if (showChannelLabel && !channelLabel.isEmpty())
     {

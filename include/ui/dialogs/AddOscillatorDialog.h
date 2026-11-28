@@ -54,7 +54,7 @@ public:
     using Callback = std::function<void(const Result&)>;
     using CancelCallback = std::function<void()>;
 
-    AddOscillatorDialog(IThemeService& themeService);
+    explicit AddOscillatorDialog(IThemeService& themeService);
     ~AddOscillatorDialog() override;
 
     void paint(juce::Graphics& g) override;
@@ -67,8 +67,11 @@ public:
      * Set up the dialog with available sources and panes
      * @param sources List of available audio sources
      * @param panes List of available panes
+     * @param suggestedSource Preselected when listed: the track this instance sits on, the usual
+     *        choice. None (invalid) leaves the source to the user.
      */
-    void setData(const std::vector<SourceInfo>& sources, const std::vector<Pane>& panes);
+    void setData(const std::vector<SourceInfo>& sources, const std::vector<Pane>& panes,
+                 const SourceId& suggestedSource = SourceId{});
 
     /**
      * Set the callback for when OK is clicked with valid data
@@ -110,6 +113,7 @@ private:
     // Cached data
     std::vector<SourceInfo> sources_;
     std::vector<Pane> panes_;
+    SourceId suggestedSource_;
     Callback callback_;
     CancelCallback cancelCallback_;
     bool submitted_ = false;

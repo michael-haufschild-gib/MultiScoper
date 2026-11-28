@@ -26,13 +26,13 @@ void PluginEditorLayout::resized()
 {
     auto bounds = editor_.getLocalBounds();
 
-    // Status bar
-    auto statusBarBounds = bounds.removeFromBottom(STATUS_BAR_HEIGHT);
-    statusBar_.setBounds(statusBarBounds);
+    // Status bar, unless the user hid it
+    if (statusBar_.isVisible())
+        statusBar_.setBounds(bounds.removeFromBottom(STATUS_BAR_HEIGHT));
 
     // Sidebar on right
     int const sidebarWidth = sidebar_.getEffectiveWidth();
-    auto sidebarBounds = bounds.removeFromRight(sidebarWidth);
+    auto const sidebarBounds = bounds.removeFromRight(sidebarWidth);
     sidebar_.setBounds(sidebarBounds);
 
     // Main content area (left of sidebar)
@@ -41,7 +41,7 @@ void PluginEditorLayout::resized()
 
 void PluginEditorLayout::updateLayout(const std::vector<std::unique_ptr<PaneComponent>>& paneComponents)
 {
-    auto& layoutManager = dataProvider_.getState().getLayoutManager();
+    auto const& layoutManager = dataProvider_.getState().getLayoutManager();
 
     // Use viewport's own bounds - this is the space available for content
     // Note: getViewArea() returns the visible portion of CONTENT, not viewport size
@@ -77,7 +77,7 @@ void PluginEditorLayout::updateLayout(const std::vector<std::unique_ptr<PaneComp
     // Position panes
     for (int i = 0; i < numPanes; ++i)
     {
-        auto bounds =
+        auto const bounds =
             layoutManager.getPaneBounds(i, juce::Rectangle<int>(0, 0, content_.getWidth(), content_.getHeight()));
         paneComponents[static_cast<size_t>(i)]->setBounds(bounds);
     }

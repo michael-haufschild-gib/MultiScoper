@@ -184,7 +184,7 @@ void MultiScoperAccordionSection::paint(juce::Graphics& g)
     auto bounds = getLocalBounds();
 
     // Header
-    auto headerBounds = bounds.removeFromTop(HEADER_HEIGHT);
+    auto const headerBounds = bounds.removeFromTop(HEADER_HEIGHT);
     paintHeader(g, headerBounds);
 
     // Content area (clipped) — no special background, inherits parent
@@ -219,14 +219,14 @@ void MultiScoperAccordionSection::paintHeader(juce::Graphics& g, juce::Rectangle
     auto contentBounds = bounds.reduced(PADDING_H, 0);
 
     // Chevron
-    auto chevronBounds =
+    auto const chevronBounds =
         contentBounds.removeFromLeft(CHEVRON_SIZE + 8).toFloat().withSizeKeepingCentre(CHEVRON_SIZE, CHEVRON_SIZE);
     paintChevron(g, chevronBounds);
 
     // Icon
     if (icon_.isValid())
     {
-        auto iconBounds =
+        auto const iconBounds =
             contentBounds.removeFromLeft(ICON_SIZE + 8).toFloat().withSizeKeepingCentre(ICON_SIZE, ICON_SIZE);
 
         g.setOpacity(opacity);
@@ -376,10 +376,9 @@ void MultiScoperAccordionSection::timerCallback()
 
 void MultiScoperAccordionSection::updateAnimations()
 {
-    float const dt = AnimationTiming::FRAME_DURATION_60FPS;
-    expandSpring_.update(dt);
-    hoverSpring_.update(dt);
-    chevronSpring_.update(dt);
+    expandSpring_.advance();
+    hoverSpring_.advance();
+    chevronSpring_.advance();
 }
 
 //==============================================================================

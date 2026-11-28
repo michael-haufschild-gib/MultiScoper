@@ -24,7 +24,7 @@ SegmentedButtonBar::~SegmentedButtonBar() { stopTimer(); }
 
 void SegmentedButtonBar::paint(juce::Graphics& g)
 {
-    auto bounds = getLocalBounds().toFloat();
+    auto const bounds = getLocalBounds().toFloat();
     const auto& surface = getSurface();
 
     // Container: flat input styling on the entire bar. Honour real keyboard
@@ -40,7 +40,7 @@ void SegmentedButtonBar::paint(juce::Graphics& g)
         float const indicatorH = bounds.getHeight() - 4.0f;
         float const indicatorY = bounds.getY() + 2.0f;
 
-        auto indicatorBounds =
+        auto const indicatorBounds =
             juce::Rectangle<float>(indicatorX + 2.0f, indicatorY, indicatorWidth_ - 4.0f, indicatorH);
 
         // Fill with accentSubtle
@@ -60,16 +60,17 @@ void SegmentedButtonBar::resized()
     if (buttons_.empty())
         return;
 
-    auto bounds = getLocalBounds();
+    auto const bounds = getLocalBounds();
     int const numButtons = static_cast<int>(buttons_.size());
 
-    // Calculate button width - either equal distribution or minimum width
-    int const buttonWidth = std::max(minButtonWidth_, bounds.getWidth() / numButtons);
+    // Segments share the bar equally and never extend past it: a segment laid
+    // out beyond the bounds is clipped and cannot be clicked. Parents that want
+    // wider segments give the bar more room.
+    int const buttonWidth = bounds.getWidth() / numButtons;
     int const totalWidth = buttonWidth * numButtons;
 
-    // Center the buttons if they don't fill the width
-    int startX = (bounds.getWidth() - totalWidth) / 2;
-    startX = std::max(startX, 0);
+    // Centre the rounding remainder (< numButtons px)
+    int const startX = (bounds.getWidth() - totalWidth) / 2;
 
     for (size_t i = 0; std::cmp_less(i, numButtons); ++i)
     {
@@ -110,7 +111,7 @@ void SegmentedButtonBar::addButton(const juce::String& label, int id, const juce
         button->setTooltip(tooltip);
 
     // Set up click handler
-    button->onClick = [this, id]() { handleButtonClick(id); };
+    button->onClick = [this, id] { handleButtonClick(id); };
 
     addAndMakeVisible(*button);
     buttons_.push_back(std::move(button));
@@ -120,9 +121,7 @@ void SegmentedButtonBar::addButton(const juce::String& label, int id, const juce
 
     // If this is the first button and nothing is selected, select it
     if (buttons_.size() == 1 && selectedId_ == -1)
-    {
-        setSelectedId(id);
-    }
+        setSelectedId(id, juce::dontSendNotification);
 
     resized();
 }
@@ -143,7 +142,7 @@ void SegmentedButtonBar::addButtonWithPath(const juce::Path& iconPath, int id, c
         button->setTooltip(tooltip);
 
     // Set up click handler
-    button->onClick = [this, id]() { handleButtonClick(id); };
+    button->onClick = [this, id] { handleButtonClick(id); };
 
     addAndMakeVisible(*button);
     buttons_.push_back(std::move(button));
@@ -153,9 +152,7 @@ void SegmentedButtonBar::addButtonWithPath(const juce::Path& iconPath, int id, c
 
     // If this is the first button and nothing is selected, select it
     if (buttons_.size() == 1 && selectedId_ == -1)
-    {
-        setSelectedId(id);
-    }
+        setSelectedId(id, juce::dontSendNotification);
 
     resized();
 }
@@ -180,7 +177,7 @@ void SegmentedButtonBar::clearButtons()
     stopTimer();
 }
 
-void SegmentedButtonBar::setSelectedId(int id)
+void SegmentedButtonBar::setSelectedId(int id, juce::NotificationType notification)
 {
     if (selectedId_ != id)
     {
@@ -193,10 +190,8 @@ void SegmentedButtonBar::setSelectedId(int id)
 
         updateIndicatorTarget(true);
 
-        if (onSelectionChanged)
-        {
+        if (notification != juce::dontSendNotification && onSelectionChanged)
             onSelectionChanged(id);
-        }
     }
 }
 
@@ -218,9 +213,7 @@ void SegmentedButtonBar::setEnabled(bool enabled)
 void SegmentedButtonBar::handleButtonClick(int id)
 {
     if (enabled_)
-    {
-        setSelectedId(id);
-    }
+        setSelectedId(id, juce::sendNotificationSync);
 }
 
 void SegmentedButtonBar::updateButtonStates()
@@ -282,14 +275,14 @@ bool SegmentedButtonBar::keyPressed(const juce::KeyPress& key)
     {
         // Move to previous segment (wrap around)
         int const newIndex = (currentIndex <= 0) ? numButtons - 1 : currentIndex - 1;
-        setSelectedId(buttons_[static_cast<size_t>(newIndex)]->getButtonId());
+        setSelectedId(buttons_[static_cast<size_t>(newIndex)]->getButtonId(), juce::sendNotificationSync);
         return true;
     }
     if (key == juce::KeyPress::rightKey)
     {
         // Move to next segment (wrap around)
         int const newIndex = (currentIndex >= numButtons - 1) ? 0 : currentIndex + 1;
-        setSelectedId(buttons_[static_cast<size_t>(newIndex)]->getButtonId());
+        setSelectedId(buttons_[static_cast<size_t>(newIndex)]->getButtonId(), juce::sendNotificationSync);
         return true;
     }
 
@@ -298,7 +291,7 @@ bool SegmentedButtonBar::keyPressed(const juce::KeyPress& key)
 
 void SegmentedButtonBar::timerCallback()
 {
-    indicatorSpring_.update(AnimationTiming::FRAME_DURATION_60FPS);
+    indicatorSpring_.advance();
 
     if (indicatorSpring_.isSettled())
         stopTimer();

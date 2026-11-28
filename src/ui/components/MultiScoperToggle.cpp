@@ -7,6 +7,8 @@
 
 #include "ui/components/SurfacePainter.h"
 
+#include <cmath>
+
 namespace multiscoper
 {
 
@@ -124,10 +126,11 @@ int MultiScoperToggle::getPreferredWidth() const
 
     if (label_.isNotEmpty())
     {
-        auto font = Typography::headingRegular();
+        auto const font = Typography::headingRegular();
         juce::GlyphArrangement glyphs;
         glyphs.addLineOfText(font, label_, 0, 0);
-        int const labelWidth = static_cast<int>(glyphs.getBoundingBox(0, -1, false).getWidth());
+        // Rounded up: a width cut short by a fraction of a pixel ellipsises the label
+        int const labelWidth = static_cast<int>(std::ceil(glyphs.getBoundingBox(0, -1, false).getWidth()));
         return toggleWidth + ComponentLayout::SPACING_SM + labelWidth;
     }
 
@@ -141,7 +144,7 @@ int MultiScoperToggle::getPreferredHeight() const
 
 void MultiScoperToggle::paint(juce::Graphics& g)
 {
-    auto bounds = getLocalBounds();
+    auto const bounds = getLocalBounds();
     float const opacity = enabled_ ? 1.0f : ComponentLayout::DISABLED_OPACITY;
 
     // Calculate toggle track bounds
@@ -158,7 +161,7 @@ void MultiScoperToggle::paint(juce::Graphics& g)
                                    ComponentLayout::TOGGLE_WIDTH, ComponentLayout::TOGGLE_HEIGHT);
 
         // Draw label
-        auto labelBounds = bounds.toFloat().withLeft(ComponentLayout::TOGGLE_WIDTH + ComponentLayout::SPACING_SM);
+        auto const labelBounds = bounds.toFloat().withLeft(ComponentLayout::TOGGLE_WIDTH + ComponentLayout::SPACING_SM);
 
         g.setColour(getTheme().textPrimary.withAlpha(opacity));
         g.setFont(Typography::headingRegular());
@@ -166,13 +169,13 @@ void MultiScoperToggle::paint(juce::Graphics& g)
     }
     else
     {
-        auto font = Typography::headingRegular();
+        auto const font = Typography::headingRegular();
         juce::GlyphArrangement glyphs;
         glyphs.addLineOfText(font, label_, 0, 0);
         int const labelWidth = static_cast<int>(glyphs.getBoundingBox(0, -1, false).getWidth());
 
         // Draw label on left
-        auto labelBounds =
+        auto const labelBounds =
             juce::Rectangle<float>(0, 0, static_cast<float>(labelWidth), static_cast<float>(bounds.getHeight()));
 
         g.setColour(getTheme().textPrimary.withAlpha(opacity));
@@ -199,8 +202,8 @@ void MultiScoperToggle::paintTrack(juce::Graphics& g, const juce::Rectangle<floa
     float const progress = std::clamp(positionSpring_.position, 0.0f, 1.0f);
 
     // Track background: interpolate between OFF (bgGlass) and ON (accent)
-    auto offColor = glass.bgGlass;
-    auto onColor = glass.accent;
+    auto const offColor = glass.bgGlass;
+    auto const onColor = glass.accent;
     auto trackColor = offColor.interpolatedWith(onColor, progress);
 
     // Hover: brighten the OFF track to bgHover
@@ -211,9 +214,9 @@ void MultiScoperToggle::paintTrack(juce::Graphics& g, const juce::Rectangle<floa
     g.fillRect(bounds);
 
     // Border: interpolate between borderDefault (OFF) and accent (ON)
-    auto offBorder = glass.borderDefault;
-    auto onBorder = glass.accent;
-    auto borderColor = offBorder.interpolatedWith(onBorder, progress);
+    auto const offBorder = glass.borderDefault;
+    auto const onBorder = glass.accent;
+    auto const borderColor = offBorder.interpolatedWith(onBorder, progress);
 
     g.setColour(borderColor.withAlpha(borderColor.getFloatAlpha() * opacity));
     g.drawRect(bounds, 1.0f);
@@ -233,7 +236,7 @@ void MultiScoperToggle::paintKnob(juce::Graphics& g, const juce::Rectangle<float
     float const knobX = minX + ((maxX - minX) * progress);
     float const knobY = trackBounds.getY() + padding;
 
-    auto knobBounds = juce::Rectangle<float>(knobX, knobY, knobSize, knobSize);
+    auto const knobBounds = juce::Rectangle<float>(knobX, knobY, knobSize, knobSize);
 
     // Thumb shadow (subtle for ON state) — flat rect, not an ellipse.
     if (progress > 0.5f)
@@ -325,11 +328,7 @@ void MultiScoperToggle::timerCallback()
     repaint();
 }
 
-void MultiScoperToggle::updateAnimations()
-{
-    float const dt = AnimationTiming::FRAME_DURATION_60FPS;
-    positionSpring_.update(dt);
-}
+void MultiScoperToggle::updateAnimations() { positionSpring_.advance(); }
 
 //==============================================================================
 // Accessibility Handler for MultiScoperToggle

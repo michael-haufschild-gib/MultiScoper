@@ -13,7 +13,7 @@ namespace multiscoper
 ColorPickerComponent::ColorPickerComponent(IThemeService& themeService) : themeService_(themeService)
 {
     // Create sliders for RGBA channels
-    auto createSlider = [this](std::unique_ptr<MultiScoperSlider>& slider) {
+    auto const createSlider = [this](std::unique_ptr<MultiScoperSlider>& slider) {
         slider = std::make_unique<MultiScoperSlider>(themeService_);
         slider->setRange(0, 255);
         slider->setStep(1);
@@ -29,7 +29,7 @@ ColorPickerComponent::ColorPickerComponent(IThemeService& themeService) : themeS
     createSlider(alphaSlider_);
 
     // Create labels
-    auto createLabel = [this](std::unique_ptr<juce::Label>& label, const juce::String& text) {
+    auto const createLabel = [this](std::unique_ptr<juce::Label>& label, const juce::String& text) {
         label = std::make_unique<juce::Label>("", text);
         label->setJustificationType(juce::Justification::centredRight);
         addAndMakeVisible(*label);
@@ -44,7 +44,8 @@ ColorPickerComponent::ColorPickerComponent(IThemeService& themeService) : themeS
     // Create hex input
     hexInput_ = std::make_unique<MultiScoperTextField>(themeService_, TextFieldVariant::Text, "");
     hexInput_->setPlaceholder("#RRGGBBAA");
-    hexInput_->onReturnPressed = [this]() { updateFromHex(); };
+    hexInput_->setAccessibleName("Hex");
+    hexInput_->onReturnPressed = [this] { updateFromHex(); };
     addAndMakeVisible(*hexInput_);
 
     // Initialize controls
@@ -88,7 +89,7 @@ void ColorPickerComponent::resized()
     bounds.removeFromRight(10); // spacing
 
     // Layout sliders vertically
-    auto layoutRow = [&](juce::Label* label, MultiScoperSlider* slider) {
+    auto const layoutRow = [&](juce::Label* label, MultiScoperSlider* slider) {
         auto row = bounds.removeFromTop(sliderHeight);
         label->setBounds(row.removeFromLeft(labelWidth));
         slider->setBounds(row);
@@ -118,7 +119,7 @@ void ColorPickerComponent::setColour(juce::Colour colour)
 void ColorPickerComponent::setOpacity(float opacity)
 {
     opacity = juce::jlimit(0.0f, 1.0f, opacity);
-    auto newColour = currentColour_.withAlpha(opacity);
+    auto const newColour = currentColour_.withAlpha(opacity);
     if (currentColour_ != newColour)
     {
         currentColour_ = newColour;
@@ -141,7 +142,7 @@ bool ColorPickerComponent::parseHexColour(const juce::String& hex, juce::Colour&
     // Validate characters (hex digits only)
     for (int i = 0; i < cleaned.length(); ++i)
     {
-        auto c = cleaned[i];
+        auto const c = cleaned[i];
         bool const isHex = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f');
         if (!isHex)
             return false;

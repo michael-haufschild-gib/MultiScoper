@@ -30,9 +30,7 @@ void OscillatorSidebarSection::setupComponents()
     addOscillatorButton_ =
         std::make_unique<MultiScoperButton>(getThemeService(), "+ Add Oscillator", "sidebar_addOscillator");
     addOscillatorButton_->setVariant(ButtonVariant::Primary);
-    addOscillatorButton_->onClick = [this]() {
-        listeners_.call([](Listener& l) { l.addOscillatorDialogRequested(); });
-    };
+    addOscillatorButton_->onClick = [this] { listeners_.call([](Listener& l) { l.addOscillatorDialogRequested(); }); };
     addAndMakeVisible(addOscillatorButton_.get());
 }
 
@@ -47,7 +45,7 @@ void OscillatorSidebarSection::resized()
     auto bounds = getLocalBounds();
 
     // Add Oscillator button at top
-    auto buttonArea = bounds.removeFromTop(ADD_BUTTON_HEIGHT).reduced(0, SectionLayout::SPACING_SMALL);
+    auto const buttonArea = bounds.removeFromTop(ADD_BUTTON_HEIGHT).reduced(0, SectionLayout::SPACING_SMALL);
     addOscillatorButton_->setBounds(buttonArea);
 
     // Small gap

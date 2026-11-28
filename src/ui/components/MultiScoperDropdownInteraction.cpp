@@ -101,9 +101,8 @@ void MultiScoperDropdown::focusLost(FocusChangeType /*cause*/)
 
 void MultiScoperDropdown::timerCallback()
 {
-    float const dt = AnimationTiming::FRAME_DURATION_60FPS;
-    hoverSpring_.update(dt);
-    chevronSpring_.update(dt);
+    hoverSpring_.advance();
+    chevronSpring_.advance();
 
     if (hoverSpring_.isSettled() && chevronSpring_.isSettled())
         stopTimer();

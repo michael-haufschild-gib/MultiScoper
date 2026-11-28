@@ -43,21 +43,27 @@ void MultiScoperSlider::paint(juce::Graphics& g)
 
 void MultiScoperSlider::paintHorizontal(juce::Graphics& g)
 {
-    auto bounds = getLocalBounds().toFloat();
+    auto const bounds = getLocalBounds().toFloat();
     float const opacity = enabled_ ? 1.0f : ComponentLayout::DISABLED_OPACITY;
 
+    // A labelled slider reads out its value at the right of the label row, so the setting is
+    // visible without hovering; an unlabelled one shows it in the hover tooltip instead.
+    bool const valueBesideLabel = label_.isNotEmpty();
     float labelHeight = 0.0f;
-    if (label_.isNotEmpty())
+    if (valueBesideLabel)
     {
         labelHeight = 14.0f;
-        g.setColour(getTheme().textSecondary.withAlpha(opacity));
+        auto const labelRow = bounds.withHeight(labelHeight);
         g.setFont(Typography::caption());
-        g.drawText(label_, bounds.withHeight(labelHeight), juce::Justification::centredLeft);
+        g.setColour(getTheme().textSecondary.withAlpha(opacity));
+        g.drawText(label_, labelRow, juce::Justification::centredLeft);
+        g.setColour(getTheme().textPrimary.withAlpha(opacity));
+        g.drawText(getValueText(), labelRow, juce::Justification::centredRight);
     }
 
     float const trackY = bounds.getCentreY() - (TRACK_HEIGHT / 2.0f) + (labelHeight / 2.0f);
-    auto trackBounds = juce::Rectangle<float>(THUMB_SIZE / 2.0f, trackY, bounds.getWidth() - THUMB_SIZE,
-                                              static_cast<float>(TRACK_HEIGHT));
+    auto const trackBounds = juce::Rectangle<float>(THUMB_SIZE / 2.0f, trackY, bounds.getWidth() - THUMB_SIZE,
+                                                    static_cast<float>(TRACK_HEIGHT));
 
     paintTrack(g, trackBounds, false);
 
@@ -71,7 +77,7 @@ void MultiScoperSlider::paintHorizontal(juce::Graphics& g)
         paintThumb(g, getThumbPosition(), false, false, labelHeight);
     }
 
-    if ((isHovered_ || isDragging_) && showValueOnHover_)
+    if ((isHovered_ || isDragging_) && showValueOnHover_ && !valueBesideLabel)
         paintValueTooltip(g, getThumbPosition(), false);
 }
 
@@ -90,8 +96,8 @@ void MultiScoperSlider::paintVertical(juce::Graphics& g)
     }
 
     float const trackX = bounds.getCentreX() - (TRACK_HEIGHT / 2.0f);
-    auto trackBounds = juce::Rectangle<float>(trackX, THUMB_SIZE / 2.0f, static_cast<float>(TRACK_HEIGHT),
-                                              bounds.getHeight() - THUMB_SIZE);
+    auto const trackBounds = juce::Rectangle<float>(trackX, THUMB_SIZE / 2.0f, static_cast<float>(TRACK_HEIGHT),
+                                                    bounds.getHeight() - THUMB_SIZE);
 
     paintTrack(g, trackBounds, true);
     paintThumb(g, getThumbPosition(), true);
@@ -114,13 +120,13 @@ void MultiScoperSlider::paintTrack(juce::Graphics& g, const juce::Rectangle<floa
     g.drawRect(bounds, 1.0f);
 
     // Fill portion: accentMuted
-    auto fillProportion = static_cast<float>(valueToProportionOfLength(value_));
+    auto const fillProportion = static_cast<float>(valueToProportionOfLength(value_));
 
     juce::Rectangle<float> filledBounds;
     if (variant_ == SliderVariant::Range)
     {
-        auto startProp = static_cast<float>(valueToProportionOfLength(rangeStart_));
-        auto endProp = static_cast<float>(valueToProportionOfLength(rangeEnd_));
+        auto const startProp = static_cast<float>(valueToProportionOfLength(rangeStart_));
+        auto const endProp = static_cast<float>(valueToProportionOfLength(rangeEnd_));
 
         if (isVertical)
         {
@@ -156,7 +162,7 @@ void MultiScoperSlider::paintThumb(juce::Graphics& g, float position, bool isVer
 {
     float const opacity = enabled_ ? 1.0f : ComponentLayout::DISABLED_OPACITY;
     const auto& surface = getSurface();
-    auto bounds = getLocalBounds().toFloat();
+    auto const bounds = getLocalBounds().toFloat();
 
     float const scale = currentThumbScale_;
     float const size = THUMB_SIZE * scale;
@@ -174,7 +180,7 @@ void MultiScoperSlider::paintThumb(juce::Graphics& g, float position, bool isVer
         cy = bounds.getCentreY() + (labelOffset / 2.0f);
     }
 
-    auto thumbBounds = juce::Rectangle<float>(cx - (size / 2), cy - (size / 2), size, size);
+    auto const thumbBounds = juce::Rectangle<float>(cx - (size / 2), cy - (size / 2), size, size);
 
     // Shadow behind thumb
     g.setColour(juce::Colours::black.withAlpha(0.15f * opacity));
@@ -194,7 +200,7 @@ void MultiScoperSlider::paintValueTooltip(juce::Graphics& g, float thumbPosition
     const auto& surface = getSurface();
     juce::String const valueText = formatValue(value_);
 
-    auto font = Typography::small();
+    auto const font = Typography::small();
     juce::GlyphArrangement glyphs;
     glyphs.addLineOfText(font, valueText, 0, 0);
     float const textWidthF = glyphs.getBoundingBox(0, -1, false).getWidth() + (TOOLTIP_PADDING * 2);
@@ -233,16 +239,12 @@ juce::String MultiScoperSlider::formatValue(double value) const
     if (valueFormatter_)
         return valueFormatter_(value);
 
-    juce::String text = juce::String(value, decimalPlaces_);
-    if (suffix_.isNotEmpty())
-        text += " " + suffix_;
-
-    return text;
+    return juce::String(value, decimalPlaces_) + suffix_;
 }
 
 juce::Rectangle<float> MultiScoperSlider::getRotaryKnobBounds() const
 {
-    auto bounds = getLocalBounds().toFloat();
+    auto const bounds = getLocalBounds().toFloat();
 
     float reserved = 0.0f;
     if (label_.isNotEmpty())
@@ -250,7 +252,7 @@ juce::Rectangle<float> MultiScoperSlider::getRotaryKnobBounds() const
     if (showValue_)
         reserved += static_cast<float>(ROTARY_VALUE_HEIGHT);
 
-    auto knobArea = bounds.withTrimmedBottom(reserved);
+    auto const knobArea = bounds.withTrimmedBottom(reserved);
     float const side = std::min(knobArea.getWidth(), knobArea.getHeight()) - (ROTARY_KNOB_INSET * 2.0f);
     float const safeSide = std::max(side, 8.0f);
 
@@ -270,7 +272,7 @@ void MultiScoperSlider::paintRotary(juce::Graphics& g)
     const auto& theme = getTheme();
     const auto& surface = getSurface();
 
-    auto knobBounds = getRotaryKnobBounds();
+    auto const knobBounds = getRotaryKnobBounds();
 
     g.setColour(theme.controlBackground.withAlpha(opacity));
     g.fillEllipse(knobBounds);
@@ -283,7 +285,7 @@ void MultiScoperSlider::paintRotary(juce::Graphics& g)
     float const radius = knobBounds.getWidth() * 0.5f;
     float const cx = knobBounds.getCentreX();
     float const cy = knobBounds.getCentreY();
-    auto proportion = static_cast<float>(juce::jlimit(0.0, 1.0, valueToProportionOfLength(value_)));
+    auto const proportion = static_cast<float>(juce::jlimit(0.0, 1.0, valueToProportionOfLength(value_)));
     float const valueAngle = ROTARY_START_ANGLE + (proportion * ROTARY_SWEEP);
 
     juce::Colour tickColour = theme.textPrimary;
@@ -312,7 +314,7 @@ void MultiScoperSlider::paintRotaryArcs(juce::Graphics& g, juce::Rectangle<float
     float const cx = knobBounds.getCentreX();
     float const cy = knobBounds.getCentreY();
     float const arcRadius = radius + ROTARY_ARC_GAP;
-    auto proportion = static_cast<float>(juce::jlimit(0.0, 1.0, valueToProportionOfLength(value_)));
+    auto const proportion = static_cast<float>(juce::jlimit(0.0, 1.0, valueToProportionOfLength(value_)));
 
     juce::Colour arcColour = getEffectiveArcColour();
     if (isHovered_ && !isDragging_)
@@ -338,7 +340,8 @@ void MultiScoperSlider::paintRotaryArcs(juce::Graphics& g, juce::Rectangle<float
     g.strokePath(modArc, juce::PathStrokeType(ROTARY_ARC_THICKNESS, juce::PathStrokeType::curved,
                                               juce::PathStrokeType::rounded));
 
-    auto glyphArea = juce::Rectangle<float>(knobBounds.getRight() - 10.0f, knobBounds.getY() - 2.0f, 10.0f, 10.0f);
+    auto const glyphArea =
+        juce::Rectangle<float>(knobBounds.getRight() - 10.0f, knobBounds.getY() - 2.0f, 10.0f, 10.0f);
     g.setFont(Typography::caption().withHeight(8.0f));
     // Show the actual modulation polarity: the arc direction already flips
     // with sign; the badge must match or the badge misreports the control.
@@ -356,7 +359,7 @@ void MultiScoperSlider::paintRotaryLabelAndValue(juce::Graphics& g, juce::Rectan
     float labelY = knobBounds.getBottom() + 2.0f;
     if (label_.isNotEmpty())
     {
-        auto labelArea = juce::Rectangle<float>(0.0f, labelY, static_cast<float>(getWidth()), labelHeight);
+        auto const labelArea = juce::Rectangle<float>(0.0f, labelY, static_cast<float>(getWidth()), labelHeight);
         g.setColour(theme.textSecondary.withAlpha(opacity));
         g.setFont(Typography::caption());
         g.drawText(label_, labelArea, juce::Justification::centred);
@@ -365,7 +368,7 @@ void MultiScoperSlider::paintRotaryLabelAndValue(juce::Graphics& g, juce::Rectan
 
     if (showValue_)
     {
-        auto valueArea = juce::Rectangle<float>(0.0f, labelY, static_cast<float>(getWidth()), valueHeight);
+        auto const valueArea = juce::Rectangle<float>(0.0f, labelY, static_cast<float>(getWidth()), valueHeight);
         g.setColour(surface.accent.withMultipliedAlpha(opacity));
         g.setFont(Typography::small());
         g.drawText(formatValue(value_), valueArea, juce::Justification::centred);
@@ -374,12 +377,12 @@ void MultiScoperSlider::paintRotaryLabelAndValue(juce::Graphics& g, juce::Rectan
 
 float MultiScoperSlider::getThumbPosition(bool isRangeEnd) const
 {
-    auto bounds = getLocalBounds().toFloat();
+    auto const bounds = getLocalBounds().toFloat();
     bool const isVertical = variant_ == SliderVariant::Vertical;
 
     double const value = (variant_ == SliderVariant::Range) ? (isRangeEnd ? rangeEnd_ : rangeStart_) : value_;
 
-    auto proportion = static_cast<float>(valueToProportionOfLength(value));
+    auto const proportion = static_cast<float>(valueToProportionOfLength(value));
 
     if (isVertical)
     {

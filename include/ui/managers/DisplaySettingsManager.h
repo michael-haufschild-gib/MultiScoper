@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include "core/dsp/TriggerLocator.h"
+
 #include <juce_core/juce_core.h>
 
 #include <cstdint>
@@ -78,6 +80,11 @@ public:
      * @param sampleRate Sample rate in Hz (should be capture rate, not source rate)
      */
     void setSampleRateForAll(int sampleRate);
+
+    /**
+     * Apply the display edge trigger to every waveform in every pane.
+     */
+    void setTriggerForAll(const DisplayTriggerSettings& settings);
 
     /**
      * Request waveform restart across all panes at the provided timeline sample timestamp.

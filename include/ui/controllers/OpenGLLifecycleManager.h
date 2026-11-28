@@ -26,15 +26,22 @@ public:
     void setGpuRenderingEnabled(bool enabled);
     bool isGpuRenderingEnabled() const { return gpuRenderingEnabled_; }
 
-    /// Push latest waveform sample data to the GL renderer for all panes.
-    /// Returns true if any waveform reported non-silent signal (peak > epsilon).
-    /// Callers use the flag to decide whether a repaint is actually needed;
-    /// continuous VSync-rate repainting is disabled so silent editors idle
-    /// at zero GPU cost.
-    bool updateWaveformData(const std::vector<std::unique_ptr<PaneComponent>>& paneComponents);
+    /// Oldest GL API the waveform shaders compile on (GLSL 3.30 core).
+    static inline const juce::OpenGLVersion MIN_GL_VERSION{3, 3};
 
-    /// Request a single repaint on the GL context.  Called from the editor's
-    /// timer when waveform data has changed or a UI event forces a redraw.
+    /// Pixel format, repaint policy and the core-profile version request applied
+    /// before the context is attached.
+    static void configureContext(juce::OpenGLContext& context);
+
+    /// Live GPU state; all-false while GPU rendering is off.
+    [[nodiscard]] GpuStatus getGpuStatus() const;
+
+    /// Hand every waveform's current frame (trace, bounds, colours, visibility) to the GL
+    /// renderer. GpuRenderCoordinator calls it only on ticks where some view reported a
+    /// changed frame; continuous VSync-rate repainting is off, so idle editors cost nothing.
+    void pushWaveformData(const std::vector<std::unique_ptr<PaneComponent>>& paneComponents);
+
+    /// Request a single repaint on the GL context, from the editor's tick.
     void triggerRepaint();
 
     /// Push a theme-derived clear colour into the GL renderer.  The renderer

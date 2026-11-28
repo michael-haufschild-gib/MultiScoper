@@ -8,6 +8,8 @@
 #include "ui/theme/ColorTheme.h"
 #include "ui/theme/Typography.h"
 
+#include <array>
+
 namespace multiscoper
 {
 
@@ -46,7 +48,13 @@ void TimingSidebarSection::setupPresenterCallbacks()
 
     presenter_->setOnBPMChanged([this](float bpm) { listeners_.call([bpm](Listener& l) { l.bpmChanged(bpm); }); });
 
-    presenter_->setOnStateChanged([this]() {
+    presenter_->setOnTriggerEdgeChanged(
+        [this](TriggerEdge edge) { listeners_.call([edge](Listener& l) { l.triggerEdgeChanged(edge); }); });
+
+    presenter_->setOnTriggerLevelChanged(
+        [this](float level) { listeners_.call([level](Listener& l) { l.triggerLevelChanged(level); }); });
+
+    presenter_->setOnStateChanged([this] {
         updateUi();
         updateModeVisibility();
     });
@@ -59,7 +67,7 @@ void TimingSidebarSection::setupModeToggle()
                            "Time Mode: Display fixed time intervals (milliseconds)");
     modeToggle_->addButton("MELODIC", static_cast<int>(TimingMode::MELODIC), "sidebar_timing_modeToggle_melodic",
                            "Melodic Mode: Display musical note intervals (syncs with BPM)");
-    modeToggle_->setSelectedId(static_cast<int>(presenter_->getTimingMode()));
+    modeToggle_->setSelectedId(static_cast<int>(presenter_->getTimingMode()), juce::dontSendNotification);
     modeToggle_->onSelectionChanged = [this](int id) {
         if (id >= 0 && id <= static_cast<int>(TimingMode::MELODIC))
             presenter_->setTimingMode(static_cast<TimingMode>(id));
@@ -76,16 +84,58 @@ void TimingSidebarSection::setupModeToggle()
                                                                   "sidebar_timing_waveformModeDropdown");
     populateWaveformModeSelector();
     waveformModeSelector_->onSelectionChanged = [this](int index) {
-        if (index >= 0 && index <= static_cast<int>(WaveformMode::RestartOnNote))
+        if (index >= 0 && index <= static_cast<int>(WaveformMode::Triggered))
             presenter_->setWaveformMode(static_cast<WaveformMode>(index));
     };
     addAndMakeVisible(*waveformModeSelector_);
+}
+
+void TimingSidebarSection::setupTriggerControls()
+{
+    triggerEdgeLabel_ = std::make_unique<juce::Label>();
+    triggerEdgeLabel_->setText("Edge", juce::dontSendNotification);
+    triggerEdgeLabel_->setJustificationType(juce::Justification::centredLeft);
+    addChildComponent(*triggerEdgeLabel_);
+
+    triggerEdgeToggle_ = std::make_unique<SegmentedButtonBar>(getThemeService());
+    triggerEdgeToggle_->addButton("Rise", static_cast<int>(TriggerEdge::Rising), "sidebar_timing_triggerEdge_rising",
+                                  "Start each frame where the signal rises through the level");
+    triggerEdgeToggle_->addButton("Fall", static_cast<int>(TriggerEdge::Falling), "sidebar_timing_triggerEdge_falling",
+                                  "Start each frame where the signal falls through the level");
+    triggerEdgeToggle_->addButton("Both", static_cast<int>(TriggerEdge::Both), "sidebar_timing_triggerEdge_both",
+                                  "Start each frame at the latest crossing in either direction");
+    triggerEdgeToggle_->setSelectedId(static_cast<int>(presenter_->getTriggerEdge()), juce::dontSendNotification);
+    triggerEdgeToggle_->onSelectionChanged = [this](int id) {
+        if (id >= 0 && id <= static_cast<int>(TriggerEdge::Both))
+            presenter_->setTriggerEdge(static_cast<TriggerEdge>(id));
+    };
+    addChildComponent(*triggerEdgeToggle_);
+    MULTISCOPER_REGISTER_CHILD_TEST_ID(*triggerEdgeToggle_, "sidebar_timing_triggerEdge");
+
+    triggerLevelLabel_ = std::make_unique<juce::Label>();
+    triggerLevelLabel_->setText("Level", juce::dontSendNotification);
+    triggerLevelLabel_->setJustificationType(juce::Justification::centredLeft);
+    addChildComponent(*triggerLevelLabel_);
+
+    // Full-scale units: +/-1.0 is 0 dBFS, 0.0 triggers on zero crossings.
+    triggerLevelField_ = std::make_unique<MultiScoperTextField>(getThemeService(), TextFieldVariant::Number,
+                                                                "sidebar_timing_triggerLevelField");
+    triggerLevelField_->setAccessibleName("Level");
+    triggerLevelField_->setRange(-1.0, 1.0);
+    triggerLevelField_->setStep(0.01);
+    triggerLevelField_->setDecimalPlaces(2);
+    triggerLevelField_->setNumericValue(presenter_->getTriggerLevel(), false);
+    triggerLevelField_->onValueChanged = [this](double value) {
+        presenter_->setTriggerLevel(static_cast<float>(value));
+    };
+    addChildComponent(*triggerLevelField_);
 }
 
 void TimingSidebarSection::setupTimeControls()
 {
     timeIntervalField_ = std::make_unique<MultiScoperTextField>(getThemeService(), TextFieldVariant::Number,
                                                                 "sidebar_timing_intervalField");
+    timeIntervalField_->setAccessibleName("Time interval");
     timeIntervalField_->setRange(0.1, 4000.0);
     timeIntervalField_->setStep(0.1);
     timeIntervalField_->setDecimalPlaces(1);
@@ -103,7 +153,7 @@ void TimingSidebarSection::setupMelodicControls()
         std::make_unique<MultiScoperDropdown>(getThemeService(), "Select note...", "sidebar_timing_noteDropdown");
     populateNoteIntervalSelector();
     noteIntervalSelector_->onSelectionChanged = [this](int index) {
-        if (index >= 0 && index <= 16)
+        if (index >= 0 && index <= static_cast<int>(NoteInterval::TRIPLET_HALF))
             presenter_->setNoteInterval(static_cast<NoteInterval>(index));
     };
     addAndMakeVisible(*noteIntervalSelector_);
@@ -111,6 +161,7 @@ void TimingSidebarSection::setupMelodicControls()
     syncToggle_ = std::make_unique<MultiScoperToggle>(getThemeService(), "Sync", "sidebar_timing_syncToggle");
     syncToggle_->setValue(presenter_->isHostSyncEnabled(), false);
     syncToggle_->onValueChanged = [this](bool value) { presenter_->setHostSyncEnabled(value); };
+    syncToggle_->setTooltip("Follow the host's tempo instead of the BPM set here");
     addAndMakeVisible(*syncToggle_);
 
     bpmLabel_ = std::make_unique<juce::Label>();
@@ -120,6 +171,7 @@ void TimingSidebarSection::setupMelodicControls()
 
     bpmField_ =
         std::make_unique<MultiScoperTextField>(getThemeService(), TextFieldVariant::Number, "sidebar_timing_bpmField");
+    bpmField_->setAccessibleName("BPM");
     bpmField_->setRange(20.0, 300.0);
     bpmField_->setStep(0.1);
     bpmField_->setDecimalPlaces(1);
@@ -141,6 +193,7 @@ void TimingSidebarSection::setupMelodicControls()
 void TimingSidebarSection::setupComponents()
 {
     setupModeToggle();
+    setupTriggerControls();
     setupTimeControls();
     setupMelodicControls();
     // NOLINTNEXTLINE(clang-analyzer-optin.cplusplus.VirtualCall)
@@ -153,40 +206,30 @@ void TimingSidebarSection::populateWaveformModeSelector()
     waveformModeSelector_->addItem("Free Running");
     waveformModeSelector_->addItem("Restart on Play");
     waveformModeSelector_->addItem("Restart on Note");
+    waveformModeSelector_->addItem("Triggered");
     waveformModeSelector_->setSelectedIndex(static_cast<int>(presenter_->getWaveformMode()), false);
 }
 
 void TimingSidebarSection::populateNoteIntervalSelector()
 {
+    // Compact labels, indexed by NoteInterval (THIRTY_SECOND .. TRIPLET_HALF).
+    static constexpr std::array<const char*, 17> kLabels{
+        "1/32nd", "1/16th", "1/12th", "1/8th", "1/4",  "1/2",     "1 Bar", "2 Bars", "3 Bars",
+        "4 Bars", "8 Bars", "1/8th.", "1/4.",  "1/2.", "1/8th T", "1/4 T", "1/2 T",
+    };
+    static_assert(kLabels.size() == static_cast<size_t>(NoteInterval::TRIPLET_HALF) + 1);
+
     noteIntervalSelector_->clearItems();
+    for (const char* label : kLabels)
+        noteIntervalSelector_->addItem(label);
 
-    // All 17 note intervals in order
-    noteIntervalSelector_->addItem("1/32nd");  // 0 = THIRTY_SECOND
-    noteIntervalSelector_->addItem("1/16th");  // 1 = SIXTEENTH
-    noteIntervalSelector_->addItem("1/12th");  // 2 = TWELFTH
-    noteIntervalSelector_->addItem("1/8th");   // 3 = EIGHTH
-    noteIntervalSelector_->addItem("1/4");     // 4 = QUARTER
-    noteIntervalSelector_->addItem("1/2");     // 5 = HALF
-    noteIntervalSelector_->addItem("1 Bar");   // 6 = WHOLE
-    noteIntervalSelector_->addItem("2 Bars");  // 7 = TWO_BARS
-    noteIntervalSelector_->addItem("3 Bars");  // 8 = THREE_BARS
-    noteIntervalSelector_->addItem("4 Bars");  // 9 = FOUR_BARS
-    noteIntervalSelector_->addItem("8 Bars");  // 10 = EIGHT_BARS
-    noteIntervalSelector_->addItem("1/8th.");  // 11 = DOTTED_EIGHTH
-    noteIntervalSelector_->addItem("1/4.");    // 12 = DOTTED_QUARTER
-    noteIntervalSelector_->addItem("1/2.");    // 13 = DOTTED_HALF
-    noteIntervalSelector_->addItem("1/8th T"); // 14 = TRIPLET_EIGHTH
-    noteIntervalSelector_->addItem("1/4 T");   // 15 = TRIPLET_QUARTER
-    noteIntervalSelector_->addItem("1/2 T");   // 16 = TRIPLET_HALF
-
-    // Set current selection
     noteIntervalSelector_->setSelectedIndex(static_cast<int>(presenter_->getNoteInterval()), false);
 }
 
 void TimingSidebarSection::paint(juce::Graphics& g)
 {
     const auto& theme = getTheme();
-    auto bounds = getLocalBounds();
+    auto const bounds = getLocalBounds();
 
     // Background
     g.setColour(theme.backgroundPane);
@@ -200,7 +243,7 @@ void TimingSidebarSection::paint(juce::Graphics& g)
     if (presenter_->shouldShowSyncedBadge())
     {
         int const y = getPreferredHeight() - SectionLayout::SECTION_PADDING - SectionLayout::LABEL_HEIGHT;
-        auto badgeBounds =
+        auto const badgeBounds =
             juce::Rectangle<float>(static_cast<float>(SectionLayout::SECTION_PADDING), static_cast<float>(y),
                                    static_cast<float>(getWidth() - (SectionLayout::SECTION_PADDING * 2)),
                                    static_cast<float>(SectionLayout::LABEL_HEIGHT));
@@ -229,7 +272,7 @@ void TimingSidebarSection::resized()
 {
     using namespace SectionLayout;
 
-    auto bounds = getLocalBounds().reduced(SECTION_PADDING);
+    auto const bounds = getLocalBounds().reduced(SECTION_PADDING);
     int y = bounds.getY();
 
     // MODE toggle (TIME/MELODIC) - First element now
@@ -242,6 +285,8 @@ void TimingSidebarSection::resized()
     int const selectorWidth = std::max(0, bounds.getWidth() - labelWidth - SPACING_MEDIUM);
     waveformModeSelector_->setBounds(bounds.getX() + labelWidth + SPACING_MEDIUM, y, selectorWidth, ROW_HEIGHT);
     y += ROW_HEIGHT + SPACING_LARGE;
+
+    y = layoutTriggerControls(bounds, y);
 
     // TIME mode controls
     if (presenter_->isTimeMode())
@@ -256,31 +301,46 @@ void TimingSidebarSection::resized()
         noteIntervalSelector_->setBounds(bounds.getX(), y, bounds.getWidth(), ROW_HEIGHT);
         y += ROW_HEIGHT + SPACING_LARGE;
 
-        // BPM row: BPM label + field/value + sync toggle
+        // BPM row: BPM label + field/value + sync toggle (sized to show its whole label)
         int const bpmLabelWidth = 30;
-        int const syncToggleWidth = 70;
+        int const syncToggleWidth = syncToggle_->getPreferredWidth();
         int const bpmFieldWidth =
             std::max(0, bounds.getWidth() - bpmLabelWidth - syncToggleWidth - (SPACING_MEDIUM * 2));
 
         bpmLabel_->setBounds(bounds.getX(), y, bpmLabelWidth, ROW_HEIGHT);
 
-        if (presenter_->shouldShowBPMValue())
-        {
-            // Host Sync mode: Show read-only BPM value
-            bpmValueLabel_->setBounds(bounds.getX() + bpmLabelWidth + SPACING_MEDIUM, y, bpmFieldWidth, ROW_HEIGHT);
-        }
-        else
-        {
-            // Free Running mode: Show editable BPM field
-            bpmField_->setBounds(bounds.getX() + bpmLabelWidth + SPACING_MEDIUM, y, bpmFieldWidth, ROW_HEIGHT);
-        }
-
-        syncToggle_->setBounds(bounds.getX() + bpmLabelWidth + SPACING_MEDIUM + bpmFieldWidth + SPACING_MEDIUM, y,
-                               syncToggleWidth, ROW_HEIGHT);
+        // The host's tempo (read-only) while synced, else the editable BPM field
+        int const valueX = bounds.getX() + bpmLabelWidth + SPACING_MEDIUM;
+        juce::Component& bpmValue = presenter_->shouldShowBPMValue() ? static_cast<juce::Component&>(*bpmValueLabel_)
+                                                                     : static_cast<juce::Component&>(*bpmField_);
+        bpmValue.setBounds(valueX, y, bpmFieldWidth, ROW_HEIGHT);
+        syncToggle_->setBounds(valueX + bpmFieldWidth + SPACING_MEDIUM, y, syncToggleWidth, ROW_HEIGHT);
     }
 
     // Sync status - hide the label since we draw a styled pill badge in paint()
     syncStatusLabel_->setVisible(false);
+}
+
+int TimingSidebarSection::layoutTriggerControls(juce::Rectangle<int> bounds, int y)
+{
+    using namespace SectionLayout;
+
+    if (!presenter_->isTriggeredMode())
+        return y;
+
+    int const labelWidth = 40;
+    int const controlX = bounds.getX() + labelWidth + SPACING_MEDIUM;
+    int const controlWidth = std::max(0, bounds.getWidth() - labelWidth - SPACING_MEDIUM);
+
+    triggerEdgeLabel_->setBounds(bounds.getX(), y, labelWidth, ROW_HEIGHT);
+    triggerEdgeToggle_->setBounds(controlX, y, controlWidth, ROW_HEIGHT);
+    y += ROW_HEIGHT + SPACING_LARGE;
+
+    triggerLevelLabel_->setBounds(bounds.getX(), y, labelWidth, ROW_HEIGHT);
+    triggerLevelField_->setBounds(controlX, y, controlWidth, ROW_HEIGHT);
+    y += ROW_HEIGHT + SPACING_LARGE;
+
+    return y;
 }
 
 void TimingSidebarSection::onThemeChanged(const ColorTheme& newTheme)
@@ -290,6 +350,8 @@ void TimingSidebarSection::onThemeChanged(const ColorTheme& newTheme)
 
     // Waveform mode label
     waveformModeLabel_->setColour(juce::Label::textColourId, newTheme.textPrimary);
+    triggerEdgeLabel_->setColour(juce::Label::textColourId, newTheme.textPrimary);
+    triggerLevelLabel_->setColour(juce::Label::textColourId, newTheme.textPrimary);
 
     // MELODIC mode labels
     bpmLabel_->setColour(juce::Label::textColourId, newTheme.textPrimary);
@@ -302,6 +364,13 @@ void TimingSidebarSection::onThemeChanged(const ColorTheme& newTheme)
 
 void TimingSidebarSection::updateModeVisibility()
 {
+    // Triggered waveform mode controls
+    const bool triggered = presenter_->isTriggeredMode();
+    triggerEdgeLabel_->setVisible(triggered);
+    triggerEdgeToggle_->setVisible(triggered);
+    triggerLevelLabel_->setVisible(triggered);
+    triggerLevelField_->setVisible(triggered);
+
     // TIME mode controls
     timeIntervalField_->setVisible(presenter_->isTimeMode());
 
@@ -323,8 +392,10 @@ void TimingSidebarSection::updateModeVisibility()
 
 void TimingSidebarSection::updateUi()
 {
-    modeToggle_->setSelectedId(static_cast<int>(presenter_->getTimingMode()));
+    modeToggle_->setSelectedId(static_cast<int>(presenter_->getTimingMode()), juce::dontSendNotification);
     waveformModeSelector_->setSelectedIndex(static_cast<int>(presenter_->getWaveformMode()), false);
+    triggerEdgeToggle_->setSelectedId(static_cast<int>(presenter_->getTriggerEdge()), juce::dontSendNotification);
+    triggerLevelField_->setNumericValue(presenter_->getTriggerLevel(), false);
 
     timeIntervalField_->setNumericValue(presenter_->getTimeIntervalMs(), false);
 
@@ -357,6 +428,10 @@ void TimingSidebarSection::setWaveformMode(WaveformMode mode) { presenter_->setW
 
 void TimingSidebarSection::setHostBPM(float bpm) { presenter_->setHostBPM(bpm); }
 
+void TimingSidebarSection::setTriggerEdge(TriggerEdge edge) { presenter_->setTriggerEdge(edge); }
+
+void TimingSidebarSection::setTriggerLevel(float level) { presenter_->setTriggerLevel(level); }
+
 void TimingSidebarSection::setInternalBPM(float bpm) { presenter_->setInternalBPM(bpm); }
 
 void TimingSidebarSection::setSyncStatus(bool synced) { presenter_->setSyncStatus(synced); }
@@ -373,6 +448,10 @@ WaveformMode TimingSidebarSection::getWaveformMode() const { return presenter_->
 
 float TimingSidebarSection::getInternalBPM() const { return presenter_->getInternalBPM(); }
 
+TriggerEdge TimingSidebarSection::getTriggerEdge() const { return presenter_->getTriggerEdge(); }
+
+float TimingSidebarSection::getTriggerLevel() const { return presenter_->getTriggerLevel(); }
+
 void TimingSidebarSection::addListener(Listener* listener) { listeners_.add(listener); }
 
 void TimingSidebarSection::removeListener(Listener* listener) { listeners_.remove(listener); }
@@ -384,6 +463,9 @@ int TimingSidebarSection::getPreferredHeight() const
     int height = SECTION_PADDING * 2;     // Top and bottom padding
     height += ROW_HEIGHT + SPACING_LARGE; // Mode toggle (TIME/MELODIC)
     height += ROW_HEIGHT + SPACING_LARGE; // Waveform mode dropdown
+
+    if (presenter_->isTriggeredMode())
+        height += 2 * (ROW_HEIGHT + SPACING_LARGE); // Trigger edge + level rows
 
     if (presenter_->isTimeMode())
     {

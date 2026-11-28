@@ -9,6 +9,7 @@
 #include "core/MultiScoperState.h"
 #include "core/Oscillator.h"
 #include "core/SharedCaptureBuffer.h"
+#include "core/SourceActivity.h"
 #include "ui/controllers/OscillatorPanelController.h"
 
 #include "plugin/PluginEditor.h"
@@ -24,10 +25,10 @@ namespace multiscoper
 
 void SourceHandler::handleGetSources(const httplib::Request& /*req*/, httplib::Response& res)
 {
-    auto result = runOnMessageThread([]() -> nlohmann::json {
+    auto const result = runOnMessageThread([]() -> nlohmann::json {
         nlohmann::json response;
-        auto& registry = PluginFactory::getInstance().getInstanceRegistry();
-        auto sources = registry.getAllSources();
+        auto const& registry = PluginFactory::getInstance().getInstanceRegistry();
+        auto const sources = registry.getAllSources();
 
         nlohmann::json sourceList = nlohmann::json::array();
         for (const auto& source : sources)
@@ -37,7 +38,7 @@ void SourceHandler::handleGetSources(const httplib::Request& /*req*/, httplib::R
             srcInfo["name"] = source.name.toStdString();
             srcInfo["channelCount"] = source.channelCount;
             srcInfo["sampleRate"] = source.sampleRate;
-            srcInfo["active"] = source.active;
+            srcInfo["activity"] = toString(measureSourceActivity(source)).toStdString();
             srcInfo["hasBuffer"] = !source.buffer.expired();
             sourceList.push_back(srcInfo);
         }
@@ -55,19 +56,19 @@ void SourceHandler::handleAddSource(const httplib::Request& req, httplib::Respon
 {
     try
     {
-        auto body = nlohmann::json::parse(req.body.empty() ? "{}" : req.body);
+        auto const body = nlohmann::json::parse(req.body.empty() ? "{}" : req.body);
         std::string const name = body.value("name", "Test Track");
         int const channelCount = body.value("channelCount", 2);
         double const sampleRate = body.value("sampleRate", 44100.0);
         std::string const trackId = body.value("trackId", juce::Uuid().toString().toStdString());
 
         // NOLINTNEXTLINE(bugprone-exception-escape)
-        auto result = runOnMessageThread([this, name, channelCount, sampleRate, trackId]() -> nlohmann::json {
+        auto const result = runOnMessageThread([this, name, channelCount, sampleRate, trackId]() -> nlohmann::json {
             nlohmann::json response;
             auto& registry = PluginFactory::getInstance().getInstanceRegistry();
 
             // Create a new capture buffer for this source
-            auto captureBuffer = std::make_shared<SharedCaptureBuffer>();
+            auto const captureBuffer = std::make_shared<SharedCaptureBuffer>();
 
             // Register the source
             SourceId const sourceId = registry.registerInstance(juce::String(trackId), captureBuffer,
@@ -98,7 +99,7 @@ void SourceHandler::handleRemoveSource(const httplib::Request& req, httplib::Res
 {
     try
     {
-        auto body = nlohmann::json::parse(req.body.empty() ? "{}" : req.body);
+        auto const body = nlohmann::json::parse(req.body.empty() ? "{}" : req.body);
         std::string const sourceIdStr = body.value("sourceId", "");
 
         if (sourceIdStr.empty())
@@ -108,7 +109,7 @@ void SourceHandler::handleRemoveSource(const httplib::Request& req, httplib::Res
         }
 
         // NOLINTNEXTLINE(bugprone-exception-escape)
-        auto result = runOnMessageThread([this, sourceIdStr]() -> nlohmann::json {
+        auto const result = runOnMessageThread([this, sourceIdStr]() -> nlohmann::json {
             nlohmann::json response;
             auto& registry = PluginFactory::getInstance().getInstanceRegistry();
             SourceId sourceId;
@@ -142,7 +143,7 @@ nlohmann::json SourceHandler::assignSourceOnMessageThread(const std::string& osc
     auto& state = editor_.getProcessor().getState();
     auto oscillators = state.getOscillators();
 
-    auto targetOscId = resolveOscillatorId(oscillatorId, oscillatorIndex, oscillators);
+    auto const targetOscId = resolveOscillatorId(oscillatorId, oscillatorIndex, oscillators);
     if (!targetOscId.isValid())
     {
         response["error"] = "Invalid oscillator index";
@@ -159,8 +160,8 @@ nlohmann::json SourceHandler::assignSourceOnMessageThread(const std::string& osc
         osc.setSourceId(newSourceId);
         state.updateOscillator(osc);
 
-        auto& registry = PluginFactory::getInstance().getInstanceRegistry();
-        auto buffer = registry.getCaptureBuffer(newSourceId);
+        auto const& registry = PluginFactory::getInstance().getInstanceRegistry();
+        auto const buffer = registry.getCaptureBuffer(newSourceId);
 
         if (auto* controller = editor_.getOscillatorPanelController())
             controller->updateOscillatorSource(targetOscId, newSourceId);
@@ -179,7 +180,7 @@ void SourceHandler::handleAssignSource(const httplib::Request& req, httplib::Res
 {
     try
     {
-        auto body = nlohmann::json::parse(req.body);
+        auto const body = nlohmann::json::parse(req.body);
         std::string const oscillatorId = body.value("oscillatorId", "");
         std::string const sourceId = body.value("sourceId", "");
         int const oscillatorIndex = body.value("oscillatorIndex", -1);
@@ -191,7 +192,7 @@ void SourceHandler::handleAssignSource(const httplib::Request& req, httplib::Res
         }
 
         // NOLINTNEXTLINE(bugprone-exception-escape)
-        auto result = runOnMessageThread([this, oscillatorId, sourceId, oscillatorIndex]() {
+        auto const result = runOnMessageThread([this, oscillatorId, sourceId, oscillatorIndex] {
             return assignSourceOnMessageThread(oscillatorId, sourceId, oscillatorIndex);
         });
         sendJson(res, result, result.contains("error") ? 400 : 200);
@@ -208,14 +209,14 @@ nlohmann::json SourceHandler::injectSourceDataOnMessageThread(const std::string&
 {
     nlohmann::json response;
 
-    auto& registry = PluginFactory::getInstance().getInstanceRegistry();
+    auto const& registry = PluginFactory::getInstance().getInstanceRegistry();
     SourceId srcId;
     srcId.id = juce::String(sourceId);
     auto captureBuffer = registry.getCaptureBuffer(srcId);
 
     if (!captureBuffer)
     {
-        auto it = testSourceBuffers_.find(sourceId);
+        auto const it = testSourceBuffers_.find(sourceId);
         if (it != testSourceBuffers_.end())
             captureBuffer = it->second;
     }
@@ -229,13 +230,13 @@ nlohmann::json SourceHandler::injectSourceDataOnMessageThread(const std::string&
     juce::AudioBuffer<float> testBuffer(2, numSamples);
     generateTestWaveform(testBuffer, waveformType, frequency, amplitude, sampleRate);
 
-    auto metadata = makeTestMetadata(sampleRate, numSamples);
+    auto const metadata = makeTestMetadata(sampleRate, numSamples);
 
-    if (auto decBuffer = std::dynamic_pointer_cast<DecimatingCaptureBuffer>(captureBuffer))
+    if (auto const decBuffer = std::dynamic_pointer_cast<DecimatingCaptureBuffer>(captureBuffer))
     {
         decBuffer->write(testBuffer, metadata);
     }
-    else if (auto sharedBuffer = std::dynamic_pointer_cast<SharedCaptureBuffer>(captureBuffer))
+    else if (auto const sharedBuffer = std::dynamic_pointer_cast<SharedCaptureBuffer>(captureBuffer))
     {
         sharedBuffer->write(testBuffer, metadata, false);
     }
@@ -260,7 +261,7 @@ void SourceHandler::handleInjectSourceData(const httplib::Request& req, httplib:
 {
     try
     {
-        auto body = nlohmann::json::parse(req.body);
+        auto const body = nlohmann::json::parse(req.body);
         std::string const sourceId = body.value("sourceId", "");
         std::string const waveformType = body.value("type", "sine");
         float const frequency = body.value("frequency", 440.0f);
@@ -281,8 +282,8 @@ void SourceHandler::handleInjectSourceData(const httplib::Request& req, httplib:
             return;
         }
 
-        auto result = runOnMessageThread([this, sourceId, waveformType, frequency, amplitude, numSamples,
-                                          sampleRate]() { // NOLINT(bugprone-exception-escape)
+        auto const result = runOnMessageThread([this, sourceId, waveformType, frequency, amplitude, numSamples,
+                                                sampleRate] { // NOLINT(bugprone-exception-escape)
             return injectSourceDataOnMessageThread(sourceId, waveformType, frequency, amplitude, numSamples,
                                                    sampleRate);
         });

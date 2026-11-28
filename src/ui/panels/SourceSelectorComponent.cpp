@@ -40,7 +40,7 @@ void SourceSelectorComponent::paint(juce::Graphics& g)
     bounds = bounds.reduced(8, 4);
 
     // Dropdown arrow (right)
-    auto arrowBounds = bounds.removeFromRight(16);
+    auto const arrowBounds = bounds.removeFromRight(16);
     g.setColour(theme.textSecondary);
     juce::Path arrow;
     float const arrowX = arrowBounds.getCentreX();
@@ -53,7 +53,7 @@ void SourceSelectorComponent::paint(juce::Graphics& g)
     // Channel badge if source selected
     if (selectedSourceId_.isValid() && channelCount_ > 0)
     {
-        auto badgeBounds = bounds.removeFromRight(50);
+        auto const badgeBounds = bounds.removeFromRight(50);
         juce::String const badgeText = channelCount_ == 2 ? "Stereo" : "Mono";
         juce::Colour const badgeColor = channelCount_ == 2 ? theme.controlActive : theme.textSecondary;
 
@@ -97,7 +97,7 @@ void SourceSelectorComponent::showPopup()
     juce::Component::SafePointer<SourceSelectorComponent> const safeThis(this);
 
     // Capture raw popup pointer for CallOutBox dismissal (safe: popup lives inside the CallOutBox)
-    auto* popupPtr = popup.get();
+    auto const* popupPtr = popup.get();
 
     popup->onSourceSelected = [safeThis, popupPtr](const SourceId& id) {
         if (safeThis != nullptr)
@@ -110,7 +110,7 @@ void SourceSelectorComponent::showPopup()
             callout->dismiss();
     };
 
-    popup->onDisconnect = [safeThis, popupPtr]() {
+    popup->onDisconnect = [safeThis, popupPtr] {
         if (safeThis != nullptr)
         {
             safeThis->setSelectedSourceId(SourceId::noSource());
@@ -140,7 +140,7 @@ void SourceSelectorComponent::updateDisplayText()
         return;
     }
 
-    auto sources = instanceRegistry_.getAllSources();
+    auto const sources = instanceRegistry_.getAllSources();
     for (const auto& source : sources)
     {
         if (source.sourceId == selectedSourceId_)
@@ -165,7 +165,7 @@ void SourceSelectorComponent::refreshSources()
 void SourceSelectorComponent::sourceAdded(const SourceId& /*sourceId*/)
 {
     juce::Component::SafePointer<SourceSelectorComponent> const safeThis(this);
-    juce::MessageManager::callAsync([safeThis]() {
+    juce::MessageManager::callAsync([safeThis] {
         if (safeThis != nullptr)
             safeThis->refreshSources();
     });
@@ -174,7 +174,7 @@ void SourceSelectorComponent::sourceAdded(const SourceId& /*sourceId*/)
 void SourceSelectorComponent::sourceRemoved(const SourceId& /*sourceId*/)
 {
     juce::Component::SafePointer<SourceSelectorComponent> const safeThis(this);
-    juce::MessageManager::callAsync([safeThis]() {
+    juce::MessageManager::callAsync([safeThis] {
         if (safeThis != nullptr)
             safeThis->refreshSources();
     });
@@ -183,7 +183,7 @@ void SourceSelectorComponent::sourceRemoved(const SourceId& /*sourceId*/)
 void SourceSelectorComponent::sourceUpdated(const SourceId& /*sourceId*/)
 {
     juce::Component::SafePointer<SourceSelectorComponent> const safeThis(this);
-    juce::MessageManager::callAsync([safeThis]() {
+    juce::MessageManager::callAsync([safeThis] {
         if (safeThis != nullptr)
             safeThis->refreshSources();
     });

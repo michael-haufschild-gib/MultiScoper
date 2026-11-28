@@ -32,7 +32,7 @@ MultiScoperAccordionSection* MultiScoperAccordion::addSection(const juce::String
         if (currentIndex >= 0)
             handleSectionExpanded(currentIndex, expanded);
     };
-    section->onHeightChanged = [this]() { updateContentHeight(); };
+    section->onHeightChanged = [this] { updateContentHeight(); };
 
     addAndMakeVisible(*section);
     sections_.push_back(std::move(section));
@@ -172,7 +172,7 @@ void MultiScoperAccordion::handleSectionExpanded(int index, bool expanded)
 
 void MultiScoperAccordion::layoutSections()
 {
-    auto bounds = getLocalBounds();
+    auto const bounds = getLocalBounds();
     int y = 0;
 
     for (const auto& section : sections_)

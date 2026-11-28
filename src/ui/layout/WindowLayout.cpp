@@ -12,35 +12,6 @@ namespace multiscoper
 
 WindowLayout::WindowLayout() {}
 
-WindowLayout::WindowLayout(const juce::ValueTree& state) : WindowLayout() { fromValueTree(state); }
-
-juce::ValueTree WindowLayout::toValueTree() const
-{
-    juce::ValueTree tree(WindowLayoutIds::WindowLayout);
-    tree.setProperty(WindowLayoutIds::WindowWidth, windowWidth_, nullptr);
-    tree.setProperty(WindowLayoutIds::WindowHeight, windowHeight_, nullptr);
-    tree.setProperty(WindowLayoutIds::SidebarWidth, sidebarWidth_, nullptr);
-    tree.setProperty(WindowLayoutIds::SidebarCollapsed, sidebarCollapsed_, nullptr);
-    return tree;
-}
-
-void WindowLayout::fromValueTree(const juce::ValueTree& state)
-{
-    if (!state.isValid() || state.getType() != WindowLayoutIds::WindowLayout)
-        return;
-
-    windowWidth_ = state.getProperty(WindowLayoutIds::WindowWidth, DEFAULT_WINDOW_WIDTH);
-    windowHeight_ = state.getProperty(WindowLayoutIds::WindowHeight, DEFAULT_WINDOW_HEIGHT);
-    sidebarWidth_ = state.getProperty(WindowLayoutIds::SidebarWidth, DEFAULT_SIDEBAR_WIDTH);
-    sidebarCollapsed_ = state.getProperty(WindowLayoutIds::SidebarCollapsed, false);
-
-    // Validate loaded values
-    windowWidth_ = juce::jlimit(MIN_WINDOW_WIDTH, MAX_WINDOW_WIDTH, windowWidth_);
-    windowHeight_ = juce::jlimit(MIN_WINDOW_HEIGHT, MAX_WINDOW_HEIGHT, windowHeight_);
-    sidebarWidth_ = juce::jlimit(MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH, sidebarWidth_);
-    sidebarWidth_ = clampSidebarWidth(sidebarWidth_);
-}
-
 void WindowLayout::setWindowWidth(int width)
 {
     width = juce::jlimit(MIN_WINDOW_WIDTH, MAX_WINDOW_WIDTH, width);

@@ -9,24 +9,22 @@
 #include "ui/theme/ThemeManager.h"
 #include "ui/theme/Typography.h"
 
+#include <cmath>
+#include <utility>
+#include <vector>
+
 namespace multiscoper
 {
 
 namespace
 {
-// Single source of truth for the header-tint alpha. The same factor is used
-// by PaneHeader::paint() (background fill) and by paintOscillatorBadge() when
-// computing a contrast-safe text colour over that same tinted background —
-// if the two drifted apart the processing-mode badge would regress on
-// borderline themes.
+// The header's tint over the pane background (PaneHeader::paint()).
 constexpr float kHeaderTintAlpha = 0.08f;
 
 // Keep in lockstep with PaneComponent's PANE_CORNER_RADIUS. Square corners
 // per design.
 constexpr float kPaneCornerRadius = 0.0f;
 } // namespace
-
-// pill text colour comes from ColorTheme::pickContrastingText.
 
 PaneHeader::PaneHeader(IThemeService& themeService) : themeService_(themeService) { setupComponents(); }
 
@@ -39,7 +37,7 @@ void PaneHeader::setupComponents()
     nameLabel_->setFont(Typography::smallBold());
     nameLabel_->setTextJustification(juce::Justification::centredLeft);
     nameLabel_->onTextChanged = [this](const juce::String& newName) {
-        // Pill placement depends on rendered width of the name — re-flow.
+        // The legend starts where the name ends — re-flow.
         resized();
         repaint();
         if (onNameChanged)
@@ -61,7 +59,7 @@ void PaneHeader::setupComponents()
     closeButton_->setIconPath(ListItemIcons::createCloseIcon(14.0f));
     closeButton_->setIconPadding(7.0f); // +2px icon vs SPACING_SM default
     closeButton_->setTooltip("Close pane");
-    closeButton_->onClick = [this]() {
+    closeButton_->onClick = [this] {
         if (onCloseRequested)
             onCloseRequested();
     };
@@ -81,37 +79,96 @@ void PaneHeader::paintDragHandle(juce::Graphics& g, const juce::Rectangle<int>& 
     }
 }
 
-void PaneHeader::paintOscillatorBadge(juce::Graphics& g, juce::Rectangle<int>& bounds, const ColorTheme& theme)
+namespace
 {
-    if (!primaryOscillator_.has_value())
-        return;
+constexpr int kLegendDot = 7;       // Colour dot diameter
+constexpr int kLegendDotGap = 4;    // Dot to name
+constexpr int kLegendModeGap = 4;   // Name to mode
+constexpr int kLegendGap = 12;      // Between entries
+constexpr int kLegendMaxName = 140; // Longer names are cut with an ellipsis
 
-    auto mode = primaryOscillator_->getProcessingMode();
-    juce::Colour const modeColor = primaryOscillator_->getColour();
+int textWidth(const juce::Font& font, const juce::String& text)
+{
+    return static_cast<int>(std::ceil(juce::GlyphArrangement::getStringWidth(font, text)));
+}
 
-    auto badgeBounds = bounds.removeFromLeft(BADGE_WIDTH).toFloat();
-    constexpr float kBgAlpha = 0.2f;
-    g.setColour(modeColor.withAlpha(kBgAlpha));
-    g.fillRect(badgeBounds.reduced(2, 4));
+int nameWidth(const PaneHeader::LegendEntry& entry)
+{
+    return juce::jmin(kLegendMaxName, textWidth(Typography::smallBold(), entry.name));
+}
 
-    // Theme-aware text: composite the badge tint over the *actual* header
-    // background (tinted by textPrimary @ 0.08 in paint()), not the raw
-    // backgroundPane. Using backgroundPane picks the wrong foreground on
-    // borderline themes where the header tint flips local contrast.
-    auto const headerBg =
-        ColorTheme::compositeOnBackground(theme.textPrimary.withAlpha(kHeaderTintAlpha), theme.backgroundPane);
-    auto const badgeBg = ColorTheme::compositeOnBackground(modeColor.withAlpha(kBgAlpha), headerBg);
-    g.setColour(ColorTheme::pickContrastingText(badgeBg));
-    g.setFont(Typography::smallBold());
-    g.drawText(processingModeToString(mode), badgeBounds.toNearestInt(), juce::Justification::centred);
+int entryWidth(const PaneHeader::LegendEntry& entry)
+{
+    return kLegendDot + kLegendDotGap + nameWidth(entry) + kLegendModeGap +
+           textWidth(Typography::caption(), processingModeLabel(entry.mode));
+}
 
-    if (oscillatorCount_ > 1)
+juce::String moreText(size_t hidden) { return "+" + juce::String(static_cast<int>(hidden)) + " more"; }
+} // namespace
+
+juce::Rectangle<int> PaneHeader::legendArea() const
+{
+    int const left = (nameLabel_ != nullptr ? nameLabel_->getRight() : DRAG_HANDLE_WIDTH) + (2 * PADDING);
+    int const right = (actionBar_ != nullptr ? actionBar_->getX() : getWidth()) - PADDING;
+    return {left, 0, juce::jmax(0, right - left), HEIGHT};
+}
+
+int PaneHeader::getShownLegendCount() const
+{
+    int const available = legendArea().getWidth();
+    int all = 0;
+    for (size_t i = 0; i < legend_.size(); ++i)
+        all += entryWidth(legend_[i]) + (i > 0 ? kLegendGap : 0);
+    if (all <= available)
+        return static_cast<int>(legend_.size());
+
+    // Not all fit: name as many as leave room for "+N more"
+    int used = 0;
+    int shown = 0;
+    for (size_t i = 0; i < legend_.size(); ++i)
     {
-        bounds.removeFromLeft(8);
+        int const width = entryWidth(legend_[i]);
+        if (used + width + kLegendGap + textWidth(Typography::caption(), moreText(legend_.size() - i - 1)) > available)
+            break;
+        used += width + kLegendGap;
+        ++shown;
+    }
+    return shown;
+}
+
+void PaneHeader::paintLegend(juce::Graphics& g, const ColorTheme& theme) const
+{
+    auto area = legendArea();
+    auto const shown = static_cast<size_t>(getShownLegendCount());
+    for (size_t i = 0; i < shown; ++i)
+    {
+        auto const& entry = legend_[i];
+        // A hidden trace stays listed, faded, so its colour can still be matched to its name
+        float const alpha = entry.visible ? 1.0f : 0.4f;
+
+        auto const dot = area.removeFromLeft(kLegendDot).withSizeKeepingCentre(kLegendDot, kLegendDot).toFloat();
+        g.setColour(entry.colour.withMultipliedAlpha(alpha));
+        g.fillEllipse(dot);
+        area.removeFromLeft(kLegendDotGap);
+
+        g.setFont(Typography::smallBold());
+        g.setColour((entry.visible ? theme.textPrimary : theme.textMuted));
+        g.drawText(entry.name, area.removeFromLeft(nameWidth(entry)), juce::Justification::centredLeft, true);
+        area.removeFromLeft(kLegendModeGap);
+
+        auto const mode = processingModeLabel(entry.mode);
+        g.setFont(Typography::caption());
+        g.setColour(theme.textSecondary.withMultipliedAlpha(alpha));
+        g.drawText(mode, area.removeFromLeft(textWidth(Typography::caption(), mode)), juce::Justification::centredLeft,
+                   false);
+        area.removeFromLeft(kLegendGap);
+    }
+
+    if (shown < legend_.size())
+    {
+        g.setFont(Typography::caption());
         g.setColour(theme.textSecondary);
-        // 10pt preserved — non-critical secondary hint, keep size consistent with other badges.
-        g.setFont(Typography::caption().withHeight(10.0f));
-        g.drawText("+" + juce::String(oscillatorCount_ - 1) + " more", bounds, juce::Justification::centredLeft);
+        g.drawText(moreText(legend_.size() - shown), area, juce::Justification::centredLeft, false);
     }
 }
 
@@ -130,17 +187,12 @@ void PaneHeader::paint(juce::Graphics& g)
     g.setColour(theme.textPrimary.withAlpha(kHeaderTintAlpha));
     g.fillPath(headerPath);
 
-    auto bounds = getLocalBounds();
-    auto handleBounds = bounds.removeFromLeft(DRAG_HANDLE_WIDTH);
+    auto const handleBounds = getLocalBounds().removeFromLeft(DRAG_HANDLE_WIDTH);
     g.setColour(theme.textSecondary.withAlpha(0.5f));
     paintDragHandle(g, handleBounds);
 
-    // Place the processing badge immediately after the name label (which is
-    // sized to its actual text width in resized()), with a small gap.
-    int const badgeX =
-        nameLabel_ != nullptr ? nameLabel_->getRight() + PADDING : DRAG_HANDLE_WIDTH + PADDING + NAME_LABEL_WIDTH;
-    bounds.removeFromLeft(badgeX - DRAG_HANDLE_WIDTH);
-    paintOscillatorBadge(g, bounds, theme);
+    // The legend follows the name label (sized to its text in resized())
+    paintLegend(g, theme);
 
     // Bottom hairline — straight line, safe because bottom corners are square.
     g.setColour(theme.textPrimary.withAlpha(0.12f));
@@ -157,14 +209,14 @@ void PaneHeader::resized()
     int const actionBarWidth = actionBar_->getPreferredWidth();
     actionBar_->setBounds(getWidth() - CLOSE_BUTTON_SIZE - 2 - PADDING - actionBarWidth, 0, actionBarWidth, HEIGHT);
 
-    // Name label sized tightly to its rendered text width so the processing
-    // pill drawn next to it snuggles up against the title rather than
-    // floating in mid-header. Capped at NAME_LABEL_WIDTH for very long names.
+    // Name label sized tightly to its rendered text width so the legend
+    // follows the title rather than floating in mid-header. Capped at
+    // NAME_LABEL_WIDTH for very long names.
     int const labelX = DRAG_HANDLE_WIDTH + PADDING;
     juce::GlyphArrangement glyphs;
     glyphs.addLineOfText(Typography::smallBold(), nameLabel_->getText(), 0.0f, 0.0f);
     auto const textWidth = static_cast<int>(std::ceil(glyphs.getBoundingBox(0, -1, true).getWidth())) + 2;
-    int const reservedRight = actionBarWidth + CLOSE_BUTTON_SIZE + BADGE_WIDTH + (PADDING * 4);
+    int const reservedRight = actionBarWidth + CLOSE_BUTTON_SIZE + MIN_LEGEND_WIDTH + (PADDING * 4);
     int labelWidth = juce::jmin(NAME_LABEL_WIDTH, juce::jmax(0, getWidth() - labelX - reservedRight));
     labelWidth = juce::jmin(labelWidth, juce::jmax(0, textWidth));
     nameLabel_->setBounds(labelX, (HEIGHT - nameLabel_->getPreferredHeight()) / 2, labelWidth,
@@ -204,7 +256,7 @@ void PaneHeader::setPaneName(const juce::String& name)
     if (nameLabel_)
     {
         nameLabel_->setText(name, false);
-        // Pill placement depends on the rendered width of the name — re-flow.
+        // The legend starts where the name ends — re-flow.
         resized();
         repaint();
     }
@@ -212,18 +264,18 @@ void PaneHeader::setPaneName(const juce::String& name)
 
 juce::String PaneHeader::getPaneName() const { return nameLabel_ ? nameLabel_->getText() : juce::String(); }
 
-void PaneHeader::setPrimaryOscillator(const Oscillator* oscillator)
+void PaneHeader::setLegend(std::vector<LegendEntry> entries)
 {
-    if (oscillator)
-        primaryOscillator_ = *oscillator; // Copy by value
-    else
-        primaryOscillator_.reset();
-    repaint();
-}
+    if (entries == legend_)
+        return;
+    legend_ = std::move(entries);
 
-void PaneHeader::setOscillatorCount(int count)
-{
-    oscillatorCount_ = count;
+    juce::StringArray lines;
+    for (auto const& entry : legend_)
+        lines.add(entry.name + " - " + processingModeLabel(entry.mode) + (entry.visible ? "" : " (hidden)"));
+    auto const summary = lines.joinIntoString("\n");
+    setTooltip(summary);
+    setDescription(summary); // What a screen reader announces for the header
     repaint();
 }
 

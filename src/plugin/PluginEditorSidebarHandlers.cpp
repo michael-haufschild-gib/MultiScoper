@@ -6,6 +6,7 @@
 #include "ui/controllers/OscillatorPanelController.h"
 #include "ui/managers/DialogManager.h"
 #include "ui/managers/DisplaySettingsManager.h"
+#include "ui/managers/PerformanceMetricsController.h"
 #include "ui/panels/StatusBarComponent.h"
 
 #include "plugin/PluginEditor.h"
@@ -42,9 +43,6 @@ void MultiScoperPluginEditor::onSourcesChanged()
 
     const auto ownSourceId = processor_.getSourceId();
     const bool ownSourceAvailable = ownSourceId.isValid() && sourceIdExists(availableSourceIds, ownSourceId);
-
-    if (sidebar_ != nullptr)
-        sidebar_->refreshSourceList(sources);
 
     auto& state = processor_.getState();
     auto oscillators = state.getOscillators();
@@ -101,6 +99,11 @@ void MultiScoperPluginEditor::onThemeChanged(const ColorTheme& newTheme)
     // widgets (Label/ListBox/AlertWindow/PopupMenu/etc.) update their
     // colour IDs in lockstep with MultiScoper-themed components.
     lookAndFeel_.applyTheme(newTheme);
+
+    // Whatever changed the theme (dropdown, theme editor, another instance, a recall),
+    // the session saves it and the sidebar shows it.
+    processor_.getState().setThemeName(newTheme.name);
+    syncThemeOptions();
 
     repaint();
 
@@ -163,6 +166,12 @@ void MultiScoperPluginEditor::onSidebarCollapsedStateChanged(bool collapsed)
 
 void MultiScoperPluginEditor::sidebarWidthChanged(int newWidth) { onSidebarWidthChanged(newWidth); }
 
+// The width a new instance opens with: the user's, recorded once per drag
+void MultiScoperPluginEditor::sidebarResizeFinished(int width)
+{
+    processor_.getGlobalPreferences().setDefaultSidebarWidth(width);
+}
+
 void MultiScoperPluginEditor::sidebarCollapsedStateChanged(bool collapsed)
 {
     onSidebarCollapsedStateChanged(collapsed);
@@ -200,10 +209,45 @@ void MultiScoperPluginEditor::waveformModeChanged(WaveformMode mode)
             timingEngine.setWaveformTriggerMode(WaveformTriggerMode::Midi);
             timingEngine.setSyncToPlayhead(false);
             break;
+        case WaveformMode::Triggered:
+        {
+            auto const* timingSection = sidebar_ != nullptr ? sidebar_->getTimingSection() : nullptr;
+            const auto edge = timingSection != nullptr ? timingSection->getTriggerEdge() : TriggerEdge::Rising;
+            timingEngine.setWaveformTriggerMode(waveformTriggerModeForEdge(edge));
+            timingEngine.setSyncToPlayhead(false);
+            break;
+        }
     }
+
+    applyDisplayTrigger();
 }
 
 void MultiScoperPluginEditor::bpmChanged(float bpm) { processor_.getTimingEngine().setInternalBPM(bpm); }
+
+void MultiScoperPluginEditor::triggerEdgeChanged(TriggerEdge edge)
+{
+    auto& timingEngine = processor_.getTimingEngine();
+
+    // The edge only takes effect while an edge trigger is active; otherwise the
+    // sidebar keeps it for the next time Triggered is selected.
+    if (edgeForWaveformTriggerMode(timingEngine.getConfig().triggerMode).has_value())
+    {
+        timingEngine.setWaveformTriggerMode(waveformTriggerModeForEdge(edge));
+        applyDisplayTrigger();
+    }
+}
+
+void MultiScoperPluginEditor::triggerLevelChanged(float level)
+{
+    processor_.getTimingEngine().setTriggerThreshold(level);
+    applyDisplayTrigger();
+}
+
+void MultiScoperPluginEditor::applyDisplayTrigger()
+{
+    if (displaySettingsManager_)
+        displaySettingsManager_->setTriggerForAll(processor_.getTimingEngine().getDisplayTrigger());
+}
 
 void MultiScoperPluginEditor::gainChanged(float dB)
 {
@@ -235,6 +279,7 @@ void MultiScoperPluginEditor::layoutChanged(int columnCount)
 {
     const int normalizedColumns = juce::jlimit(1, 3, columnCount);
     processor_.getState().setColumnLayout(static_cast<ColumnLayout>(normalizedColumns));
+    processor_.getGlobalPreferences().setDefaultColumnLayout(normalizedColumns); // What a new instance opens with
     resized();
 }
 
@@ -244,7 +289,60 @@ void MultiScoperPluginEditor::themeChanged(const juce::String& themeName)
     processor_.getThemeService().setCurrentTheme(themeName);
 }
 
+void MultiScoperPluginEditor::themeEditorRequested()
+{
+    // Themes created or renamed in the editor must appear in the dropdown afterwards
+    if (dialogManager_ != nullptr)
+        dialogManager_->showThemeEditor([this] { syncThemeOptions(); });
+}
+
 void MultiScoperPluginEditor::gpuRenderingChanged(bool enabled) { setGpuRenderingEnabled(enabled); }
+
+// User preferences: every open editor follows through globalPreferencesChanged()
+void MultiScoperPluginEditor::statusBarChanged(bool shown)
+{
+    processor_.getGlobalPreferences().setShowStatusBar(shown);
+}
+
+void MultiScoperPluginEditor::tooltipsChanged(bool enabled)
+{
+    processor_.getGlobalPreferences().setTooltipsEnabled(enabled);
+}
+
+void MultiScoperPluginEditor::globalPreferencesChanged() { applyInterfacePreferences(); }
+
+void MultiScoperPluginEditor::applyInterfacePreferences()
+{
+    auto const& preferences = processor_.getGlobalPreferences();
+    bool const tooltips = preferences.getTooltipsEnabled();
+    if (!tooltips)
+        tooltipWindow_.reset();
+    else if (tooltipWindow_ == nullptr)
+        tooltipWindow_ = std::make_unique<juce::TooltipWindow>(this);
+
+    bool const statusBar = preferences.getShowStatusBar();
+    if (statusBar_ != nullptr && statusBar_->isVisible() != statusBar)
+    {
+        statusBar_->setVisible(statusBar);
+        // Measuring paused while the bar was hidden: start the readouts afresh
+        if (statusBar && metricsController_ != nullptr)
+            metricsController_->restartReadings();
+        resized(); // The panes take the bar's height, or give it back
+    }
+
+    if (auto* options = sidebar_ != nullptr ? sidebar_->getOptionsSection() : nullptr)
+    {
+        options->setStatusBarShown(statusBar);
+        options->setTooltipsEnabled(tooltips);
+    }
+}
+
+bool MultiScoperPluginEditor::isStatusBarShown() const { return statusBar_ != nullptr && statusBar_->isVisible(); }
+
+juce::Rectangle<int> MultiScoperPluginEditor::getPaneArea() const
+{
+    return viewport_ != nullptr ? viewport_->getBounds() : juce::Rectangle<int>{};
+}
 
 void MultiScoperPluginEditor::qualityPresetChanged(QualityPreset preset)
 {
@@ -307,82 +405,6 @@ void MultiScoperPluginEditor::updateTimingSidebarHostBpm(float bpm)
 
     if (auto* timingSection = sidebar_->getTimingSection())
         timingSection->setHostBPM(bpm);
-}
-
-void MultiScoperPluginEditor::setShowGridForAllPanes(bool enabled)
-{
-    if (displaySettingsManager_ != nullptr)
-        displaySettingsManager_->setShowGridForAll(enabled);
-}
-
-void MultiScoperPluginEditor::setGridConfigForAllPanes(const GridConfiguration& config)
-{
-    if (displaySettingsManager_ != nullptr)
-        displaySettingsManager_->setGridConfigForAll(config);
-    // Timing/grid changes affect the time axis and grid line placement
-    // irrespective of audio activity; force one repaint so the new config
-    // is visible immediately even when input is silent.
-    if (renderCoordinator_ != nullptr)
-        renderCoordinator_->forceRepaint();
-}
-
-void MultiScoperPluginEditor::setAutoScaleForAllPanes(bool enabled)
-{
-    if (displaySettingsManager_ != nullptr)
-        displaySettingsManager_->setAutoScaleForAll(enabled);
-}
-
-void MultiScoperPluginEditor::setGainDbForAllPanes(float dB)
-{
-    if (displaySettingsManager_ != nullptr)
-        displaySettingsManager_->setGainDbForAll(dB);
-}
-
-void MultiScoperPluginEditor::setDisplaySamplesForAllPanes(int samples)
-{
-    if (displaySettingsManager_ != nullptr)
-        displaySettingsManager_->setDisplaySamplesForAll(samples);
-    // Time-interval / sync changes scale the visible window — repaint so
-    // the new display length is rendered even before audio resumes.
-    if (renderCoordinator_ != nullptr)
-        renderCoordinator_->forceRepaint();
-}
-
-void MultiScoperPluginEditor::setSampleRateForAllPanes(int sampleRate)
-{
-    if (displaySettingsManager_ != nullptr)
-        displaySettingsManager_->setSampleRateForAll(sampleRate);
-}
-
-void MultiScoperPluginEditor::setGpuRenderingEnabled(bool enabled)
-{
-    if (renderCoordinator_ != nullptr)
-        renderCoordinator_->setGpuRenderingEnabled(enabled);
-
-    if (sidebar_ != nullptr && sidebar_->getOptionsSection() != nullptr)
-        sidebar_->getOptionsSection()->setGpuRenderingEnabled(enabled);
-
-    processor_.getState().setGpuRenderingEnabled(enabled);
-
-    if (oscillatorPanelController_ != nullptr)
-        oscillatorPanelController_->refreshPanels();
-}
-
-const std::vector<std::unique_ptr<PaneComponent>>& MultiScoperPluginEditor::getPaneComponents() const
-{
-    static const std::vector<std::unique_ptr<PaneComponent>> empty;
-    if (oscillatorPanelController_ == nullptr)
-        return empty;
-    return oscillatorPanelController_->getPaneComponents();
-}
-
-void MultiScoperPluginEditor::refreshPanels()
-{
-    // OscillatorPanelController::refreshPanels() is the authoritative path
-    // and already forces a GL repaint at its tail — no need to duplicate
-    // the forceRepaint() here.
-    if (oscillatorPanelController_ != nullptr)
-        oscillatorPanelController_->refreshPanels();
 }
 
 } // namespace multiscoper

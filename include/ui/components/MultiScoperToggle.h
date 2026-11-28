@@ -33,11 +33,12 @@ namespace multiscoper
  */
 class MultiScoperToggle
     : public ThemedComponent
+    , public juce::SettableTooltipClient
     , public TestIdSupport
     , private juce::Timer
 {
 public:
-    MultiScoperToggle(IThemeService& themeService);
+    explicit MultiScoperToggle(IThemeService& themeService);
     MultiScoperToggle(IThemeService& themeService, const juce::String& label);
     MultiScoperToggle(IThemeService& themeService, const juce::String& label, const juce::String& testId);
     ~MultiScoperToggle() override;

@@ -16,7 +16,7 @@
 
 #include <functional>
 #include <memory>
-#include <optional>
+#include <vector>
 
 namespace multiscoper
 {
@@ -27,12 +27,13 @@ namespace multiscoper
  * Contains:
  * - Drag handle (painted, for initiating pane drag)
  * - Title (InlineEditLabel for editable name)
- * - Processing badge (shows mode of primary oscillator)
+ * - Legend: each trace's colour, name and processing mode, as many as fit, then "+N more"
  * - Action bar (stats toggle, etc.)
  * - Close button
  */
 class PaneHeader
     : public juce::Component
+    , public juce::SettableTooltipClient
     , public TestIdSupport
 {
 public:
@@ -50,9 +51,23 @@ public:
     void setPaneName(const juce::String& name);
     juce::String getPaneName() const;
 
-    // Badge info
-    void setPrimaryOscillator(const Oscillator* oscillator);
-    void setOscillatorCount(int count);
+    /// One trace in the pane's legend.
+    struct LegendEntry
+    {
+        juce::String name;
+        juce::Colour colour;
+        ProcessingMode mode = ProcessingMode::FullStereo;
+        bool visible = true;
+
+        bool operator==(const LegendEntry&) const = default;
+    };
+
+    /// The pane's traces in drawing order. The header names as many as fit and counts the
+    /// rest; its tooltip lists them all.
+    void setLegend(std::vector<LegendEntry> entries);
+    [[nodiscard]] const std::vector<LegendEntry>& getLegend() const { return legend_; }
+    /// How many legend entries the header names at its current width.
+    [[nodiscard]] int getShownLegendCount() const;
 
     // Callbacks
     std::function<void(const juce::String& newName)> onNameChanged;
@@ -72,7 +87,9 @@ public:
 private:
     void setupComponents();
     void paintDragHandle(juce::Graphics& g, const juce::Rectangle<int>& handleBounds);
-    void paintOscillatorBadge(juce::Graphics& g, juce::Rectangle<int>& bounds, const ColorTheme& theme);
+    void paintLegend(juce::Graphics& g, const ColorTheme& theme) const;
+    /// Where the legend may draw: after the pane's name, before the action bar.
+    [[nodiscard]] juce::Rectangle<int> legendArea() const;
 
     IThemeService& themeService_;
 
@@ -81,9 +98,7 @@ private:
     std::unique_ptr<PaneActionBar> actionBar_;
     std::unique_ptr<MultiScoperButton> closeButton_;
 
-    // Badge data - stored by value to avoid dangling pointer when vector reallocates
-    std::optional<Oscillator> primaryOscillator_;
-    int oscillatorCount_ = 0;
+    std::vector<LegendEntry> legend_;
 
     // Drag state
     juce::Point<int> dragStartPos_;
@@ -98,7 +113,7 @@ private:
     static constexpr int NAME_LABEL_WIDTH = 120;
     static constexpr int CLOSE_BUTTON_SIZE = 20;
     static constexpr int PADDING = 4;
-    static constexpr int BADGE_WIDTH = 100;
+    static constexpr int MIN_LEGEND_WIDTH = 100; // Kept free for the legend when sizing the name
     static constexpr int DRAG_START_THRESHOLD_PX = 5;
 
     // TestIdSupport

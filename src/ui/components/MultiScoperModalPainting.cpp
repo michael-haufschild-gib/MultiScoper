@@ -37,8 +37,8 @@ void MultiScoperModal::paintModal(juce::Graphics& g, juce::Rectangle<int> bounds
     const auto& glass = getSurface();
 
     // Apply scale transform around the center of the modal bounds
-    auto scaledBounds = bounds.toFloat().withSizeKeepingCentre(static_cast<float>(bounds.getWidth()) * scale,
-                                                               static_cast<float>(bounds.getHeight()) * scale);
+    auto const scaledBounds = bounds.toFloat().withSizeKeepingCentre(static_cast<float>(bounds.getWidth()) * scale,
+                                                                     static_cast<float>(bounds.getHeight()) * scale);
 
     // Save graphics state for transform
     juce::Graphics::ScopedSaveState const saveState(g);
@@ -66,7 +66,7 @@ void MultiScoperModal::paintTitleBar(juce::Graphics& g, juce::Rectangle<int> bou
     // Flat titlebar: a slightly raised surface layer above the modal body,
     // separated by a 1px hairline. No gradient, no tinted overlay.
     // Animation alpha is honoured via withMultipliedAlpha so fade-in is clean.
-    auto raisedBg = getTheme().backgroundRaised.withMultipliedAlpha(alpha);
+    auto const raisedBg = getTheme().backgroundRaised.withMultipliedAlpha(alpha);
     g.setColour(raisedBg);
     g.fillRect(bounds.reduced(1, 0).withBottom(bounds.getBottom()));
 
@@ -81,7 +81,7 @@ void MultiScoperModal::paintTitleBar(juce::Graphics& g, juce::Rectangle<int> bou
 
     if (showCloseButton_)
     {
-        auto closeBounds = getCloseButtonBounds().toFloat();
+        auto const closeBounds = getCloseButtonBounds().toFloat();
 
         float const hoverAlpha = closeHoverSpring_.position;
         if (hoverAlpha > 0.01f)
@@ -97,12 +97,12 @@ void MultiScoperModal::paintTitleBar(juce::Graphics& g, juce::Rectangle<int> bou
         // tracked separately for the close icon (it isn't a real Component),
         // so a focus indicator here would either be wrong or redundant.
 
-        auto iconColor = getTheme().textSecondary.interpolatedWith(getTheme().textPrimary, hoverAlpha);
+        auto const iconColor = getTheme().textSecondary.interpolatedWith(getTheme().textPrimary, hoverAlpha);
         g.setColour(iconColor.withAlpha(alpha));
         float const iconSize = 14.0f;
         auto iconPath = ListItemIcons::createCloseIcon(iconSize);
 
-        auto iconBounds = iconPath.getBounds();
+        auto const iconBounds = iconPath.getBounds();
         float const offsetX = closeBounds.getCentreX() - iconBounds.getCentreX();
         float const offsetY = closeBounds.getCentreY() - iconBounds.getCentreY();
         iconPath.applyTransform(juce::AffineTransform::translation(offsetX, offsetY));
@@ -122,7 +122,7 @@ void MultiScoperModal::paintTitleBar(juce::Graphics& g, juce::Rectangle<int> bou
 
 juce::Rectangle<int> MultiScoperModal::getModalBounds() const
 {
-    auto parentBounds = getLocalBounds();
+    auto const parentBounds = getLocalBounds();
 
     int width = 0;
     int height = 0;
@@ -184,7 +184,7 @@ juce::Rectangle<int> MultiScoperModal::getContentBounds() const
 
 juce::Rectangle<int> MultiScoperModal::getCloseButtonBounds() const
 {
-    auto titleBounds = getTitleBarBounds();
+    auto const titleBounds = getTitleBarBounds();
     return {titleBounds.getRight() - MODAL_PADDING - CLOSE_BUTTON_SIZE,
             titleBounds.getCentreY() - (CLOSE_BUTTON_SIZE / 2), CLOSE_BUTTON_SIZE, CLOSE_BUTTON_SIZE};
 }

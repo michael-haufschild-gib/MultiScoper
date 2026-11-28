@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <utility>
+#include <vector>
 
 namespace multiscoper
 {
@@ -40,7 +41,7 @@ PaneComponent::PaneComponent(IAudioDataProvider& dataProvider, ServiceContext& c
         if (paneNameChangedCallback_)
             paneNameChangedCallback_(paneId_, newName);
     };
-    header_->onCloseRequested = [this]() {
+    header_->onCloseRequested = [this] {
         if (paneCloseCallback_)
             paneCloseCallback_(paneId_);
     };
@@ -49,7 +50,13 @@ PaneComponent::PaneComponent(IAudioDataProvider& dataProvider, ServiceContext& c
     addAndMakeVisible(*header_);
 
     // Create body
-    body_ = std::make_unique<PaneBody>(dataProvider_, context.instanceRegistry, themeService_, shaderRegistry_);
+    body_ = std::make_unique<PaneBody>(dataProvider_, context.instanceRegistry, themeService_, shaderRegistry_,
+                                       context.framePacer);
+    body_->onHoldChangeRequested = [this](bool held) { setHoldDisplay(held); };
+    body_->onTriggerLevelDragged = [this](float level) {
+        if (triggerLevelDraggedCallback_)
+            triggerLevelDraggedCallback_(level);
+    };
     addAndMakeVisible(*body_);
 }
 
@@ -59,14 +66,14 @@ void PaneComponent::setPaneIndex(int index)
 
 #if defined(TEST_HARNESS) || defined(MULTISCOPER_ENABLE_TEST_IDS)
     // Register pane with index-based testId
-    auto testId = juce::String("pane_") + juce::String(index);
+    auto const testId = juce::String("pane_") + juce::String(index);
     MULTISCOPER_REGISTER_TEST_ID(testId.toRawUTF8());
 #endif
 }
 
 void PaneComponent::paint(juce::Graphics& g)
 {
-    auto boundsF = getLocalBounds().toFloat();
+    auto const boundsF = getLocalBounds().toFloat();
     const auto& theme = themeService_.getCurrentTheme();
     const auto surface = SurfaceStyle::fromTheme(theme);
 
@@ -139,7 +146,7 @@ void PaneComponent::handleDragStarted(const juce::MouseEvent& event)
         dragDescription = juce::var(paneId_.id);
 
         // Create a snapshot image for dragging
-        auto snapshot = createComponentSnapshot(getLocalBounds(), true, 1.0f);
+        auto const snapshot = createComponentSnapshot(getLocalBounds(), true, 1.0f);
 
         // Make semi-transparent
         juce::Image const dragImage(juce::Image::ARGB, snapshot.getWidth(), snapshot.getHeight(), true);
@@ -158,31 +165,30 @@ void PaneComponent::handleDragStarted(const juce::MouseEvent& event)
     }
 }
 
-void PaneComponent::updateHeaderBadge()
+void PaneComponent::updateHeaderLegend()
 {
     if (!header_ || !body_)
         return;
 
-    auto count = body_->getOscillatorCount();
-    header_->setOscillatorCount(static_cast<int>(count));
-
-    // Set primary oscillator for badge display
-    // Note: We don't store the pointer - just pass it directly to header which copies by value.
-    // This avoids potential dangling pointer issues if oscillators are removed.
-    if (count > 0 && body_->getWaveformStack())
+    std::vector<PaneHeader::LegendEntry> legend;
+    if (auto const* stack = body_->getWaveformStack())
     {
-        header_->setPrimaryOscillator(body_->getWaveformStack()->getOscillatorAt(0));
+        for (size_t i = 0; i < stack->getOscillatorCount(); ++i)
+        {
+            if (auto const* oscillator = stack->getOscillatorAt(i))
+                legend.push_back({.name = oscillator->getName(),
+                                  .colour = oscillator->getColour(),
+                                  .mode = oscillator->getProcessingMode(),
+                                  .visible = oscillator->isVisible()});
+        }
     }
-    else
-    {
-        header_->setPrimaryOscillator(nullptr);
-    }
+    header_->setLegend(std::move(legend));
 }
 
 bool PaneComponent::isInterestedInDragSource(const SourceDetails& dragSourceDetails)
 {
     // Accept drags from other PaneComponents
-    if (auto* sourcePane = dynamic_cast<PaneComponent*>(dragSourceDetails.sourceComponent.get()))
+    if (auto const* sourcePane = dynamic_cast<PaneComponent*>(dragSourceDetails.sourceComponent.get()))
     {
         return sourcePane->getPaneId().id != paneId_.id;
     }
@@ -227,7 +233,7 @@ void PaneComponent::addOscillator(const Oscillator& oscillator)
     if (body_)
     {
         body_->addOscillator(oscillator);
-        updateHeaderBadge();
+        updateHeaderLegend();
     }
 }
 
@@ -236,7 +242,7 @@ void PaneComponent::removeOscillator(const OscillatorId& oscillatorId)
     if (body_)
     {
         body_->removeOscillator(oscillatorId);
-        updateHeaderBadge();
+        updateHeaderLegend();
     }
 }
 
@@ -245,7 +251,7 @@ void PaneComponent::clearOscillators()
     if (body_)
     {
         body_->clearOscillators();
-        updateHeaderBadge();
+        updateHeaderLegend();
     }
 }
 
@@ -260,14 +266,17 @@ void PaneComponent::updateOscillator(const OscillatorId& oscillatorId, Processin
     if (body_)
     {
         body_->updateOscillator(oscillatorId, mode, visible);
-        updateHeaderBadge(); // Mode change affects header badge
+        updateHeaderLegend(); // The legend shows the mode and hidden traces
     }
 }
 
 void PaneComponent::updateOscillatorName(const OscillatorId& oscillatorId, const juce::String& name)
 {
     if (body_)
+    {
         body_->updateOscillatorName(oscillatorId, name);
+        updateHeaderLegend(); // The legend names the traces
+    }
 }
 
 void PaneComponent::updateOscillatorColor(const OscillatorId& oscillatorId, juce::Colour color)
@@ -275,7 +284,7 @@ void PaneComponent::updateOscillatorColor(const OscillatorId& oscillatorId, juce
     if (body_)
     {
         body_->updateOscillatorColor(oscillatorId, color);
-        updateHeaderBadge(); // Color change affects header badge
+        updateHeaderLegend(); // The legend shows the colour
     }
 }
 
@@ -284,7 +293,7 @@ void PaneComponent::updateOscillatorFull(const Oscillator& oscillator)
     if (body_)
     {
         body_->updateOscillatorFull(oscillator);
-        updateHeaderBadge();
+        updateHeaderLegend();
     }
 }
 
@@ -317,16 +326,28 @@ void PaneComponent::setHoldDisplay(bool enabled)
     isHeld_ = enabled;
     if (body_)
         body_->setHoldDisplay(enabled);
+    syncHoldButton();
+}
 
-    // Update header button state if this was called programmatically
-    if (header_ && header_->getActionBar())
-    {
-        // Only update if different to avoid loop (though setActionToggled handles it)
-        if (header_->getActionBar()->isActionToggled(PaneAction::ToggleHold) != enabled)
-        {
-            header_->getActionBar()->setActionToggled(PaneAction::ToggleHold, enabled);
-        }
-    }
+std::optional<WaveformStack::HeldHistory> PaneComponent::getHeldHistory() const
+{
+    return body_ ? body_->getHeldHistory() : std::nullopt;
+}
+
+void PaneComponent::holdWith(WaveformStack::HeldHistory history)
+{
+    isHeld_ = true;
+    if (body_)
+        body_->holdWith(std::move(history));
+    syncHoldButton();
+}
+
+void PaneComponent::syncHoldButton()
+{
+    // Called after a programmatic change; skipping an unchanged button avoids a loop
+    if (header_ && header_->getActionBar() &&
+        header_->getActionBar()->isActionToggled(PaneAction::ToggleHold) != isHeld_)
+        header_->getActionBar()->setActionToggled(PaneAction::ToggleHold, isHeld_);
 }
 
 void PaneComponent::setGainDb(float dB)
@@ -339,6 +360,12 @@ void PaneComponent::setDisplaySamples(int samples)
 {
     if (body_)
         body_->setDisplaySamples(samples);
+}
+
+void PaneComponent::setTrigger(const DisplayTriggerSettings& settings)
+{
+    if (body_)
+        body_->setTrigger(settings);
 }
 
 void PaneComponent::setSampleRate(int sampleRate)

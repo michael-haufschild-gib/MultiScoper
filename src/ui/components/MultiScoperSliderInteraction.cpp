@@ -102,7 +102,7 @@ void MultiScoperSlider::mouseDrag(const juce::MouseEvent& e)
     if (!isDragging_ || !enabled_)
         return;
 
-    auto bounds = getLocalBounds();
+    auto const bounds = getLocalBounds();
     bool const isVertical = variant_ == SliderVariant::Vertical;
 
     float proportion = 0.0f;
@@ -260,7 +260,7 @@ void MultiScoperSlider::focusLost(FocusChangeType /*cause*/)
 
 bool MultiScoperSlider::hitTest(int x, int y)
 {
-    auto bounds = getLocalBounds().toFloat();
+    auto const bounds = getLocalBounds().toFloat();
     bool const isVertical = variant_ == SliderVariant::Vertical;
 
     float const expansion = THUMB_HIT_EXTRA;
@@ -289,8 +289,7 @@ void MultiScoperSlider::timerCallback()
 
 void MultiScoperSlider::updateAnimations()
 {
-    float const dt = AnimationTiming::FRAME_DURATION_60FPS;
-    thumbScale_.update(dt);
+    thumbScale_.advance();
     currentThumbScale_ = thumbScale_.position;
 }
 
@@ -337,10 +336,7 @@ public:
 
     juce::String getDescription() const override
     {
-        juce::String text = juce::String(slider_.getValue(), slider_.getDecimalPlaces());
-        if (slider_.getSuffix().isNotEmpty())
-            text += " " + slider_.getSuffix();
-
+        juce::String const text = slider_.getValueText();
         juce::String const range = " (Range: " + juce::String(slider_.getMinimum(), slider_.getDecimalPlaces()) +
                                    " to " + juce::String(slider_.getMaximum(), slider_.getDecimalPlaces()) + ")";
 

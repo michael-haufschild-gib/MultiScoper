@@ -7,6 +7,8 @@
 
 #include "ui/components/MultiScoperButton.h"
 
+#include <optional>
+
 namespace multiscoper
 {
 
@@ -110,12 +112,16 @@ void MultiScoperModal::show(juce::Component* parent)
     else
     {
         addToDesktop(juce::ComponentPeer::windowIsTemporary);
-        auto displayBounds = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
-        setBounds(displayBounds);
+        if (const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+            setBounds(display->userBounds.getSmallestIntegerContainer());
     }
 
     setVisible(true);
-    grabKeyboardFocus();
+
+    // Focus can only move to a component that is on screen; a modal opened on a
+    // hidden editor must not steal focus from whatever the user is working in.
+    if (isShowing())
+        grabKeyboardFocus();
 
     if (AnimationSettings::shouldUseSpringAnimations())
     {
@@ -185,7 +191,7 @@ void MultiScoperModal::hideImmediate()
         // Copy the callback before invoking: onClose's captures may own the
         // modal (e.g. AlertResources shared_ptr cycle) and `res.reset()` inside
         // onClose would destroy this lambda mid-execution.
-        auto onCloseCopy = onClose;
+        auto const onCloseCopy = onClose;
         onCloseCopy();
     }
 }
@@ -210,7 +216,7 @@ void MultiScoperModal::resized()
 
 void MultiScoperModal::mouseDown(const juce::MouseEvent& e)
 {
-    auto modalBounds = getModalBounds();
+    auto const modalBounds = getModalBounds();
 
     if (showCloseButton_ && getCloseButtonBounds().contains(e.getPosition()))
     {
@@ -249,21 +255,49 @@ void MultiScoperModal::mouseExit(const juce::MouseEvent& /*event*/)
     }
 }
 
-void MultiScoperModal::collectFocusableChildren(juce::Component* parent, juce::Array<juce::Component*>& result)
+std::vector<juce::Component*> MultiScoperModal::getTabStops() const
 {
-    if (!parent)
-        return;
+    if (content_ == nullptr)
+        return {};
+    return juce::KeyboardFocusTraverser().getAllComponents(content_);
+}
 
-    for (int i = 0; i < parent->getNumChildComponents(); ++i)
+namespace
+{
+
+/// The stop that has focus, or else the innermost stop holding the focused component.
+std::optional<size_t> indexOfFocusedStop(const std::vector<juce::Component*>& stops)
+{
+    auto const* focused = juce::Component::getCurrentlyFocusedComponent();
+    std::optional<size_t> found;
+    for (size_t i = 0; i < stops.size(); ++i)
     {
-        auto* child = parent->getChildComponent(i);
-        if (child->isVisible())
-        {
-            if (child->getWantsKeyboardFocus())
-                result.add(child);
-            collectFocusableChildren(child, result);
-        }
+        if (stops[i] == focused)
+            return i;
+        if (stops[i]->isParentOf(focused))
+            found = i;
     }
+    return found;
+}
+
+} // namespace
+
+bool MultiScoperModal::moveFocusToAdjacentStop(bool backwards)
+{
+    auto const stops = getTabStops();
+    if (stops.empty())
+        return false;
+
+    size_t const last = stops.size() - 1;
+    auto const current = indexOfFocusedStop(stops);
+    size_t next = 0;
+    if (backwards)
+        next = (!current || *current == 0) ? last : *current - 1;
+    else
+        next = (!current || *current == last) ? 0 : *current + 1;
+
+    stops[next]->grabKeyboardFocus();
+    return true;
 }
 
 bool MultiScoperModal::keyPressed(const juce::KeyPress& key)
@@ -275,72 +309,38 @@ bool MultiScoperModal::keyPressed(const juce::KeyPress& key)
     }
 
     if (key == juce::KeyPress::tabKey && content_)
-    {
-        juce::Array<juce::Component*> focusableChildren;
-        collectFocusableChildren(content_, focusableChildren);
-
-        if (focusableChildren.isEmpty())
-            return false;
-
-        auto* currentFocus = juce::Component::getCurrentlyFocusedComponent();
-        int const currentIndex = focusableChildren.indexOf(currentFocus);
-
-        int nextIndex = 0;
-        if (key.getModifiers().isShiftDown())
-            nextIndex = (currentIndex <= 0) ? focusableChildren.size() - 1 : currentIndex - 1;
-        else
-            nextIndex = (currentIndex >= focusableChildren.size() - 1) ? 0 : currentIndex + 1;
-
-        focusableChildren[nextIndex]->grabKeyboardFocus();
-        return true;
-    }
+        return moveFocusToAdjacentStop(key.getModifiers().isShiftDown());
 
     return false;
 }
 
 void MultiScoperModal::globalFocusChanged(juce::Component* focusedComponent)
 {
-    if (isVisible() && focusedComponent != nullptr)
-    {
-        if (!isParentOf(focusedComponent) && focusedComponent != this)
-        {
-            auto* comp = focusedComponent;
-            while (comp != nullptr)
-            {
-                if (comp->getProperties().contains("isMultiScoperPopup"))
-                    return;
-                comp = comp->getParentComponent();
-            }
+    if ((isVisible() && focusedComponent != nullptr) && (!isParentOf(focusedComponent) && focusedComponent != this))
 
-            if (content_)
-            {
-                juce::Array<juce::Component*> focusableChildren;
-                collectFocusableChildren(content_, focusableChildren);
-                if (!focusableChildren.isEmpty())
-                {
-                    focusableChildren.getFirst()->grabKeyboardFocus();
-                    return;
-                }
-            }
-            grabKeyboardFocus();
+    {
+        auto* comp = focusedComponent;
+        while (comp != nullptr)
+        {
+            if (comp->getProperties().contains("isMultiScoperPopup"))
+                return;
+            comp = comp->getParentComponent();
         }
+
+        if (auto const stops = getTabStops(); !stops.empty())
+        {
+            stops.front()->grabKeyboardFocus();
+            return;
+        }
+        grabKeyboardFocus();
     }
 }
 
 void MultiScoperModal::focusGained(FocusChangeType /*cause*/)
 {
-    if (content_)
-    {
-        for (int i = 0; i < content_->getNumChildComponents(); ++i)
-        {
-            auto* child = content_->getChildComponent(i);
-            if (child->getWantsKeyboardFocus())
-            {
-                child->grabKeyboardFocus();
-                break;
-            }
-        }
-    }
+    // Focus moves on to the first Tab stop, so the keyboard works in the dialog at once
+    if (auto const stops = getTabStops(); !stops.empty())
+        stops.front()->grabKeyboardFocus();
 }
 
 void MultiScoperModal::timerCallback()
@@ -368,7 +368,7 @@ void MultiScoperModal::timerCallback()
                 hideNotified_ = true;
                 // See hideImmediate(): copy before invoke to survive callbacks
                 // that destroy the modal's storage (UAF otherwise).
-                auto onCloseCopy = onClose;
+                auto const onCloseCopy = onClose;
                 onCloseCopy();
             }
         }
@@ -380,10 +380,9 @@ void MultiScoperModal::timerCallback()
 
 void MultiScoperModal::updateAnimations()
 {
-    float const dt = AnimationTiming::FRAME_DURATION_60FPS;
-    showSpring_.update(dt);
-    scaleSpring_.update(dt);
-    closeHoverSpring_.update(dt);
+    showSpring_.advance();
+    scaleSpring_.advance();
+    closeHoverSpring_.advance();
 
     if (content_)
         content_->setAlpha(showSpring_.position);
@@ -391,9 +390,9 @@ void MultiScoperModal::updateAnimations()
 
 void MultiScoperModal::updateFocusTrap()
 {
-    auto* focusedComp = juce::Component::getCurrentlyFocusedComponent();
+    auto const* focusedComp = juce::Component::getCurrentlyFocusedComponent();
 
-    if (focusedComp && !isParentOf(focusedComp) && focusedComp != this)
+    if (focusedComp && !isParentOf(focusedComp) && focusedComp != this && isShowing())
     {
         grabKeyboardFocus();
     }

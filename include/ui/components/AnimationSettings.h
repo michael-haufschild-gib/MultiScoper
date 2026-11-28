@@ -28,20 +28,16 @@ class AnimationSettings
 {
 public:
     /**
-     * Check if the user prefers reduced motion
-     * Reads from OS accessibility settings on macOS/Windows
+     * Check if the user prefers reduced motion: the override when one is set, else
+     * the system setting as last read by updateFromSystem() (the editor reads it
+     * when it opens), else the app preference.
      *
      * @return true if animations should be minimized or disabled
      */
     static bool prefersReducedMotion()
     {
-        // Check override first
         if (overrideReducedMotion_.load())
             return forceReducedMotion_.load();
-
-        // Check cached value (updated periodically by apps that want real-time updates)
-        // For simplicity, we just use app preference. Real OS detection would require
-        // platform-specific code in a .mm file for macOS.
         return appPrefersReducedMotion_.load();
     }
 
@@ -101,13 +97,12 @@ public:
     static void setAppPreference(bool reduceMotion) { appPrefersReducedMotion_.store(reduceMotion); }
 
     /**
-     * Update from system preferences
-     * Call this periodically or when app becomes active
+     * Read the system's reduce-motion setting into the app preference.
      *
      * Platform support:
-     * - macOS: Reads NSWorkspace accessibilityDisplayShouldReduceMotion
-     * - Windows: Reads SPI_GETCLIENTAREAANIMATION
-     * - Linux: Reads GNOME/KDE animation settings if available
+     * - macOS: NSWorkspace accessibilityDisplayShouldReduceMotion
+     * - Windows: SPI_GETCLIENTAREAANIMATION
+     * - Linux: no desktop-independent setting; the app preference is left as it is
      */
 #if JUCE_MAC
     /// Update animation preference from system accessibility settings (macOS .mm).
@@ -120,11 +115,6 @@ public:
         BOOL animationsEnabled = TRUE;
         SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animationsEnabled, 0);
         appPrefersReducedMotion_.store(!animationsEnabled);
-    #elif JUCE_LINUX
-            // Linux: Check GNOME reduce-motion setting via gsettings
-            // For now, default to false; proper implementation would use GSettings
-            // gsettings get org.gnome.desktop.interface enable-animations
-            // Just use the app preference for now
     #endif
     }
 #endif
@@ -150,68 +140,5 @@ public:
     ScopedReducedMotion(const ScopedReducedMotion&) = delete;
     ScopedReducedMotion& operator=(const ScopedReducedMotion&) = delete;
 };
-
-/**
- * Animation helper that respects reduced motion
- * Provides common animation patterns with automatic preference handling
- */
-namespace AnimationHelper
-{
-/**
- * Perform an action with animation if allowed, instantly otherwise
- *
- * @param animated Function to call if animations are enabled
- * @param instant Function to call if animations are disabled
- */
-template <typename AnimatedFn, typename InstantFn>
-void performWithMotionPreference(AnimatedFn animated, InstantFn instant)
-{
-    if (AnimationSettings::prefersReducedMotion())
-        instant();
-    else
-        animated();
-}
-
-/**
- * Linear interpolation with reduced motion awareness
- *
- * @param from Starting value
- * @param to Ending value
- * @param progress 0.0 to 1.0 animation progress
- * @return Interpolated value, or 'to' if reduced motion
- */
-template <typename T>
-T lerp(const T& from, const T& to, float progress)
-{
-    if (AnimationSettings::prefersReducedMotion())
-        return to;
-    return from + ((to - from) * progress);
-}
-
-/**
- * Ease-out interpolation with reduced motion awareness
- */
-template <typename T>
-T easeOut(const T& from, const T& to, float progress)
-{
-    if (AnimationSettings::prefersReducedMotion())
-        return to;
-    float eased = 1.0f - std::pow(1.0f - progress, 3.0f);
-    return from + ((to - from) * eased);
-}
-
-/**
- * Ease-in-out interpolation with reduced motion awareness
- */
-template <typename T>
-T easeInOut(const T& from, const T& to, float progress)
-{
-    if (AnimationSettings::prefersReducedMotion())
-        return to;
-    float eased = progress < 0.5f ? 4.0f * progress * progress * progress
-                                  : 1.0f - (std::pow((-2.0f * progress) + 2.0f, 3.0f) / 2.0f);
-    return from + ((to - from) * eased);
-}
-} // namespace AnimationHelper
 
 } // namespace multiscoper

@@ -9,9 +9,7 @@
 
 #include <juce_graphics/juce_graphics.h>
 
-namespace multiscoper
-{
-namespace ComponentLayout
+namespace multiscoper::ComponentLayout
 {
 // Component Sizing
 static constexpr int BUTTON_HEIGHT = 36;
@@ -35,7 +33,6 @@ static constexpr int MODAL_MIN_WIDTH = 280;
 
 // Button Internal Layout
 static constexpr int BUTTON_SEGMENT_PADDING = 6;
-static constexpr float BUTTON_NARROW_PADDING_RATIO = 0.15f;
 
 // Spacing (8px grid system)
 static constexpr int SPACING_XS = 4;
@@ -99,16 +96,5 @@ static constexpr int Z_INDEX_TOAST = 400;
 // Timer Refresh Rates
 static constexpr int ANIMATION_FPS = 60;
 static constexpr int METER_FPS = 30;
-} // namespace ComponentLayout
 
-// Animation Frame Rate Helper
-namespace AnimationTiming
-{
-static constexpr float FRAME_DURATION_60FPS = 1.0f / 60.0f;
-static constexpr float FRAME_DURATION_30FPS = 1.0f / 30.0f;
-
-// Convert milliseconds to frame duration
-static constexpr float msToSeconds(int ms) { return static_cast<float>(ms) / 1000.0f; }
-} // namespace AnimationTiming
-
-} // namespace multiscoper
+} // namespace multiscoper::ComponentLayout

@@ -111,6 +111,8 @@ public:
     public:
         virtual ~Listener() = default;
         virtual void sidebarWidthChanged(int /*newWidth*/) {}
+        /// The user let go of the resize handle; the width they settled on.
+        virtual void sidebarResizeFinished(int /*width*/) {}
         virtual void sidebarCollapsedStateChanged(bool /*collapsed*/) {}
         virtual void oscillatorSelected(const OscillatorId& /*oscillatorId*/) {}
         virtual void oscillatorConfigRequested(const OscillatorId& /*oscillatorId*/) {}
@@ -140,6 +142,8 @@ public:
         virtual void hostSyncChanged(bool /*enabled*/) {}
         virtual void waveformModeChanged(WaveformMode /*mode*/) {}
         virtual void bpmChanged(float /*bpm*/) {}
+        virtual void triggerEdgeChanged(TriggerEdge /*edge*/) {}
+        virtual void triggerLevelChanged(float /*level*/) {}
 
         // Master controls events
         virtual void gainChanged(float /*dB*/) {}
@@ -151,6 +155,7 @@ public:
         // Layout and theme events (from Options section)
         virtual void layoutChanged(int /*columnCount*/) {}
         virtual void themeChanged(const juce::String& /*themeName*/) {}
+        virtual void themeEditorRequested() {}
 
         // Rendering mode events
         virtual void gpuRenderingChanged(bool /*enabled*/) {}
@@ -159,6 +164,10 @@ public:
         virtual void qualityPresetChanged(QualityPreset /*preset*/) {}
         virtual void bufferDurationChanged(BufferDuration /*duration*/) {}
         virtual void autoAdjustQualityChanged(bool /*enabled*/) {}
+
+        // Interface preferences
+        virtual void statusBarChanged(bool /*shown*/) {}
+        virtual void tooltipsChanged(bool /*enabled*/) {}
     };
 
     /// Construct the sidebar with all accordion sections wired to the service context.
@@ -180,9 +189,6 @@ public:
     void setSidebarWidth(int width);
     int getSidebarWidth() const { return expandedWidth_; }
 
-    /// Rebuild the source list from the current registry snapshot.
-    void refreshSourceList(const std::vector<SourceInfo>& sources);
-
     /// Rebuild the oscillator list from the current state snapshot.
     void refreshOscillatorList(const std::vector<Oscillator>& oscillators);
     void setSelectedOscillator(const OscillatorId& oscillatorId);
@@ -200,8 +206,7 @@ public:
     // Get the effective width (collapsed or expanded)
     int getEffectiveWidth() const;
 
-    /** Snap the width spring to the current expandedWidth_ immediately.
-     *  Useful for test automation where animation delay is undesirable. */
+    /// Jump to the width the sidebar is heading for (collapsed or expanded) without animating.
     void snapWidthToTarget();
 
 private:
@@ -257,6 +262,8 @@ private:
     void hostSyncChanged(bool enabled) override;
     void waveformModeChanged(WaveformMode mode) override;
     void bpmChanged(float bpm) override;
+    void triggerEdgeChanged(TriggerEdge edge) override;
+    void triggerLevelChanged(float level) override;
 
     // OptionsSection::Listener overrides
     void gainChanged(float dB) override;
@@ -265,10 +272,13 @@ private:
     void layoutChanged(int columnCount) override;
     using ThemedComponent::themeChanged;
     void themeChanged(const juce::String& themeName) override;
+    void themeEditorRequested() override;
     void gpuRenderingChanged(bool enabled) override;
     void qualityPresetChanged(QualityPreset preset) override;
     void bufferDurationChanged(BufferDuration duration) override;
     void autoAdjustQualityChanged(bool enabled) override;
+    void statusBarChanged(bool shown) override;
+    void tooltipsChanged(bool enabled) override;
 
     static constexpr int SECTION_HEADER_HEIGHT = 28;
     static constexpr int RESIZE_HANDLE_WIDTH = 6;

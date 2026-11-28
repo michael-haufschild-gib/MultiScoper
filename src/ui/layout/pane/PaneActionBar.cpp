@@ -14,11 +14,11 @@ namespace
 {
 constexpr float kHoldIconSize = 14.0f;
 
-void applyHoldButtonVisuals(MultiScoperButton& button, IThemeService& themeService, bool toggled)
+void applyHoldButtonVisuals(MultiScoperButton& button, IThemeService const& themeService, bool toggled)
 {
     if (toggled)
     {
-        auto surface = SurfaceStyle::fromTheme(themeService.getCurrentTheme());
+        auto const surface = SurfaceStyle::fromTheme(themeService.getCurrentTheme());
         button.setIconPath(ListItemIcons::createPlayIcon(kHoldIconSize));
         button.setBorder(surface.accent, 1.0f);
     }
@@ -57,7 +57,7 @@ void PaneActionBar::setupButtons()
     statsButton_->setIconPadding(7.0f); // +2px icon vs SPACING_SM default
     statsButton_->setTooltip("Toggle Statistics");
     statsButton_->setToggleable(true);
-    statsButton_->onClick = [this]() {
+    statsButton_->onClick = [this] {
         if (onActionTriggered)
             onActionTriggered(PaneAction::ToggleStats, statsButton_->isToggled());
     };
@@ -66,7 +66,7 @@ void PaneActionBar::setupButtons()
 
 void PaneActionBar::resized()
 {
-    auto bounds = getLocalBounds();
+    auto const bounds = getLocalBounds();
     int x = 0;
 
     int const yPos = juce::jmax(0, (bounds.getHeight() - BUTTON_SIZE) / 2);

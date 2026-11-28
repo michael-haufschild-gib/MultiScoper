@@ -39,7 +39,7 @@ public:
         TopLeft,
         TopRight,
         BottomLeft,
-        BottomRight
+        BottomRight,
     };
 
     explicit PaneOverlay(IThemeService& themeService);

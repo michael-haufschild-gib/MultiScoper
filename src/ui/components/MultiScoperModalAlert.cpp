@@ -64,10 +64,10 @@ void MultiScoperAlertModal::show(IThemeService& themeService, const juce::String
         // (shutdown), the argument lambda is destroyed synchronously — safe because
         // MultiScoperModal copies onClose before invoking, so this lambda lives on the
         // caller's stack.
-        juce::MessageManager::callAsync([prevent = std::move(prevent_destruction)]() { juce::ignoreUnused(prevent); });
+        juce::MessageManager::callAsync([prevent = std::move(prevent_destruction)] { juce::ignoreUnused(prevent); });
     };
 
-    res->okButton->onClick = [modalPtr]() { modalPtr->hide(); };
+    res->okButton->onClick = [modalPtr] { modalPtr->hide(); };
     res->modal->show();
 }
 

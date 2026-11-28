@@ -41,7 +41,7 @@ public:
         {
             int const itemIndex = owner_.filteredIndices_[static_cast<size_t>(i)];
             const auto& item = owner_.items_[static_cast<size_t>(itemIndex)];
-            auto itemBounds = juce::Rectangle<int>(0, i * ITEM_HEIGHT, getWidth(), ITEM_HEIGHT);
+            auto const itemBounds = juce::Rectangle<int>(0, i * ITEM_HEIGHT, getWidth(), ITEM_HEIGHT);
 
             bool const isHovered = (itemIndex == owner_.hoveredIndex_);
             bool const isSelected = owner_.selectedIndices_.contains(itemIndex);
@@ -79,7 +79,7 @@ public:
     void paintCheckbox(juce::Graphics& g, juce::Rectangle<int>& contentBounds, bool isSelected, float alpha,
                        float opacity, const SurfaceStyle& glass)
     {
-        auto checkBounds = contentBounds.removeFromLeft(20).toFloat().withSizeKeepingCentre(16, 16);
+        auto const checkBounds = contentBounds.removeFromLeft(20).toFloat().withSizeKeepingCentre(16, 16);
 
         g.setColour(glass.bgGlass.withMultipliedAlpha(alpha * opacity));
         g.fillRect(checkBounds);
@@ -125,7 +125,7 @@ public:
 
         if (item.icon.isValid())
         {
-            auto iconBounds = contentBounds.removeFromLeft(20).toFloat();
+            auto const iconBounds = contentBounds.removeFromLeft(20).toFloat();
             g.setOpacity(alpha * opacity);
             g.drawImage(item.icon, iconBounds.withSizeKeepingCentre(16, 16), juce::RectanglePlacement::centred);
             contentBounds.removeFromLeft(4);
@@ -142,7 +142,7 @@ public:
 
         if (item.description.isNotEmpty())
         {
-            auto labelBounds = contentBounds.removeFromTop((ITEM_HEIGHT / 2) + 2);
+            auto const labelBounds = contentBounds.removeFromTop((ITEM_HEIGHT / 2) + 2);
             g.drawText(item.label, labelBounds, juce::Justification::centredLeft);
 
             g.setColour(theme.textSecondary.withAlpha(alpha * opacity * 0.8f));
@@ -209,7 +209,7 @@ private:
 class SearchField : public juce::TextEditor
 {
 public:
-    SearchField(MultiScoperDropdownPopup& owner) : owner_(owner) {}
+    explicit SearchField(MultiScoperDropdownPopup& owner) : owner_(owner) {}
 
     bool keyPressed(const juce::KeyPress& key) override
     {
@@ -218,11 +218,9 @@ public:
             return owner_.keyPressed(key);
         }
 
-        if (key == juce::KeyPress::returnKey)
-        {
-            if (owner_.keyPressed(key))
-                return true;
-        }
+        if (key == juce::KeyPress::returnKey && owner_.keyPressed(key))
+
+            return true;
 
         return juce::TextEditor::keyPressed(key);
     }
@@ -286,7 +284,7 @@ void MultiScoperDropdownPopup::setSearchable(bool searchable)
         searchField_ = std::make_unique<SearchField>(*this);
         searchField_->setMultiLine(false);
         searchField_->setTextToShowWhenEmpty("Search...", getTheme().textSecondary);
-        searchField_->onTextChange = [this]() {
+        searchField_->onTextChange = [this] {
             searchText_ = searchField_->getText();
             updateFilteredItems();
             repaint();
@@ -311,8 +309,9 @@ void MultiScoperDropdownPopup::show(juce::Component* parent, juce::Rectangle<int
     int const totalHeight = viewportHeight + searchHeight + (POPUP_PADDING * 2);
     int const width = buttonBounds.getWidth();
 
-    auto screenBounds = parent->getScreenBounds();
-    const auto* display = juce::Desktop::getInstance().getDisplays().getDisplayForPoint(screenBounds.getCentre());
+    auto const screenBounds = parent->getScreenBounds();
+    const auto* display =
+        juce::Desktop::getInstance().getDisplays().getDisplayForPoint(screenBounds.getCentre().toFloat());
     if (!display)
         display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
     if (!display)
@@ -320,7 +319,7 @@ void MultiScoperDropdownPopup::show(juce::Component* parent, juce::Rectangle<int
 
     int const x = screenBounds.getX() + buttonBounds.getX();
     int y = screenBounds.getY() + buttonBounds.getBottom();
-    if (y + totalHeight > display->userArea.getBottom())
+    if (static_cast<float>(y + totalHeight) > display->userBounds.getBottom())
         y = screenBounds.getY() + buttonBounds.getY() - totalHeight;
 
     setBounds(x, y, width, totalHeight);
@@ -435,11 +434,11 @@ void MultiScoperDropdownPopup::paint(juce::Graphics& g)
     if (alpha < 0.01f)
         return;
 
-    auto bounds = getLocalBounds().toFloat();
+    auto const bounds = getLocalBounds().toFloat();
 
     // Apply scale animation: scale from 0.95 to 1.0 as spring opens
     float const scale = 0.95f + 0.05f * alpha;
-    auto scaledBounds = bounds.withSizeKeepingCentre(bounds.getWidth() * scale, bounds.getHeight() * scale);
+    auto const scaledBounds = bounds.withSizeKeepingCentre(bounds.getWidth() * scale, bounds.getHeight() * scale);
 
     g.setOpacity(alpha);
 
@@ -465,7 +464,7 @@ void MultiScoperDropdownPopup::resized()
 
 void MultiScoperDropdownPopup::timerCallback()
 {
-    showSpring_.update(AnimationTiming::FRAME_DURATION_60FPS);
+    showSpring_.advance();
 
     if (showSpring_.isSettled())
     {

@@ -30,6 +30,9 @@ public:
     void setHostBPM(float bpm);
     void setInternalBPM(float bpm);
     void setSyncStatus(bool synced);
+    void setTriggerEdge(TriggerEdge edge);
+    /// Signed trigger level, clamped to [-1, 1].
+    void setTriggerLevel(float level);
 
     // Getters
     TimingMode getTimingMode() const { return currentMode_; }
@@ -40,6 +43,9 @@ public:
     float getInternalBPM() const { return internalBPM_; }
     float getHostBPM() const { return hostBPM_; }
     bool isSynced() const { return isSynced_; }
+    TriggerEdge getTriggerEdge() const { return triggerEdge_; }
+    float getTriggerLevel() const { return triggerLevel_; }
+    bool isTriggeredMode() const { return waveformMode_ == WaveformMode::Triggered; }
 
     // Helpers for UI state
     bool isTimeMode() const { return currentMode_ == TimingMode::TIME; }
@@ -57,6 +63,8 @@ public:
     using WaveformModeCallback = std::function<void(WaveformMode)>;
     using BPMCallback = std::function<void(float)>;
     using SyncStatusCallback = std::function<void(bool)>;
+    using TriggerEdgeCallback = std::function<void(TriggerEdge)>;
+    using TriggerLevelCallback = std::function<void(float)>;
     using StateChangedCallback = std::function<void()>; // Generic update for UI refresh
 
     void setOnTimingModeChanged(TimingModeCallback cb) { onTimingModeChanged_ = std::move(cb); }
@@ -66,6 +74,8 @@ public:
     void setOnWaveformModeChanged(WaveformModeCallback cb) { onWaveformModeChanged_ = std::move(cb); }
     void setOnBPMChanged(BPMCallback cb) { onBPMChanged_ = std::move(cb); }
     void setOnSyncStatusChanged(SyncStatusCallback cb) { onSyncStatusChanged_ = std::move(cb); }
+    void setOnTriggerEdgeChanged(TriggerEdgeCallback cb) { onTriggerEdgeChanged_ = std::move(cb); }
+    void setOnTriggerLevelChanged(TriggerLevelCallback cb) { onTriggerLevelChanged_ = std::move(cb); }
 
     // Combined callback for when the View needs to refresh visibility/layout
     void setOnStateChanged(StateChangedCallback cb) { onStateChanged_ = std::move(cb); }
@@ -81,6 +91,8 @@ private:
     float internalBPM_ = 120.0f;
     bool hostSyncEnabled_ = false;
     bool isSynced_ = false;
+    TriggerEdge triggerEdge_ = TriggerEdge::Rising;
+    float triggerLevel_ = 0.0f;
 
     TimingModeCallback onTimingModeChanged_;
     NoteIntervalCallback onNoteIntervalChanged_;
@@ -89,6 +101,8 @@ private:
     WaveformModeCallback onWaveformModeChanged_;
     BPMCallback onBPMChanged_;
     SyncStatusCallback onSyncStatusChanged_;
+    TriggerEdgeCallback onTriggerEdgeChanged_;
+    TriggerLevelCallback onTriggerLevelChanged_;
     StateChangedCallback onStateChanged_;
 };
 

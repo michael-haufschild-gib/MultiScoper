@@ -25,7 +25,7 @@ namespace multiscoper
 
 float RippleState::getProgress(double currentTime) const
 {
-    auto elapsed = static_cast<float>(currentTime - birthTime);
+    auto const elapsed = static_cast<float>(currentTime - birthTime);
     return std::clamp(elapsed / DURATION, 0.0f, 1.0f);
 }
 
@@ -80,7 +80,7 @@ void paintShadow(juce::Graphics& g, juce::Rectangle<float> bounds, float cornerR
     // Single drop shadow: 4px offset down, spread-sized blur. No halo
     // stack; modals and popups get one clean shadow to establish depth.
     float const expand = spread;
-    auto shadowBounds = bounds.expanded(expand * 0.5f).translated(0.0f, 4.0f);
+    auto const shadowBounds = bounds.expanded(expand * 0.5f).translated(0.0f, 4.0f);
     g.setColour(juce::Colours::black.withAlpha(intensity));
     g.fillRoundedRectangle(shadowBounds, cornerRadius + (expand * 0.5f));
 }
@@ -208,7 +208,7 @@ void paintFocusRing(juce::Graphics& g, juce::Rectangle<float> bounds, float corn
     // When the focused element has sharp corners (cornerRadius == 0) — the
     // 2026 flat-design default for inputs, toggles, checkboxes, tabs, etc. —
     // the ring is a plain rectangle so it matches the element's silhouette.
-    auto ringBounds = bounds.expanded(offset);
+    auto const ringBounds = bounds.expanded(offset);
     g.setColour(accentColour.withAlpha(ComponentLayout::FOCUS_RING_ALPHA));
 
     if (cornerRadius <= 0.0f)

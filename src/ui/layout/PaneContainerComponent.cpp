@@ -79,12 +79,11 @@ PaneComponent* PaneContainerComponent::findPaneAt(juce::Point<int> position)
 {
     for (int i = 0; i < getNumChildComponents(); ++i)
     {
-        if (auto* pane = dynamic_cast<PaneComponent*>(getChildComponent(i)))
+        if (auto* pane = dynamic_cast<PaneComponent*>(getChildComponent(i));
+            pane && pane->getBounds().contains(position))
+
         {
-            if (pane->getBounds().contains(position))
-            {
-                return pane;
-            }
+            return pane;
         }
     }
     return nullptr;
@@ -99,25 +98,24 @@ void PaneContainerComponent::paint(juce::Graphics& g)
     {
         for (int i = 0; i < getNumChildComponents(); ++i)
         {
-            if (auto* pane = dynamic_cast<PaneComponent*>(getChildComponent(i)))
+            if (const auto* pane = dynamic_cast<const PaneComponent*>(getChildComponent(i));
+                pane && (pane->getPaneId() == highlightedPaneId_))
+
             {
-                if (pane->getPaneId() == highlightedPaneId_)
-                {
-                    auto bounds = pane->getBounds().toFloat();
-                    g.setColour(highlightColour.withAlpha(0.13f));
-                    g.fillRect(bounds);
-                    g.setColour(highlightColour.withAlpha(0.40f));
-                    g.drawRect(bounds.reduced(1.0f), 2.0f);
-                    break;
-                }
+                auto const bounds = pane->getBounds().toFloat();
+                g.setColour(highlightColour.withAlpha(0.13f));
+                g.fillRect(bounds);
+                g.setColour(highlightColour.withAlpha(0.40f));
+                g.drawRect(bounds.reduced(1.0f), 2.0f);
+                break;
             }
         }
     }
     else if (highlightedColumn_ >= 0 && columnCount_ > 1)
     {
         int const colWidth = getWidth() / columnCount_;
-        auto colBounds = juce::Rectangle<float>(static_cast<float>(highlightedColumn_ * colWidth), 0.0f,
-                                                static_cast<float>(colWidth), static_cast<float>(getHeight()));
+        auto const colBounds = juce::Rectangle<float>(static_cast<float>(highlightedColumn_ * colWidth), 0.0f,
+                                                      static_cast<float>(colWidth), static_cast<float>(getHeight()));
         g.setColour(highlightColour.withAlpha(0.07f));
         g.fillRect(colBounds.reduced(2.0f));
     }
@@ -131,14 +129,13 @@ void PaneContainerComponent::updateDropTarget(const SourceDetails& dragSourceDet
     highlightedPaneId_ = PaneId::invalid();
     highlightedColumn_ = -1;
 
-    if (auto* targetPane = findPaneAt(dragSourceDetails.localPosition))
+    if (auto const* targetPane = findPaneAt(dragSourceDetails.localPosition))
     {
-        if (auto* sourcePane = dynamic_cast<PaneComponent*>(dragSourceDetails.sourceComponent.get()))
+        if (const auto* sourcePane = dynamic_cast<const PaneComponent*>(dragSourceDetails.sourceComponent.get());
+            sourcePane && (targetPane->getPaneId().id != sourcePane->getPaneId().id))
+
         {
-            if (targetPane->getPaneId().id != sourcePane->getPaneId().id)
-            {
-                highlightedPaneId_ = targetPane->getPaneId();
-            }
+            highlightedPaneId_ = targetPane->getPaneId();
         }
     }
     else if (columnCount_ > 1)

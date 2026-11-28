@@ -32,7 +32,7 @@ void setupReorderTestOscillators(MultiScoperState& state, PaneLayoutManager& lay
 
     PaneId const targetPaneId = layoutManager.getPanes()[0].getId();
 
-    auto existingOscs = state.getOscillators();
+    auto const existingOscs = state.getOscillators();
     for (const auto& osc : existingOscs)
         state.removeOscillator(osc.getId());
 
@@ -49,7 +49,7 @@ void setupReorderTestOscillators(MultiScoperState& state, PaneLayoutManager& lay
     editor.refreshPanels();
 }
 
-std::vector<Oscillator> getOrderedOscillators(MultiScoperState& state)
+std::vector<Oscillator> getOrderedOscillators(MultiScoperState const& state)
 {
     auto oscs = state.getOscillators();
     std::ranges::sort(oscs,
@@ -71,12 +71,15 @@ nlohmann::json runReorderTest(MultiScoperState& state, MultiScoperPluginEditor& 
     test["passed"] = passed;
     test["details"] = details;
     test["movedOsc"] = movedName.toStdString();
-    test["newOrder"] = {after[0].getName().toStdString(), after[1].getName().toStdString(),
-                        after[2].getName().toStdString()};
+    test["newOrder"] = {
+        after[0].getName().toStdString(),
+        after[1].getName().toStdString(),
+        after[2].getName().toStdString(),
+    };
     return test;
 }
 
-nlohmann::json runSequentialIndexTest(MultiScoperState& state)
+nlohmann::json runSequentialIndexTest(MultiScoperState const& state)
 {
     nlohmann::json test;
     test["name"] = "OrderIndexSequential";
@@ -113,7 +116,7 @@ nlohmann::json runSameIndexNoOpTest(MultiScoperState& state, MultiScoperPluginEd
 
 void OscillatorHandler::handleTestOscillatorReorder(const httplib::Request& /*unused*/, httplib::Response& res)
 {
-    auto result = runOnMessageThread([this]() -> nlohmann::json {
+    auto const result = runOnMessageThread([this]() -> nlohmann::json {
         nlohmann::json response;
         nlohmann::json tests = nlohmann::json::array();
 

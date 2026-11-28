@@ -44,6 +44,11 @@ void DisplaySettingsManager::setSampleRateForAll(int sampleRate)
     forEachPane([sampleRate](PaneComponent& p) { p.setSampleRate(sampleRate); });
 }
 
+void DisplaySettingsManager::setTriggerForAll(const DisplayTriggerSettings& settings)
+{
+    forEachPane([&settings](PaneComponent& p) { p.setTrigger(settings); });
+}
+
 void DisplaySettingsManager::requestWaveformRestartAtTimestampForAll(int64_t timelineSampleTimestamp)
 {
     forEachPane(

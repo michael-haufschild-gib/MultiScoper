@@ -127,6 +127,12 @@ public:
         paneCloseCallback_ = std::move(callback);
     }
 
+    /// Dragging a trace's trigger level line on this pane asks for that level.
+    void onTriggerLevelDragged(std::function<void(float level)> callback)
+    {
+        triggerLevelDraggedCallback_ = std::move(callback);
+    }
+
     /**
      * Set callback for when pane name is changed
      */
@@ -171,9 +177,15 @@ public:
      */
     bool isHoldDisplayEnabled() const { return isHeld_; }
 
+    /// This pane's frozen view, for the pane that replaces it on a rebuild; nothing while live.
+    [[nodiscard]] std::optional<WaveformStack::HeldHistory> getHeldHistory() const;
+    /// Hold on a replaced pane's frozen view: the same moment, at the same point in time.
+    void holdWith(WaveformStack::HeldHistory history);
+
     void setGainDb(float dB);
     void setDisplaySamples(int samples);
     void setSampleRate(int sampleRate);
+    void setTrigger(const DisplayTriggerSettings& settings);
     void requestWaveformRestartAtTimestamp(int64_t timelineSampleTimestamp);
 
     /**
@@ -196,7 +208,10 @@ public:
 private:
     void handleHeaderAction(PaneAction action, bool state);
     void handleDragStarted(const juce::MouseEvent& event);
-    void updateHeaderBadge();
+    /// Show the pane's traces (name, colour, mode, visibility) in the header's legend.
+    void updateHeaderLegend();
+    /// Shows isHeld_ on the header's hold button.
+    void syncHoldButton();
 
     IAudioDataProvider& dataProvider_;
     IThemeService& themeService_;
@@ -220,6 +235,7 @@ private:
     std::function<void(const PaneId& movedPaneId, const PaneId& targetPaneId)> paneReorderedCallback_;
     std::function<void(const PaneId& paneId)> paneCloseCallback_;
     std::function<void(const PaneId& paneId, const juce::String& newName)> paneNameChangedCallback_;
+    std::function<void(float level)> triggerLevelDraggedCallback_;
 
     static constexpr int DRAG_THRESHOLD = 5;
 

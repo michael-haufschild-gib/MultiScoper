@@ -193,7 +193,7 @@ void MultiScoperDropdown::setSearchable(bool searchable) { searchable_ = searcha
 
 void MultiScoperDropdown::setTooltip(const juce::String& tooltip)
 {
-    tooltipText_ = tooltip;
+    SettableTooltipClient::setTooltip(tooltip);
     setHelpText(tooltip);
 }
 
@@ -230,13 +230,13 @@ void MultiScoperDropdown::showPopup()
     // against (a) the dropdown being destroyed before the async fires
     // (SafePointer) and (b) the popup being replaced by a subsequent
     // showPopup() call (pointer-identity check).
-    auto* popupPtr = popup_.get();
-    popup_->onDismiss = [safeThis = juce::Component::SafePointer<MultiScoperDropdown>(this), popupPtr]() {
+    auto const* popupPtr = popup_.get();
+    popup_->onDismiss = [safeThis = juce::Component::SafePointer<MultiScoperDropdown>(this), popupPtr] {
         if (!safeThis)
             return;
         safeThis->popupVisible_ = false;
         safeThis->repaint();
-        juce::MessageManager::callAsync([safeThis, popupPtr]() {
+        juce::MessageManager::callAsync([safeThis, popupPtr] {
             if (!safeThis)
                 return;
             if (safeThis->popup_.get() != popupPtr)
@@ -319,7 +319,7 @@ int MultiScoperDropdown::getPreferredWidth() const
 
     for (const auto& item : items_)
     {
-        auto font = Typography::body();
+        auto const font = Typography::body();
         juce::GlyphArrangement glyphs;
         glyphs.addLineOfText(font, item.label, 0, 0);
         int const width = static_cast<int>(glyphs.getBoundingBox(0, -1, false).getWidth());
@@ -357,7 +357,7 @@ void MultiScoperDropdown::paint(juce::Graphics& g)
     g.drawText(displayText_, textBounds, juce::Justification::centredLeft);
 
     // Chevron
-    auto chevronBounds =
+    auto const chevronBounds =
         bounds.removeFromRight(CHEVRON_SIZE + PADDING_H).withSizeKeepingCentre(CHEVRON_SIZE, CHEVRON_SIZE);
 
     paintChevron(g, chevronBounds);
@@ -372,7 +372,7 @@ void MultiScoperDropdown::paintChevron(juce::Graphics& g, juce::Rectangle<float>
     float const rotation = chevronSpring_.position * juce::MathConstants<float>::pi;
 
     // Chevron: textSecondary default (tertiary feel), textPrimary on hover
-    auto chevronColour = isHovered_ ? getTheme().textPrimary : getTheme().textSecondary;
+    auto const chevronColour = isHovered_ ? getTheme().textPrimary : getTheme().textSecondary;
     g.setColour(chevronColour.withAlpha(opacity * 0.7f));
 
     juce::Path chevron;

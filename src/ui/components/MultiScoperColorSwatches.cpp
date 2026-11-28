@@ -160,21 +160,21 @@ void MultiScoperColorSwatches::paint(juce::Graphics& g)
 {
     for (int i = 0; std::cmp_less(i, colors_.size()); ++i)
     {
-        auto bounds = getSwatchBounds(i);
+        auto const bounds = getSwatchBounds(i);
         paintSwatch(g, i, bounds);
     }
 
     // Focus ring around focused swatch — accent-colored via SurfacePainter
     if (hasFocus_ && focusedIndex_ >= 0 && std::cmp_less(focusedIndex_, colors_.size()))
     {
-        auto focusBounds = getSwatchBounds(focusedIndex_).toFloat();
+        auto const focusBounds = getSwatchBounds(focusedIndex_).toFloat();
         SurfacePainter::paintFocusRing(g, focusBounds, 0.0f, getSurface().accent);
     }
 }
 
 void MultiScoperColorSwatches::paintSwatch(juce::Graphics& g, int index, juce::Rectangle<int> bounds)
 {
-    auto color = colors_[static_cast<size_t>(index)];
+    auto const color = colors_[static_cast<size_t>(index)];
     bool const isSelected = (index == selectedIndex_);
     bool const isHovered = (index == hoveredIndex_);
 
@@ -196,9 +196,9 @@ void MultiScoperColorSwatches::paintSwatch(juce::Graphics& g, int index, juce::R
 
     // Border — use accent for selection, glass borderSubtle otherwise
     const auto& glass = getSurface();
-    auto borderColour = isSelected                     ? glass.accent
-                        : color.getBrightness() > 0.9f ? glass.borderSubtle
-                                                       : color.darker(0.3f);
+    auto const borderColour = isSelected                     ? glass.accent
+                              : color.getBrightness() > 0.9f ? glass.borderSubtle
+                                                             : color.darker(0.3f);
 
     g.setColour(borderColour);
     g.drawRect(bounds, isSelected ? 2 : 1);
@@ -216,15 +216,15 @@ void MultiScoperColorSwatches::paintSwatch(juce::Graphics& g, int index, juce::R
 
 void MultiScoperColorSwatches::paintCheckmark(juce::Graphics& g, juce::Rectangle<int> bounds)
 {
-    auto color = colors_[static_cast<size_t>(selectedIndex_)];
+    auto const color = colors_[static_cast<size_t>(selectedIndex_)];
 
     // Choose white or black checkmark based on color brightness
-    auto checkColor = color.getBrightness() > 0.5f ? juce::Colours::black : juce::Colours::white;
+    auto const checkColor = color.getBrightness() > 0.5f ? juce::Colours::black : juce::Colours::white;
 
     g.setColour(checkColor);
 
-    auto cx = static_cast<float>(bounds.getCentreX());
-    auto cy = static_cast<float>(bounds.getCentreY());
+    auto const cx = static_cast<float>(bounds.getCentreX());
+    auto const cy = static_cast<float>(bounds.getCentreY());
     float const size = static_cast<float>(bounds.getWidth()) * 0.25f;
 
     juce::Path checkPath;
@@ -256,7 +256,7 @@ int MultiScoperColorSwatches::getSwatchAtPosition(juce::Point<int> pos) const
         return -1;
 
     // Check if actually within the swatch bounds
-    auto swatchBounds = getSwatchBounds(index);
+    auto const swatchBounds = getSwatchBounds(index);
     if (swatchBounds.contains(pos))
         return index;
 
@@ -377,7 +377,7 @@ void MultiScoperColorSwatches::focusLost(FocusChangeType /*cause*/)
 
 void MultiScoperColorSwatches::timerCallback()
 {
-    hoverSpring_.update(AnimationTiming::FRAME_DURATION_60FPS);
+    hoverSpring_.advance();
 
     if (hoverSpring_.isSettled())
         stopTimer();

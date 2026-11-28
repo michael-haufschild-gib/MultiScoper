@@ -170,7 +170,7 @@ struct ColorTheme
      */
     static float calculateLuminance(juce::Colour colour)
     {
-        auto linearize = [](float channel) {
+        auto const linearize = [](float channel) {
             return channel <= 0.03928f ? channel / 12.92f : std::pow((channel + 0.055f) / 1.055f, 2.4f);
         };
 
@@ -254,10 +254,10 @@ struct ColorTheme
         std::vector<juce::String> issues;
 
         // Composite semi-transparent text colors for accurate measurement
-        auto textPriOnPrimary = compositeOnBackground(textPrimary, backgroundPrimary);
-        auto textSecOnPrimary = compositeOnBackground(textSecondary, backgroundPrimary);
-        auto textPriOnSecondary = compositeOnBackground(textPrimary, backgroundSecondary);
-        auto textSecOnSecondary = compositeOnBackground(textSecondary, backgroundSecondary);
+        auto const textPriOnPrimary = compositeOnBackground(textPrimary, backgroundPrimary);
+        auto const textSecOnPrimary = compositeOnBackground(textSecondary, backgroundPrimary);
+        auto const textPriOnSecondary = compositeOnBackground(textPrimary, backgroundSecondary);
+        auto const textSecOnSecondary = compositeOnBackground(textSecondary, backgroundSecondary);
 
         // Check primary text on backgrounds
         if (!meetsContrastAA(textPriOnPrimary, backgroundPrimary))
@@ -276,7 +276,7 @@ struct ColorTheme
             issues.emplace_back("Secondary button text fails AA contrast");
 
         // Tertiary buttons render on the page background
-        auto tertiaryTextComposited = compositeOnBackground(btnTertiaryText, backgroundPrimary);
+        auto const tertiaryTextComposited = compositeOnBackground(btnTertiaryText, backgroundPrimary);
         if (!meetsContrastAA(tertiaryTextComposited, backgroundPrimary))
             issues.emplace_back("Tertiary button text on background fails AA contrast");
 
@@ -289,7 +289,7 @@ struct ColorTheme
             issues.emplace_back("statusError on background fails large text AA contrast");
 
         // Pane-background check: text over raised/pane surface.
-        auto textPriOnPane = compositeOnBackground(textPrimary, backgroundPane);
+        auto const textPriOnPane = compositeOnBackground(textPrimary, backgroundPane);
         if (!meetsContrastAA(textPriOnPane, backgroundPane))
             issues.emplace_back("textPrimary on pane background fails AA contrast");
 

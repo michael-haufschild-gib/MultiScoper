@@ -28,6 +28,7 @@ constexpr int kSeparatorRegionPx = kSeparatorPaddingPx * 2 + kSeparatorWidthPx;
 
 // Preserved per-label widths from the previous layout.
 constexpr int kFpsWidthPx = 70;
+constexpr float kSlowFps = 30.0f; // Below this a moving trace visibly stutters
 constexpr int kCpuWidthPx = 80;
 constexpr int kMemWidthPx = 90;
 constexpr int kOscWidthPx = 60;
@@ -43,8 +44,8 @@ StatusBarComponent::StatusBarComponent(IThemeService& themeService)
     // is required for correct text rendering.
     setOpaque(true);
 
-    auto createLabel = [this](std::unique_ptr<juce::Label>& label, [[maybe_unused]] const juce::String& testId,
-                              juce::Justification justification) {
+    auto const createLabel = [this](std::unique_ptr<juce::Label>& label, [[maybe_unused]] const juce::String& testId,
+                                    juce::Justification justification) {
         label = std::make_unique<juce::Label>();
         label->setFont(Typography::caption());
         label->setJustificationType(justification);
@@ -144,10 +145,10 @@ void StatusBarComponent::resized()
 
     // Place labels from the far right inward so the order on screen reads
     // [fps][cpu][memory][osc][src][mode] left-to-right within the right zone.
-    auto placeFromRight = [&bounds, h](juce::Label& label, int width, bool isLastOnRight) {
+    auto const placeFromRight = [&bounds, h](juce::Label& label, int width, bool isLastOnRight) {
         if (!isLastOnRight)
             bounds.removeFromRight(kItemSpacingPx);
-        auto area = bounds.removeFromRight(width);
+        auto const area = bounds.removeFromRight(width);
         label.setBounds(area.withSizeKeepingCentre(width, h));
     };
 
@@ -167,7 +168,7 @@ void StatusBarComponent::resized()
 
 void StatusBarComponent::setFps(float fps)
 {
-    if (std::abs(currentFps_ - fps) > 0.1f)
+    if (!currentFps_ || std::abs(*currentFps_ - fps) > 0.1f)
     {
         currentFps_ = fps;
         updateFpsLabel();
@@ -287,16 +288,23 @@ void StatusBarComponent::updateFpsLabel()
     if (!fpsLabel_)
         return;
 
+    // Frames are drawn only when the picture changes (ADR-019), so no frames is a quiet display,
+    // not a failure. A display drawing slowly is worth a look, not an alarm.
     const auto& theme = themeService_.getCurrentTheme();
-    juce::Colour fpsColour = theme.statusActive;
+    juce::String text = juce::String::fromUTF8("\u2013 FPS"); // Not measured yet
+    juce::Colour colour = theme.textSecondary;
+    if (currentFps_ && *currentFps_ < 0.5f)
+    {
+        text = "Idle";
+    }
+    else if (currentFps_)
+    {
+        text = juce::String(juce::roundToInt(*currentFps_)) + " FPS";
+        colour = *currentFps_ < kSlowFps ? theme.statusWarning : theme.statusActive;
+    }
 
-    if (currentFps_ < 30.0f)
-        fpsColour = theme.statusError;
-    else if (currentFps_ < 55.0f)
-        fpsColour = theme.statusWarning;
-
-    fpsLabel_->setText(juce::String::formatted("%.1f FPS", currentFps_), juce::dontSendNotification);
-    fpsLabel_->setColour(juce::Label::textColourId, fpsColour);
+    fpsLabel_->setText(text, juce::dontSendNotification);
+    fpsLabel_->setColour(juce::Label::textColourId, colour);
 }
 
 void StatusBarComponent::updateCpuLabel()

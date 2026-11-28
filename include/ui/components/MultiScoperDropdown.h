@@ -22,10 +22,10 @@ namespace multiscoper
  */
 struct DropdownItem
 {
-    juce::String id;
-    juce::String label;
-    juce::String description;
-    juce::Image icon;
+    juce::String id{};
+    juce::String label{};
+    juce::String description{};
+    juce::Image icon{};
     bool enabled = true;
     bool isSeparator = false;
 
@@ -123,11 +123,12 @@ private:
 class MultiScoperDropdown
     : public ThemedComponent
     , public TestIdSupport
+    , public juce::SettableTooltipClient
     , private juce::Timer
 {
 public:
     /// Create dropdown with theme service.
-    MultiScoperDropdown(IThemeService& themeService);
+    explicit MultiScoperDropdown(IThemeService& themeService);
     /// Create dropdown with placeholder text.
     MultiScoperDropdown(IThemeService& themeService, const juce::String& placeholder);
     /// Create dropdown with placeholder text and test ID.
@@ -170,9 +171,8 @@ public:
     void setSearchable(bool searchable);
     bool isSearchable() const { return searchable_; }
 
-    /// Set tooltip text (also exposed as accessibility help text).
-    void setTooltip(const juce::String& tooltip);
-    juce::String getTooltip() const { return tooltipText_; }
+    /// The text shown on hover, also read out as accessibility help.
+    void setTooltip(const juce::String& tooltip) override;
 
     void enablementChanged() override;
 
@@ -216,7 +216,6 @@ private:
     std::set<int> selectedIndices_;
     juce::String placeholder_ = "Select...";
     juce::String displayText_;
-    juce::String tooltipText_;
     bool multiSelect_ = false;
     bool searchable_ = false;
     bool isHovered_ = false;

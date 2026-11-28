@@ -79,7 +79,7 @@ nlohmann::json testSineWaveRendering(const std::shared_ptr<SharedCaptureBuffer>&
 {
     nlohmann::json test;
     test["name"] = "SineWaveRendering";
-    auto buf = generateSineBuffer(4096, 0.8f);
+    auto const buf = generateSineBuffer(4096, 0.8f);
     captureBuffer->write(buf, testMetadata(4096));
     auto* wf = getFirstWaveform(editor);
     bool hasData = false;
@@ -120,7 +120,7 @@ nlohmann::json testHighAmplitudeRendering(const std::shared_ptr<SharedCaptureBuf
 {
     nlohmann::json test;
     test["name"] = "HighAmplitudeRendering";
-    auto buf = generateSineBuffer(4096, 1.0f);
+    auto const buf = generateSineBuffer(4096, 1.0f);
     captureBuffer->write(buf, testMetadata(4096));
     auto* wf = getFirstWaveform(editor);
     float peak = 0.0f;
@@ -150,7 +150,8 @@ nlohmann::json testToggleSetting(MultiScoperPluginEditor& editor, const char* na
     return test;
 }
 
-nlohmann::json testGainAdjustment(PaneComponent* pane, WaveformComponent* waveform, MultiScoperPluginEditor& editor)
+nlohmann::json testGainAdjustment(PaneComponent* pane, WaveformComponent const* waveform,
+                                  MultiScoperPluginEditor& editor)
 {
     nlohmann::json test;
     test["name"] = "GainAdjustment";
@@ -190,12 +191,12 @@ nlohmann::json testColumnLayoutChange(MultiScoperState& state, MultiScoperPlugin
 
 void TestRunnerHandler::handleRunWaveformTest(const httplib::Request& /*req*/, httplib::Response& res)
 {
-    auto result = runOnMessageThread([this]() -> nlohmann::json {
+    auto const result = runOnMessageThread([this]() -> nlohmann::json {
         nlohmann::json response;
         nlohmann::json tests = nlohmann::json::array();
 
         auto& state = editor_.getProcessor().getState();
-        auto captureBuffer = editor_.getProcessor().getCaptureBuffer();
+        auto const captureBuffer = editor_.getProcessor().getCaptureBuffer();
         ensureTestOscillator(state, editor_);
 
         tests.push_back(testSineWaveRendering(captureBuffer, editor_));
@@ -211,7 +212,7 @@ void TestRunnerHandler::handleRunWaveformTest(const httplib::Request& /*req*/, h
 
 void TestRunnerHandler::handleRunSettingsTest(const httplib::Request& /*req*/, httplib::Response& res)
 {
-    auto result = runOnMessageThread([this]() -> nlohmann::json {
+    auto const result = runOnMessageThread([this]() -> nlohmann::json {
         nlohmann::json response;
         nlohmann::json tests = nlohmann::json::array();
 
@@ -226,19 +227,19 @@ void TestRunnerHandler::handleRunSettingsTest(const httplib::Request& /*req*/, h
         }
 
         auto* pane = paneComponents[0].get();
-        auto* waveform = pane->getWaveformAt(0);
+        const auto* waveform = pane->getWaveformAt(0);
 
         tests.push_back(testToggleSetting(
             editor_, "GridToggle", "Grid setting should propagate to waveform component",
-            [pane](bool v) { pane->setShowGrid(v); }, [waveform]() { return waveform->isGridVisible(); }));
+            [pane](bool v) { pane->setShowGrid(v); }, [waveform] { return waveform->isGridVisible(); }));
 
         tests.push_back(testToggleSetting(
             editor_, "AutoScaleToggle", "AutoScale setting should propagate", [pane](bool v) { pane->setAutoScale(v); },
-            [waveform]() { return waveform->isAutoScaleEnabled(); }));
+            [waveform] { return waveform->isAutoScaleEnabled(); }));
 
         tests.push_back(testToggleSetting(
             editor_, "HoldDisplayToggle", "HoldDisplay setting should propagate",
-            [pane](bool v) { pane->setHoldDisplay(v); }, [waveform]() { return waveform->isHoldDisplayEnabled(); }));
+            [pane](bool v) { pane->setHoldDisplay(v); }, [waveform] { return waveform->isHoldDisplayEnabled(); }));
 
         tests.push_back(testGainAdjustment(pane, waveform, editor_));
         tests.push_back(testColumnLayoutChange(state, editor_));

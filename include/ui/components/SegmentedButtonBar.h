@@ -74,9 +74,11 @@ public:
     void clearButtons();
 
     /**
-     * Set the selected button by ID
+     * Select the button with this ID. User input (clicks, arrow keys) notifies
+     * onSelectionChanged; callers mirroring a model into the bar pass
+     * dontSendNotification so the sync is not mistaken for a user choice.
      */
-    void setSelectedId(int id);
+    void setSelectedId(int id, juce::NotificationType notification);
 
     /**
      * Get the currently selected button ID
@@ -89,11 +91,6 @@ public:
      */
     void setEnabled(bool enabled);
     bool isEnabled() const { return enabled_; }
-
-    /**
-     * Set minimum button width (default 60px)
-     */
-    void setMinButtonWidth(int width) { minButtonWidth_ = width; }
 
     /**
      * Callback when selection changes
@@ -113,7 +110,6 @@ private:
     std::vector<std::unique_ptr<MultiScoperButton>> buttons_;
     int selectedId_ = -1;
     bool enabled_ = true;
-    int minButtonWidth_ = 60;
 
     // Sliding indicator spring for active button position
     SpringAnimation indicatorSpring_ = SpringPresets::springIndicator();

@@ -41,13 +41,13 @@ void SelectPaneDialog::setupComponents()
     // OK button (Primary)
     okButton_ = std::make_unique<MultiScoperButton>(getThemeService(), "OK", "selectPaneDialog_okBtn");
     okButton_->setVariant(ButtonVariant::Primary);
-    okButton_->onClick = [this]() { handleOkClick(); };
+    okButton_->onClick = [this] { handleOkClick(); };
     addAndMakeVisible(*okButton_);
 
     // Cancel button (Secondary)
     cancelButton_ = std::make_unique<MultiScoperButton>(getThemeService(), "Cancel", "selectPaneDialog_cancelBtn");
     cancelButton_->setVariant(ButtonVariant::Secondary);
-    cancelButton_->onClick = [this]() { handleCancelClick(); };
+    cancelButton_->onClick = [this] { handleCancelClick(); };
     addAndMakeVisible(*cancelButton_);
 
     // Apply initial theme

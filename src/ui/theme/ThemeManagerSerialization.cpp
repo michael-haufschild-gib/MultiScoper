@@ -50,7 +50,7 @@ void saveButtonColors(juce::ValueTree& state, const ColorTheme& t)
 
 void saveAccentAndSurfaceParams(juce::ValueTree& state, const ColorTheme& t)
 {
-    auto set = [&](const char* key, float val) { state.setProperty(key, static_cast<double>(val), nullptr); };
+    auto const set = [&](const char* key, float val) { state.setProperty(key, static_cast<double>(val), nullptr); };
     set("accentHue", t.accentHue);
     set("accentSaturation", t.accentSaturation);
     set("accentLightness", t.accentLightness);
@@ -154,7 +154,7 @@ void ColorTheme::fromValueTree(const juce::ValueTree& state)
     name = state.getProperty("name", "Custom");
     isSystemTheme = state.getProperty("isSystem", false);
 
-    auto getColour = [&state](const char* prop, juce::Colour defaultVal) {
+    auto const getColour = [&state](const char* prop, juce::Colour defaultVal) {
         return juce::Colour(static_cast<juce::uint32>(
             static_cast<int>(state.getProperty(prop, static_cast<int>(defaultVal.getARGB())))));
     };
@@ -180,7 +180,7 @@ void ColorTheme::fromValueTree(const juce::ValueTree& state)
     loadButtonColors(*this, getColour);
 
     const ColorTheme defaults;
-    auto getFloat = [&state](const char* prop, float defaultVal) {
+    auto const getFloat = [&state](const char* prop, float defaultVal) {
         return static_cast<float>(static_cast<double>(state.getProperty(prop, static_cast<double>(defaultVal))));
     };
     accentHue = getFloat("accentHue", defaults.accentHue);
@@ -197,7 +197,7 @@ void ColorTheme::fromValueTree(const juce::ValueTree& state)
 
 juce::String ColorTheme::toXmlString() const
 {
-    auto state = toValueTree();
+    auto const state = toValueTree();
     if (auto xml = state.createXml())
     {
         return xml->toString();
@@ -207,9 +207,9 @@ juce::String ColorTheme::toXmlString() const
 
 bool ColorTheme::fromXmlString(const juce::String& xmlString)
 {
-    if (auto xml = juce::XmlDocument::parse(xmlString))
+    if (auto const xml = juce::XmlDocument::parse(xmlString))
     {
-        auto state = juce::ValueTree::fromXml(*xml);
+        auto const state = juce::ValueTree::fromXml(*xml);
         if (state.isValid())
         {
             fromValueTree(state);
@@ -225,15 +225,15 @@ juce::File ThemeManager::getThemesDirectory() const { return themesDir_; }
 
 void ThemeManager::loadThemes()
 {
-    auto themesDir = getThemesDirectory();
+    auto const themesDir = getThemesDirectory();
     if (!themesDir.exists())
         return;
 
     for (const auto& file : themesDir.findChildFiles(juce::File::findFiles, false, "*.xml"))
     {
-        if (auto xml = juce::XmlDocument::parse(file))
+        if (auto const xml = juce::XmlDocument::parse(file))
         {
-            auto loadedTree = juce::ValueTree::fromXml(*xml);
+            auto const loadedTree = juce::ValueTree::fromXml(*xml);
             if (loadedTree.isValid())
             {
                 ColorTheme theme;
@@ -249,7 +249,7 @@ void ThemeManager::loadThemes()
 
 void ThemeManager::saveTheme(const juce::String& themeName)
 {
-    auto it = themes_.find(themeName);
+    auto const it = themes_.find(themeName);
     if (it == themes_.end() || it->second.isSystemTheme)
         return;
 
@@ -259,8 +259,8 @@ void ThemeManager::saveTheme(const juce::String& themeName)
 
 void ThemeManager::deleteThemeFile(const juce::String& themeName) const
 {
-    auto themesDir = getThemesDirectory();
-    auto file = themesDir.getChildFile(themeName + ".xml");
+    auto const themesDir = getThemesDirectory();
+    auto const file = themesDir.getChildFile(themeName + ".xml");
     if (file.exists())
     {
         file.deleteFile();

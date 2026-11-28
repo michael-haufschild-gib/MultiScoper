@@ -61,12 +61,12 @@ void MultiScoperButton::paintButtonBackground(juce::Graphics& g, const juce::Rec
     // Ripples (after background, before border/content)
     if (!rippleManager_.empty())
     {
-        auto rippleColour = getTheme().textPrimary.withAlpha(0.1f);
+        auto const rippleColour = getTheme().textPrimary.withAlpha(0.1f);
         SurfacePainter::paintRipples(g, bounds, rippleManager_.getRipples(), rippleColour);
     }
 
     // Border
-    auto borderCol = getBorderColour();
+    auto const borderCol = getBorderColour();
     if (borderCol.getAlpha() > 0)
     {
         g.setColour(borderCol);
@@ -92,7 +92,7 @@ void MultiScoperButton::paintButtonContent(juce::Graphics& g, const juce::Rectan
     // stay crisp at any button size.
     if (!iconPath_.isEmpty())
     {
-        auto pathBounds = iconPath_.getBounds();
+        auto const pathBounds = iconPath_.getBounds();
         auto const padding = iconPadding_;
         float const availableSize = std::max(1.0f, std::min(bounds.getWidth(), bounds.getHeight()) - (padding * 2));
         float const pathDim = std::max({0.001f, pathBounds.getWidth(), pathBounds.getHeight()});
@@ -117,7 +117,7 @@ void MultiScoperButton::paintButtonContent(juce::Graphics& g, const juce::Rectan
         return;
     }
 
-    auto font = Typography::headingRegular();
+    auto const font = Typography::headingRegular();
     g.setFont(font);
 
     if (icon_.isValid())
@@ -163,21 +163,31 @@ void MultiScoperButton::paintButton(juce::Graphics& g, const juce::Rectangle<flo
 
     paintButtonBackground(g, bounds, bgColour);
 
-    int horizontalPadding = 0;
-    if (segmentPosition_ != SegmentPosition::None)
-        horizontalPadding = ComponentLayout::BUTTON_SEGMENT_PADDING;
-    else if (bounds.getWidth() < TEXT_PADDING * 2.5f)
-        horizontalPadding =
-            std::max(8, static_cast<int>(bounds.getWidth() * ComponentLayout::BUTTON_NARROW_PADDING_RATIO));
-    else
-        horizontalPadding = TEXT_PADDING;
-
-    auto contentBounds = bounds.reduced(static_cast<float>(horizontalPadding), 0);
+    const int horizontalPadding = textPaddingFor(bounds.getWidth());
+    auto const contentBounds = bounds.reduced(static_cast<float>(horizontalPadding), 0);
     auto textColour = getTextColour();
     if (!enabled_)
         textColour = textColour.withAlpha(ComponentLayout::DISABLED_OPACITY);
 
     paintButtonContent(g, bounds, contentBounds, textColour);
+}
+
+int MultiScoperButton::textPaddingFor(float width) const
+{
+    if (segmentPosition_ != SegmentPosition::None)
+        return ComponentLayout::BUTTON_SEGMENT_PADDING;
+    const float labelWidth = juce::GlyphArrangement::getStringWidth(Typography::headingRegular(), label_);
+    const auto spare = static_cast<int>((width - labelWidth) * 0.5f);
+    return std::clamp(spare, MIN_TEXT_PADDING, TEXT_PADDING);
+}
+
+bool MultiScoperButton::isLabelTruncated() const
+{
+    if (label_.isEmpty())
+        return false;
+    const auto width = static_cast<float>(getWidth());
+    const float available = width - (2.0f * static_cast<float>(textPaddingFor(width)));
+    return juce::GlyphArrangement::getStringWidth(Typography::headingRegular(), label_) > available;
 }
 
 void MultiScoperButton::paintFocusRing(juce::Graphics& g, const juce::Rectangle<float>& bounds)
@@ -251,10 +261,10 @@ juce::Colour MultiScoperButton::getTextColour() const
     // backgrounds. Text must contrast with the bright fill (no alpha
     // compositing — the fill is opaque). Light themes set textHighlight to
     // BLACK, so the picker uses literal white/near-black by WCAG ratio.
-    auto primaryTextColour = [&]() {
+    auto const primaryTextColour = [&] {
         return ColorTheme::pickContrastingText(ColorTheme::compositeOnBackground(glass.accent, theme.backgroundPane));
     };
-    auto dangerTextColour = [&]() {
+    auto const dangerTextColour = [&] {
         return ColorTheme::pickContrastingText(
             ColorTheme::compositeOnBackground(theme.statusError, theme.backgroundPane));
     };

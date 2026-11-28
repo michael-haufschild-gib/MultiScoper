@@ -9,6 +9,9 @@
 
 #include "rendering/VisualConfiguration.h"
 
+#include <algorithm>
+#include <iterator>
+
 namespace multiscoper
 {
 
@@ -41,6 +44,7 @@ void AddOscillatorDialog::createFormFields()
     nameField_ = std::make_unique<MultiScoperTextField>(getThemeService(), TextFieldVariant::Text,
                                                         "addOscillatorDialog_nameField");
     nameField_->setPlaceholder("Oscillator name");
+    nameField_->setAccessibleName("Name");
     addAndMakeVisible(*nameField_);
 
     colorLabel_ = std::make_unique<juce::Label>("", "Color");
@@ -67,12 +71,12 @@ void AddOscillatorDialog::setupComponents()
 
     okButton_ = std::make_unique<MultiScoperButton>(getThemeService(), "OK", "addOscillatorDialog_okBtn");
     okButton_->setVariant(ButtonVariant::Primary);
-    okButton_->onClick = [this]() { handleOkClick(); };
+    okButton_->onClick = [this] { handleOkClick(); };
     addAndMakeVisible(*okButton_);
 
     cancelButton_ = std::make_unique<MultiScoperButton>(getThemeService(), "Cancel", "addOscillatorDialog_cancelBtn");
     cancelButton_->setVariant(ButtonVariant::Secondary);
-    cancelButton_->onClick = [this]() { handleCancelClick(); };
+    cancelButton_->onClick = [this] { handleCancelClick(); };
     addAndMakeVisible(*cancelButton_);
 
     themeChanged(getThemeService().getCurrentTheme());
@@ -133,7 +137,7 @@ void AddOscillatorDialog::resized()
 
 void AddOscillatorDialog::onThemeChanged(const ColorTheme& newTheme)
 {
-    auto styleLabel = [&newTheme](juce::Label* label) {
+    auto const styleLabel = [&newTheme](juce::Label* label) {
         label->setColour(juce::Label::textColourId, newTheme.textSecondary);
         label->setFont(Typography::small());
     };
@@ -149,11 +153,13 @@ void AddOscillatorDialog::onThemeChanged(const ColorTheme& newTheme)
     errorLabel_->setFont(Typography::small());
 }
 
-void AddOscillatorDialog::setData(const std::vector<SourceInfo>& sources, const std::vector<Pane>& panes)
+void AddOscillatorDialog::setData(const std::vector<SourceInfo>& sources, const std::vector<Pane>& panes,
+                                  const SourceId& suggestedSource)
 {
     submitted_ = false;
     sources_ = sources;
     panes_ = panes;
+    suggestedSource_ = suggestedSource;
 
     // Populate dropdowns
     populateSourceDropdown();
@@ -168,7 +174,12 @@ void AddOscillatorDialog::reset()
     nameField_->setText("", false);
     clearError();
     selectRandomColor();
-    sourceDropdown_->setSelectedIndex(-1, false);
+    auto const suggested = std::ranges::find_if(sources_, [this](const SourceInfo& source) {
+        return suggestedSource_.isValid() && source.sourceId == suggestedSource_;
+    });
+    sourceDropdown_->setSelectedIndex(
+        suggested == sources_.end() ? -1 : static_cast<int>(std::distance(sources_.begin(), suggested)), false);
+    updateNameFromSource();
     paneSelector_->selectNewPane(false);
 }
 
@@ -189,7 +200,7 @@ void AddOscillatorDialog::populateSourceDropdown()
 void AddOscillatorDialog::populateVisualPresetDropdown()
 {
     visualPresetDropdown_->clearItems();
-    auto availablePresets = VisualConfiguration::getAvailablePresets();
+    auto const availablePresets = VisualConfiguration::getAvailablePresets();
     for (const auto& preset : availablePresets)
     {
         visualPresetDropdown_->addItem(preset.second, preset.first);
@@ -271,7 +282,7 @@ void AddOscillatorDialog::handleOkClick()
         return;
 
     submitted_ = true;
-    auto result = buildResult();
+    auto const result = buildResult();
 
     if (callback_)
         callback_(result);

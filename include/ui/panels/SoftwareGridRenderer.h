@@ -16,6 +16,10 @@
 namespace multiscoper
 {
 
+/// Amplitude axis text for a sample value: "0", or signed with at most two decimals and
+/// no trailing zeros ("+1", "-0.5", "+0.71").
+[[nodiscard]] juce::String amplitudeAxisLabel(float value);
+
 /**
  * Handles CPU-based (JUCE Graphics) grid rendering for waveform displays
  * Supports both TIME and MELODIC timing modes
@@ -59,8 +63,11 @@ public:
      * @param g Graphics context to draw with
      * @param bounds Drawing area
      * @param processingMode Current processing mode (determines stereo vs mono layout)
+     * @param verticalScale The trace's effective scale (gain x auto-scale): a lane's edges
+     *                      read +-1/verticalScale, as the trace maps them (WaveformLanes)
      */
-    void renderLabels(juce::Graphics& g, juce::Rectangle<int> bounds, ProcessingMode processingMode);
+    void renderLabels(juce::Graphics& g, juce::Rectangle<int> bounds, ProcessingMode processingMode,
+                      float verticalScale);
 
 private:
     /**
@@ -68,11 +75,15 @@ private:
      */
     void drawChannelGrid(juce::Graphics& g, juce::Rectangle<int> area);
 
+    /// Stereo-field grid and its M / L / R / S labels (Goniometer mode).
+    void drawGoniometerGrid(juce::Graphics& g, juce::Rectangle<int> bounds) const;
+    void drawGoniometerLabels(juce::Graphics& g, juce::Rectangle<int> bounds) const;
+
     /**
      * Draw amplitude labels for a channel area
      */
     void drawAmplitudeLabels(juce::Graphics& g, juce::Rectangle<int> area, bool showChannelLabel,
-                             const juce::String& channelLabel);
+                             const juce::String& channelLabel, float verticalScale);
 
     /**
      * Resolved grid division parameters from a NoteInterval.

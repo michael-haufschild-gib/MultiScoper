@@ -10,77 +10,100 @@
 #include "core/interfaces/IInstanceRegistry.h"
 
 #include <cmath>
+#include <cstdint>
+#include <utility>
 
 namespace multiscoper
 {
 
 PerformanceMetricsController::PerformanceMetricsController(IAudioDataProvider& dataProvider,
                                                            IInstanceRegistry& instanceRegistry,
-                                                           StatusBarComponent& statusBar)
+                                                           StatusBarComponent& statusBar, FrameCounter framesDrawn)
     : dataProvider_(dataProvider)
     , instanceRegistry_(instanceRegistry)
     , statusBar_(statusBar)
+    , framesDrawn_(std::move(framesDrawn))
 {
-    reset();
+    restartReadings();
 }
 
-void PerformanceMetricsController::reset()
+void PerformanceMetricsController::restartReadings()
 {
-    frameCount_ = 0;
-    lastFrameTime_ = juce::Time::getMillisecondCounterHiRes();
-    currentFps_ = 0.0f;
+    fpsWindowOpen_ = false;
 
     // Restore sentinel values so the first update() after reset unconditionally
     // repaints the status bar even if the new metric lands within the change
     // threshold of the previously displayed value.
     lastCpuUsage_ = -1.0f;
+    cpuSum_ = 0.0;
+    cpuSamples_ = 0;
+    cpuWindowStart_ = juce::Time::getMillisecondCounterHiRes();
     lastMemoryMB_ = -1.0f;
     lastFpsDisplayed_ = -1.0f;
     lastOscillatorCount_ = -1;
     lastSourceCount_ = -1;
 }
 
-void PerformanceMetricsController::update()
+void PerformanceMetricsController::update() { update(juce::Time::getMillisecondCounterHiRes()); }
+
+void PerformanceMetricsController::update(double nowMs)
 {
-    auto currentTime = juce::Time::getMillisecondCounterHiRes();
+    // Each status label repaints itself only when its text changes.
+    publishFps(nowMs);
+    publishCpu(nowMs);
+    publishCaptureFootprint();
+}
 
-    if (lastFrameTime_ <= 0.0)
-        lastFrameTime_ = currentTime;
-
-    bool changed = false;
-
-    // Calculate FPS on a stable 1-second window.
-    frameCount_++;
-    if (currentTime - lastFrameTime_ >= 1000.0)
+void PerformanceMetricsController::publishFps(double nowMs)
+{
+    auto const frames = framesDrawn_ ? framesDrawn_() : 0;
+    if (!fpsWindowOpen_ || frames < fpsWindowFrames_)
     {
-        currentFps_ = static_cast<float>(frameCount_) * 1000.0f / static_cast<float>(currentTime - lastFrameTime_);
-        frameCount_ = 0;
-        lastFrameTime_ = currentTime;
-
-        // Repaint FPS when it drifts >= 2 (users can't tell 58 vs 58.4) or
-        // on the first post-reset sample — the -1.0f sentinel alone isn't
-        // enough (abs(0 - -1) = 1 < 2 would keep the stale pre-reset FPS).
-        if (lastFpsDisplayed_ < 0.0f || std::abs(currentFps_ - lastFpsDisplayed_) >= 2.0f)
-        {
-            statusBar_.setFps(currentFps_);
-            lastFpsDisplayed_ = currentFps_;
-            changed = true;
-        }
+        fpsWindowOpen_ = true;
+        fpsWindowStart_ = nowMs;
+        fpsWindowFrames_ = frames;
+        return;
     }
+    if (nowMs - fpsWindowStart_ < FPS_WINDOW_MS)
+        return;
 
-    // CPU usage.  1 percentage point is the smallest visible change in the
-    // status bar's single-digit display; anything finer is just noise.
-    float const cpu = dataProvider_.getCpuUsage();
-    if (std::abs(cpu - lastCpuUsage_) >= 1.0f)
+    auto const fps =
+        static_cast<float>(static_cast<double>(frames - fpsWindowFrames_) * 1000.0 / (nowMs - fpsWindowStart_));
+    fpsWindowStart_ = nowMs;
+    fpsWindowFrames_ = frames;
+
+    // Show it when it drifts >= 2 (users can't tell 58 vs 58.4), on the first reading after a
+    // reset, and whenever the display goes idle or starts drawing again
+    bool const idleChanged = (fps == 0.0f) != (lastFpsDisplayed_ == 0.0f);
+    if (lastFpsDisplayed_ < 0.0f || idleChanged || std::abs(fps - lastFpsDisplayed_) >= 2.0f)
     {
-        statusBar_.setCpuUsage(cpu);
-        lastCpuUsage_ = cpu;
-        changed = true;
+        statusBar_.setFps(fps);
+        lastFpsDisplayed_ = fps;
     }
+}
 
+void PerformanceMetricsController::publishCpu(double nowMs)
+{
+    cpuSum_ += static_cast<double>(dataProvider_.getCpuUsage());
+    ++cpuSamples_;
+
+    // The first reading after a reset shows at once; later ones once per window.
+    if (lastCpuUsage_ >= 0.0f && nowMs - cpuWindowStart_ < CPU_PUBLISH_INTERVAL_MS)
+        return;
+
+    auto const cpu = static_cast<float>(cpuSum_ / static_cast<double>(cpuSamples_));
+    statusBar_.setCpuUsage(cpu);
+    lastCpuUsage_ = cpu;
+    cpuSum_ = 0.0;
+    cpuSamples_ = 0;
+    cpuWindowStart_ = nowMs;
+}
+
+void PerformanceMetricsController::publishCaptureFootprint()
+{
     // Memory usage — computed from capture quality config and source count.
     // Each source gets one DecimatingCaptureBuffer sized per the quality config.
-    auto captureConfig = dataProvider_.getState().getCaptureQualityConfig();
+    auto const captureConfig = dataProvider_.getState().getCaptureQualityConfig();
     size_t const perBufferBytes =
         captureConfig.calculateMemoryUsageBytes(static_cast<int>(dataProvider_.getSampleRate()));
     size_t const sourceCount = instanceRegistry_.getSourceCount();
@@ -90,7 +113,6 @@ void PerformanceMetricsController::update()
     {
         statusBar_.setMemoryUsage(memoryMB);
         lastMemoryMB_ = memoryMB;
-        changed = true;
     }
 
     // Oscillator and source counts.
@@ -99,7 +121,6 @@ void PerformanceMetricsController::update()
     {
         statusBar_.setOscillatorCount(oscillatorCount);
         lastOscillatorCount_ = oscillatorCount;
-        changed = true;
     }
 
     int const sourceCountInt = static_cast<int>(sourceCount);
@@ -107,13 +128,7 @@ void PerformanceMetricsController::update()
     {
         statusBar_.setSourceCount(sourceCountInt);
         lastSourceCount_ = sourceCountInt;
-        changed = true;
     }
-
-    // Only repaint if a value actually moved — saves ~60 repaints/sec per
-    // editor during idle (which, with 16 open editors, is ~1 full core).
-    if (changed)
-        statusBar_.repaint();
 }
 
 } // namespace multiscoper

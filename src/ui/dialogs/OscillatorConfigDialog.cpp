@@ -31,7 +31,7 @@ OscillatorConfigDialog::OscillatorConfigDialog(IThemeService& themeService, IIns
     , instanceRegistry_(instanceRegistry)
 {
     MULTISCOPER_REGISTER_TEST_ID("configPopup");
-    nameDebounce_.onFire = [this]() { handleNameEdit(); };
+    nameDebounce_.onFire = [this] { handleNameEdit(); };
     setupComponents();
 }
 
@@ -49,9 +49,10 @@ void OscillatorConfigDialog::setupSourceAndMode()
     nameEditor_ =
         std::make_unique<MultiScoperTextField>(getThemeService(), TextFieldVariant::Text, "configPopup_nameField");
     nameEditor_->setPlaceholder("Oscillator Name");
+    nameEditor_->setAccessibleName("Oscillator name");
     // Return commits immediately; text changes are coalesced via nameDebounce_
     // so that typing does not trigger a full ValueTree rewrite on every keystroke.
-    nameEditor_->onReturnPressed = [this]() { flushPendingNameEdit(); };
+    nameEditor_->onReturnPressed = [this] { flushPendingNameEdit(); };
     nameEditor_->onTextChanged = [this](const juce::String&) {
         nameDebounce_.stopTimer();
         nameDebounce_.startTimer(NAME_DEBOUNCE_MS);
@@ -70,7 +71,6 @@ void OscillatorConfigDialog::setupSourceAndMode()
     addAndMakeVisible(*modeLabel_);
 
     modeButtons_ = std::make_unique<SegmentedButtonBar>(getThemeService());
-    modeButtons_->setMinButtonWidth(40);
     modeButtons_->addButtonWithPath(ProcessingModeIcons::createStereoIcon(16),
                                     static_cast<int>(ProcessingMode::FullStereo), "configPopup_modeSelector_stereo");
     modeButtons_->addButtonWithPath(ProcessingModeIcons::createMonoIcon(16), static_cast<int>(ProcessingMode::Mono),
@@ -83,6 +83,9 @@ void OscillatorConfigDialog::setupSourceAndMode()
                                     "configPopup_modeSelector_left");
     modeButtons_->addButtonWithPath(ProcessingModeIcons::createRightIcon(16), static_cast<int>(ProcessingMode::Right),
                                     "configPopup_modeSelector_right");
+    modeButtons_->addButtonWithPath(ProcessingModeIcons::createGoniometerIcon(16),
+                                    static_cast<int>(ProcessingMode::Goniometer),
+                                    "configPopup_modeSelector_goniometer");
     modeButtons_->onSelectionChanged = [this](int id) { handleProcessingModeChange(id); };
     addAndMakeVisible(*modeButtons_);
     MULTISCOPER_REGISTER_CHILD_TEST_ID(*modeButtons_, "configPopup_modeSelector");
@@ -123,7 +126,8 @@ void OscillatorConfigDialog::setupAppearanceControls()
     opacitySlider_->setRange(0.0, 100.0);
     opacitySlider_->setStep(1.0);
     opacitySlider_->setValue(100.0, false);
-    opacitySlider_->setSuffix(" %");
+    opacitySlider_->setDecimalPlaces(0);
+    opacitySlider_->setSuffix("%");
     opacitySlider_->onValueChanged = [this](double) { handleOpacityChange(); };
     addAndMakeVisible(*opacitySlider_);
 }
@@ -140,7 +144,7 @@ void OscillatorConfigDialog::setupPaneAndFooter()
 
     footerCloseButton_ = std::make_unique<MultiScoperButton>(getThemeService(), "Close", "configPopup_closeBtn");
     footerCloseButton_->setVariant(ButtonVariant::Secondary);
-    footerCloseButton_->onClick = [this]() { handleClose(); };
+    footerCloseButton_->onClick = [this] { handleClose(); };
     addAndMakeVisible(*footerCloseButton_);
 }
 
@@ -200,13 +204,13 @@ void OscillatorConfigDialog::resized()
     bounds.removeFromTop(ComponentLayout::SPACING_LG);
 
     // Footer: Close button (centered or right aligned)
-    auto footerRow = bounds.removeFromBottom(FOOTER_HEIGHT);
+    auto const footerRow = bounds.removeFromBottom(FOOTER_HEIGHT);
     footerCloseButton_->setBounds(footerRow.withSizeKeepingCentre(100, FOOTER_HEIGHT));
 }
 
 void OscillatorConfigDialog::onThemeChanged(const ColorTheme& newTheme)
 {
-    auto styleLabel = [&newTheme](juce::Label* label) {
+    auto const styleLabel = [&newTheme](juce::Label* label) {
         label->setColour(juce::Label::textColourId, newTheme.textSecondary);
         label->setFont(Typography::small());
     };
@@ -228,12 +232,10 @@ void OscillatorConfigDialog::showForOscillator(const Oscillator& oscillator)
     // loop so it lands once the modal is visible. Use a SafePointer so a quick close
     // between the two does not dereference a destroyed component.
     juce::Component::SafePointer<OscillatorConfigDialog> const safeThis(this);
-    juce::MessageManager::callAsync([safeThis]() {
-        if (auto* self = safeThis.getComponent())
-        {
-            if (self->nameEditor_ != nullptr && self->isShowing())
-                self->nameEditor_->grabInnerFocus();
-        }
+    juce::MessageManager::callAsync([safeThis] {
+        if (auto* self = safeThis.getComponent(); self && (self->nameEditor_ != nullptr && self->isShowing()))
+
+            self->nameEditor_->grabInnerFocus();
     });
 }
 
@@ -258,7 +260,7 @@ void OscillatorConfigDialog::updateFromOscillator(const Oscillator& oscillator)
     // Update controls
     nameEditor_->setText(name_, false);
     sourceSelector_->setSelectedSourceId(sourceId_);
-    modeButtons_->setSelectedId(static_cast<int>(processingMode_));
+    modeButtons_->setSelectedId(static_cast<int>(processingMode_), juce::dontSendNotification);
     lineWidthSlider_->setValue(lineWidth_, false);
     opacitySlider_->setValue(opacity_ * 100.0, false);
 
@@ -329,7 +331,7 @@ void OscillatorConfigDialog::onExternalClose()
 
 void OscillatorConfigDialog::handleNameEdit()
 {
-    auto newName = nameEditor_->getText();
+    auto const newName = nameEditor_->getText();
     if (Oscillator::isValidName(newName) && newName != name_)
     {
         name_ = newName;
@@ -352,7 +354,7 @@ void OscillatorConfigDialog::handleSourceChange(const SourceId& sourceId)
 
 void OscillatorConfigDialog::handleProcessingModeChange(int modeId)
 {
-    if (modeId < 0 || modeId > static_cast<int>(ProcessingMode::Right))
+    if (modeId < 0 || modeId > static_cast<int>(LAST_PROCESSING_MODE))
         return;
     processingMode_ = static_cast<ProcessingMode>(modeId);
     notifyConfigChanged();

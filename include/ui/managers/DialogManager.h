@@ -11,6 +11,7 @@
 #include "ui/dialogs/OscillatorColorDialog.h"
 #include "ui/dialogs/OscillatorConfigDialog.h"
 #include "ui/dialogs/SelectPaneDialog.h"
+#include "ui/theme/ThemeEditorComponent.h"
 
 namespace multiscoper
 {
@@ -23,7 +24,9 @@ public:
     ~DialogManager() override;
 
     // Dialog methods
+    /// suggestedSource is preselected when listed (see AddOscillatorDialog::setData).
     void showAddOscillatorDialog(const std::vector<SourceInfo>& sources, const std::vector<Pane>& panes,
+                                 const SourceId& suggestedSource,
                                  std::function<void(const AddOscillatorDialog::Result&)> onComplete);
 
     void showColorDialog(juce::Colour initialColor, std::function<void(juce::Colour)> onColorSelected);
@@ -35,6 +38,10 @@ public:
     // Configuration Popup
     void showConfigPopup(const Oscillator& oscillator,
                          const std::vector<std::pair<PaneId, juce::String>>& availablePanes);
+
+    /// Show the theme editor (create, clone, edit, delete, import, export, apply).
+    /// onClosed runs once it closes, so callers can pick up new or renamed themes.
+    void showThemeEditor(std::function<void()> onClosed);
 
     /// Close the oscillator config popup if open.
     void closeConfigPopup();
@@ -64,6 +71,9 @@ private:
     std::unique_ptr<SelectPaneDialog> selectPaneDialogContent_;
     std::unique_ptr<MultiScoperModal> configModal_;
     std::unique_ptr<OscillatorConfigDialog> configPopup_;
+    std::unique_ptr<MultiScoperModal> themeEditorModal_;
+    std::unique_ptr<ThemeEditorComponent> themeEditor_;
+    std::function<void()> onThemeEditorClosed_;
 };
 
 } // namespace multiscoper

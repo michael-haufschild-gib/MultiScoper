@@ -23,7 +23,7 @@ enum class ButtonVariant : std::uint8_t
     Tertiary,  // Subtle button (similar to Ghost)
     Danger,    // Red filled button for destructive actions
     Ghost,     // Transparent with text only
-    Icon       // Square icon-only button
+    Icon,      // Square icon-only button
 };
 
 // Button states (for internal use)
@@ -33,7 +33,7 @@ enum class ButtonState : std::uint8_t
     Hovered,
     Pressed,
     Disabled,
-    Focused
+    Focused,
 };
 
 // Text field variants
@@ -41,7 +41,7 @@ enum class TextFieldVariant : std::uint8_t
 {
     Text,   // Standard text input
     Search, // With search icon prefix
-    Number  // Numeric with stepper buttons
+    Number, // Numeric with stepper buttons
 };
 
 // Text field states
@@ -51,7 +51,7 @@ enum class TextFieldState : std::uint8_t
     Focused,
     Filled,
     Error,
-    Disabled
+    Disabled,
 };
 
 // Slider variants
@@ -60,7 +60,7 @@ enum class SliderVariant : std::uint8_t
     Single,   // Standard single-value slider
     Range,    // Dual-handle range slider
     Vertical, // Vertical orientation
-    Rotary    // Circular knob
+    Rotary,   // Circular knob
 };
 
 // Checkbox state (tri-state support)
@@ -68,14 +68,14 @@ enum class CheckState : std::uint8_t
 {
     Unchecked,
     Checked,
-    Indeterminate
+    Indeterminate,
 };
 
 // Badge visual style
 enum class BadgeVariant : std::uint8_t
 {
-    Filled, // Solid background
-    Outline // Border only
+    Filled,  // Solid background
+    Outline, // Border only
 };
 
 // Badge colors
@@ -85,22 +85,22 @@ enum class BadgeColor : std::uint8_t
     Success, // Green
     Warning, // Yellow/Orange
     Error,   // Red
-    Info     // Light blue
+    Info,    // Light blue
 };
 
 // Tab orientation
 enum class TabOrientation : std::uint8_t
 {
     Horizontal,
-    Vertical
+    Vertical,
 };
 
 // Dropdown variants
 enum class DropdownVariant : std::uint8_t
 {
-    Single,    // Single selection
-    Multi,     // Multiple selection
-    Searchable // With search filter
+    Single,     // Single selection
+    Multi,      // Multiple selection
+    Searchable, // With search filter
 };
 
 // Tooltip position preference
@@ -110,17 +110,17 @@ enum class TooltipPosition : std::uint8_t
     Below,
     Left,
     Right,
-    Auto // Automatically determine best position
+    Auto, // Automatically determine best position
 };
 
 // Modal size presets
 enum class ModalSize : std::uint8_t
 {
-    Small,     // 280px / 320px
-    Medium,    // 400px / 480px
-    Large,     // 560px / 640px
-    Auto,      // Fit content
-    FullScreen // Full parent bounds with margin
+    Small,      // 280px / 320px
+    Medium,     // 400px / 480px
+    Large,      // 560px / 640px
+    Auto,       // Fit content
+    FullScreen, // Full parent bounds with margin
 };
 
 // Animation easing types
@@ -130,7 +130,7 @@ enum class EasingType : std::uint8_t
     EaseOut,
     EaseIn,
     EaseInOut,
-    Spring // Physics-based spring animation
+    Spring, // Physics-based spring animation
 };
 
 // Segment position for segmented controls
@@ -140,14 +140,14 @@ enum class SegmentPosition : std::uint8_t
     First,  // First segment (left corners rounded)
     Middle, // Middle segment (no corners rounded)
     Last,   // Last segment (right corners rounded)
-    Only    // Single segment (all corners rounded)
+    Only,   // Single segment (all corners rounded)
 };
 
 // Meter bar orientation
 enum class MeterOrientation : std::uint8_t
 {
     Horizontal,
-    Vertical
+    Vertical,
 };
 
 // Transport state for sync component
@@ -155,7 +155,7 @@ enum class TransportState : std::uint8_t
 {
     Stopped,
     Playing,
-    Paused
+    Paused,
 };
 
 // Common callback types
@@ -186,7 +186,7 @@ struct RichTooltipContent
     bool showColourPreview = false;
 
     RichTooltipContent() = default;
-    RichTooltipContent(juce::String t, juce::String v = {}) : title(std::move(t)), value(std::move(v)) {}
+    explicit RichTooltipContent(juce::String t, juce::String v = {}) : title(std::move(t)), value(std::move(v)) {}
 };
 
 // Validation result

@@ -111,8 +111,14 @@ void MultiScoperSlider::setRange(double min, double max)
     maxValue_ = max;
     internalSlider_.setRange(min, max, step_);
 
-    snapController_.setMagneticPoints({minValue_, (minValue_ + maxValue_) * 0.25, (minValue_ + maxValue_) * 0.5,
-                                       (minValue_ + maxValue_) * 0.75, maxValue_, defaultValue_});
+    snapController_.setMagneticPoints({
+        minValue_,
+        (minValue_ + maxValue_) * 0.25,
+        (minValue_ + maxValue_) * 0.5,
+        (minValue_ + maxValue_) * 0.75,
+        maxValue_,
+        defaultValue_,
+    });
 
     setValue(constrainValue(value_), false);
 }

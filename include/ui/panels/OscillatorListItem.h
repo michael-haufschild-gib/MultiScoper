@@ -148,6 +148,7 @@ private:
 
     // Layout constants
     static constexpr int DRAG_HANDLE_WIDTH = 24;
+    static constexpr int MODE_CHIP_WIDTH = 34; // Per mode chip when the sidebar has room; chips shrink to fit
     static constexpr int COLOR_INDICATOR_SIZE = 14;
     static constexpr int ICON_BUTTON_SIZE = 24;
     static constexpr int ROW_PADDING = 8;

@@ -46,6 +46,8 @@ public:
         virtual void hostSyncChanged(bool /*enabled*/) {}
         virtual void waveformModeChanged(WaveformMode /*mode*/) {}
         virtual void bpmChanged(float /*bpm*/) {}
+        virtual void triggerEdgeChanged(TriggerEdge /*edge*/) {}
+        virtual void triggerLevelChanged(float /*level*/) {}
     };
 
     /// Construct the timing controls section with the given service context.
@@ -68,6 +70,8 @@ public:
     void setHostBPM(float bpm);
     void setInternalBPM(float bpm);
     void setSyncStatus(bool synced);
+    void setTriggerEdge(TriggerEdge edge);
+    void setTriggerLevel(float level);
 
     // State getters
     TimingMode getTimingMode() const;
@@ -76,6 +80,8 @@ public:
     bool isHostSyncEnabled() const;
     WaveformMode getWaveformMode() const;
     float getInternalBPM() const;
+    TriggerEdge getTriggerEdge() const;
+    float getTriggerLevel() const;
 
     void addListener(Listener* listener);
     void removeListener(Listener* listener);
@@ -88,6 +94,9 @@ private:
     void setupModeToggle();
     void setupTimeControls();
     void setupMelodicControls();
+    void setupTriggerControls();
+    /// Lay out the edge/level rows (Triggered mode only) starting at y; returns the next free y.
+    int layoutTriggerControls(juce::Rectangle<int> bounds, int y);
     void setupPresenterCallbacks();
     void updateModeVisibility();
     void updateUi(); // Sync UI from presenter
@@ -102,6 +111,12 @@ private:
     // Waveform mode dropdown (both modes)
     std::unique_ptr<juce::Label> waveformModeLabel_;
     std::unique_ptr<MultiScoperDropdown> waveformModeSelector_;
+
+    // Triggered waveform mode controls
+    std::unique_ptr<juce::Label> triggerEdgeLabel_;
+    std::unique_ptr<SegmentedButtonBar> triggerEdgeToggle_;
+    std::unique_ptr<juce::Label> triggerLevelLabel_;
+    std::unique_ptr<MultiScoperTextField> triggerLevelField_;
 
     // TIME mode controls
     std::unique_ptr<MultiScoperTextField> timeIntervalField_;

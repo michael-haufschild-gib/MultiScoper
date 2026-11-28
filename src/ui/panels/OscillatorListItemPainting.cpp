@@ -111,7 +111,7 @@ void OscillatorListItemComponent::mouseDrag(const juce::MouseEvent& e)
 {
     if (isInDragZone(dragStartPos_) && !isDragging_)
     {
-        auto distance = e.getPosition().getDistanceFrom(dragStartPos_);
+        auto const distance = e.getPosition().getDistanceFrom(dragStartPos_);
         if (distance > 5)
         {
             isDragging_ = true;
@@ -139,7 +139,7 @@ void OscillatorListItemComponent::mouseDoubleClick(const juce::MouseEvent& e)
 void OscillatorListItemComponent::mouseUp(const juce::MouseEvent& e)
 {
     isDragging_ = false;
-    auto pos = e.getPosition();
+    auto const pos = e.getPosition();
 
     // Drag logic remains
 

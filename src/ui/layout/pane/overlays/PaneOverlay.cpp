@@ -49,7 +49,7 @@ void PaneOverlay::setPosition(Position pos)
     if (position_ != pos)
     {
         position_ = pos;
-        if (auto* parent = getParentComponent())
+        if (auto const* parent = getParentComponent())
             updatePositionInParent(parent->getLocalBounds());
     }
 }
@@ -79,7 +79,7 @@ void PaneOverlay::startFadeAnimation(bool fadeIn)
 
     if (!fadeTimer_)
     {
-        fadeTimer_ = std::make_unique<FadeAnimationTimer>([this]() { updateFadeAnimation(); });
+        fadeTimer_ = std::make_unique<FadeAnimationTimer>([this] { updateFadeAnimation(); });
     }
 
     fadeTimer_->startTimer(FADE_TIMER_INTERVAL_MS);
@@ -132,7 +132,7 @@ void PaneOverlay::paint(juce::Graphics& g)
 void PaneOverlay::paintOverlayBackground(juce::Graphics& g)
 {
     const auto& theme = getThemeService().getCurrentTheme();
-    auto bounds = getLocalBounds().toFloat();
+    auto const bounds = getLocalBounds().toFloat();
 
     // Semi-transparent background
     g.setColour(theme.backgroundSecondary.withAlpha(backgroundOpacity_));
@@ -155,14 +155,14 @@ juce::Rectangle<int> PaneOverlay::getContentBounds() const { return getLocalBoun
 
 juce::Rectangle<int> PaneOverlay::getPreferredBounds() const
 {
-    auto contentSize = getPreferredContentSize();
+    auto const contentSize = getPreferredContentSize();
     return contentSize.withSizeKeepingCentre(contentSize.getWidth() + (2 * CONTENT_PADDING),
                                              contentSize.getHeight() + (2 * CONTENT_PADDING));
 }
 
 void PaneOverlay::updatePositionInParent(juce::Rectangle<int> parentBounds)
 {
-    auto preferredBounds = getPreferredBounds();
+    auto const preferredBounds = getPreferredBounds();
     int const width = preferredBounds.getWidth();
     int const height = preferredBounds.getHeight();
 

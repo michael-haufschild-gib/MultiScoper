@@ -38,7 +38,7 @@ void SourceCoordinator::sourceAdded(const SourceId& sourceId)
 {
     MULTISCOPER_LOG(SOURCE, "sourceAdded: id=" << sourceId.id << " totalSources=" << (availableSources_.size() + 1));
     // Capture by value for thread safety
-    postToMessageThread([this, sourceId]() {
+    postToMessageThread([this, sourceId] {
         availableSources_.push_back(sourceId);
         if (onSourcesChanged_)
             onSourcesChanged_();
@@ -49,7 +49,7 @@ void SourceCoordinator::sourceRemoved(const SourceId& sourceId)
 {
     MULTISCOPER_LOG(SOURCE, "sourceRemoved: id=" << sourceId.id << " remainingSources="
                                                  << (!availableSources_.empty() ? availableSources_.size() - 1 : 0));
-    postToMessageThread([this, sourceId]() {
+    postToMessageThread([this, sourceId] {
         std::erase(availableSources_, sourceId);
         // Fire the targeted remove callback BEFORE the aggregate "changed"
         // callback so the editor can clear oscillator bindings that specifically
@@ -66,7 +66,7 @@ void SourceCoordinator::sourceUpdated(const SourceId& sourceId)
 {
     MULTISCOPER_LOG(SOURCE, "sourceUpdated: id=" << sourceId.id);
     juce::ignoreUnused(sourceId);
-    postToMessageThread([this]() {
+    postToMessageThread([this] {
         if (onSourcesChanged_)
             onSourcesChanged_();
     });
@@ -75,7 +75,7 @@ void SourceCoordinator::sourceUpdated(const SourceId& sourceId)
 void SourceCoordinator::refreshFromRegistry()
 {
     availableSources_.clear();
-    auto sources = registry_.getAllSources();
+    auto const sources = registry_.getAllSources();
     for (const auto& source : sources)
     {
         availableSources_.push_back(source.sourceId);
@@ -87,9 +87,9 @@ void SourceCoordinator::postToMessageThread(std::function<void()> callback)
 {
     // Capture shared_ptr to isValid_ flag - this keeps the atomic alive
     // even if SourceCoordinator is destroyed before the callback executes
-    auto validFlag = isValid_;
+    auto const validFlag = isValid_;
 
-    juce::MessageManager::callAsync([validFlag, cb = std::move(callback)]() {
+    juce::MessageManager::callAsync([validFlag, cb = std::move(callback)] {
         // Check if coordinator is still valid before executing callback
         if (validFlag->load(std::memory_order_acquire))
         {

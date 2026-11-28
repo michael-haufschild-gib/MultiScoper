@@ -18,27 +18,27 @@ namespace multiscoper
 namespace
 {
 nlohmann::json testSingleColumnLayout(MultiScoperState& state, MultiScoperPluginEditor& editor,
-                                      PaneLayoutManager& layoutManager, const juce::Rectangle<int>& availableArea)
+                                      PaneLayoutManager const& layoutManager, const juce::Rectangle<int>& availableArea)
 {
     nlohmann::json test;
     test["name"] = "SingleColumnLayout";
     state.setColumnLayout(ColumnLayout::Single);
     editor.resized();
-    auto bounds0 = layoutManager.getPaneBounds(0, availableArea);
+    auto const bounds0 = layoutManager.getPaneBounds(0, availableArea);
     test["passed"] = (bounds0.getWidth() == availableArea.getWidth() - 4);
     test["details"] = "Pane should use full width minus margins";
     return test;
 }
 
 nlohmann::json testDoubleColumnLayout(MultiScoperState& state, MultiScoperPluginEditor& editor,
-                                      PaneLayoutManager& layoutManager, const juce::Rectangle<int>& availableArea)
+                                      PaneLayoutManager const& layoutManager, const juce::Rectangle<int>& availableArea)
 {
     nlohmann::json test;
     test["name"] = "DoubleColumnLayout";
     state.setColumnLayout(ColumnLayout::Double);
     editor.resized();
-    auto bounds0 = layoutManager.getPaneBounds(0, availableArea);
-    auto bounds1 = layoutManager.getPaneBounds(1, availableArea);
+    auto const bounds0 = layoutManager.getPaneBounds(0, availableArea);
+    auto const bounds1 = layoutManager.getPaneBounds(1, availableArea);
     int const columnWidth = availableArea.getWidth() / 2;
     int const expectedPaneWidth = columnWidth - 4;
     bool const widthsCorrect = (bounds0.getWidth() == expectedPaneWidth) && (bounds1.getWidth() == expectedPaneWidth);
@@ -49,15 +49,15 @@ nlohmann::json testDoubleColumnLayout(MultiScoperState& state, MultiScoperPlugin
 }
 
 nlohmann::json testTripleColumnLayout(MultiScoperState& state, MultiScoperPluginEditor& editor,
-                                      PaneLayoutManager& layoutManager, const juce::Rectangle<int>& availableArea)
+                                      PaneLayoutManager const& layoutManager, const juce::Rectangle<int>& availableArea)
 {
     nlohmann::json test;
     test["name"] = "TripleColumnLayout";
     state.setColumnLayout(ColumnLayout::Triple);
     editor.resized();
-    auto bounds0 = layoutManager.getPaneBounds(0, availableArea);
-    auto bounds1 = layoutManager.getPaneBounds(1, availableArea);
-    auto bounds2 = layoutManager.getPaneBounds(2, availableArea);
+    auto const bounds0 = layoutManager.getPaneBounds(0, availableArea);
+    auto const bounds1 = layoutManager.getPaneBounds(1, availableArea);
+    auto const bounds2 = layoutManager.getPaneBounds(2, availableArea);
     int const columnWidth = availableArea.getWidth() / 3;
     int const expectedPaneWidth = columnWidth - 4;
     bool const widthsCorrect = (bounds0.getWidth() == expectedPaneWidth) && (bounds1.getWidth() == expectedPaneWidth) &&
@@ -77,10 +77,10 @@ nlohmann::json testUIResponsiveness(MultiScoperPluginEditor& editor)
     // Measure actual paint cost by rendering the component to an offscreen image.
     // This tests real paint performance, not artificial sleep.
     constexpr int iterations = 10;
-    auto bounds = editor.getLocalBounds();
+    auto const bounds = editor.getLocalBounds();
     juce::Image const image(juce::Image::ARGB, bounds.getWidth(), bounds.getHeight(), true);
 
-    auto startTime = juce::Time::getMillisecondCounterHiRes();
+    auto const startTime = juce::Time::getMillisecondCounterHiRes();
     for (int i = 0; i < iterations; ++i)
     {
         juce::Graphics g(image);
@@ -101,7 +101,7 @@ nlohmann::json testScreenshotGeneration(MultiScoperPluginEditor& editor)
 {
     nlohmann::json test;
     test["name"] = "ScreenshotGeneration";
-    auto bounds = editor.getLocalBounds();
+    auto const bounds = editor.getLocalBounds();
     juce::Image const image(juce::Image::ARGB, bounds.getWidth(), bounds.getHeight(), true);
     juce::Graphics g(image);
     editor.paintEntireComponent(g, true);
@@ -121,14 +121,14 @@ nlohmann::json testScreenshotGeneration(MultiScoperPluginEditor& editor)
 
 void TestRunnerHandler::handleRunLayoutTest(const httplib::Request& /*req*/, httplib::Response& res)
 {
-    auto result = runOnMessageThread([this]() -> nlohmann::json {
+    auto const result = runOnMessageThread([this]() -> nlohmann::json {
         nlohmann::json response;
         nlohmann::json tests = nlohmann::json::array();
 
         auto& state = editor_.getProcessor().getState();
         auto& layoutManager = state.getLayoutManager();
 
-        auto editorBounds = editor_.getLocalBounds();
+        auto const editorBounds = editor_.getLocalBounds();
         int const availableWidth = std::max(100, editorBounds.getWidth() - 250);
         int const availableHeight = std::max(100, editorBounds.getHeight() - 40 - 24);
         juce::Rectangle<int> const availableArea(0, 0, availableWidth, availableHeight);
@@ -168,7 +168,7 @@ void TestRunnerHandler::handleRunLayoutTest(const httplib::Request& /*req*/, htt
 
 void TestRunnerHandler::handleRunRenderingTest(const httplib::Request& /*req*/, httplib::Response& res)
 {
-    auto result = runOnMessageThread([this]() -> nlohmann::json {
+    auto const result = runOnMessageThread([this]() -> nlohmann::json {
         nlohmann::json response;
         nlohmann::json tests = nlohmann::json::array();
 

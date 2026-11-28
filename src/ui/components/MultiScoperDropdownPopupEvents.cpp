@@ -14,7 +14,7 @@ void MultiScoperDropdownPopup::mouseExit(const juce::MouseEvent& /*event*/) {}
 
 void MultiScoperDropdownPopup::focusLost(FocusChangeType /*cause*/)
 {
-    auto* focusedComp = juce::Component::getCurrentlyFocusedComponent();
+    auto const* focusedComp = juce::Component::getCurrentlyFocusedComponent();
     if (focusedComp != this && !isParentOf(focusedComp))
         dismiss();
 }

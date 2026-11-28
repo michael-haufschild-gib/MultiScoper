@@ -24,6 +24,7 @@ DialogManager::DialogManager(juce::Component& parent, IThemeService& themeServic
     // Initialize Color Dialog
     colorDialogContent_ = std::make_unique<OscillatorColorDialog>(themeService_);
     colorModal_ = std::make_unique<MultiScoperModal>(themeService_, "Select Color", "colorDialogModal");
+    colorModal_->setSize(ModalSize::Small); // The picker is laid out for a 280 px column
     colorModal_->setContent(colorDialogContent_.get());
 
     // Initialize Select Pane Dialog
@@ -43,10 +44,22 @@ DialogManager::DialogManager(juce::Component& parent, IThemeService& themeServic
     // terminates at the modal's onClose, which we route back to the content's
     // onExternalClose(). That is the single point that flushes pending edits
     // and fires the configDialogClosed listener notification.
-    configPopup_->onClose = [this]() { configModal_->hide(); };
-    configModal_->onClose = [this]() {
+    configPopup_->onClose = [this] { configModal_->hide(); };
+    configModal_->onClose = [this] {
         if (configPopup_)
             configPopup_->onExternalClose();
+    };
+
+    // Theme editor: its own Close button and every modal close path end in onClose
+    themeEditor_ = std::make_unique<ThemeEditorComponent>(themeService_);
+    themeEditor_->setSize(ThemeEditorComponent::PREFERRED_WIDTH, ThemeEditorComponent::PREFERRED_HEIGHT);
+    themeEditorModal_ = std::make_unique<MultiScoperModal>(themeService_, "Themes", "themeEditorModal");
+    themeEditorModal_->setSize(ModalSize::Large);
+    themeEditorModal_->setContent(themeEditor_.get());
+    themeEditor_->onClose([this] { themeEditorModal_->hide(); });
+    themeEditorModal_->onClose = [this] {
+        if (onThemeEditorClosed_)
+            onThemeEditorClosed_();
     };
 }
 
@@ -57,13 +70,14 @@ DialogManager::~DialogManager()
 }
 
 void DialogManager::showAddOscillatorDialog(const std::vector<SourceInfo>& sources, const std::vector<Pane>& panes,
+                                            const SourceId& suggestedSource,
                                             std::function<void(const AddOscillatorDialog::Result&)> onComplete)
 {
     MULTISCOPER_LOG(DIALOG, "showAddOscillatorDialog: " << sources.size() << " sources, " << panes.size() << " panes");
     if (!addOscillatorModal_ || !addOscillatorDialogContent_)
         return;
 
-    addOscillatorDialogContent_->setData(sources, panes);
+    addOscillatorDialogContent_->setData(sources, panes, suggestedSource);
 
     addOscillatorDialogContent_->setOnComplete([this, onComplete](const AddOscillatorDialog::Result& result) {
         if (onComplete)
@@ -71,7 +85,7 @@ void DialogManager::showAddOscillatorDialog(const std::vector<SourceInfo>& sourc
         addOscillatorModal_->hide();
     });
 
-    addOscillatorDialogContent_->setOnCancel([this]() { addOscillatorModal_->hide(); });
+    addOscillatorDialogContent_->setOnCancel([this] { addOscillatorModal_->hide(); });
 
     addOscillatorModal_->show(&parent_);
 }
@@ -91,7 +105,7 @@ void DialogManager::showColorDialog(juce::Colour initialColor, std::function<voi
         colorModal_->hide();
     });
 
-    colorDialogContent_->setOnCancel([this]() { colorModal_->hide(); });
+    colorDialogContent_->setOnCancel([this] { colorModal_->hide(); });
 
     colorModal_->show(&parent_);
 }
@@ -112,13 +126,21 @@ void DialogManager::showSelectPaneDialog(const std::vector<Pane>& availablePanes
         selectPaneModal_->hide();
     });
 
-    selectPaneDialogContent_->setOnCancel([this, onCancel]() {
+    selectPaneDialogContent_->setOnCancel([this, onCancel] {
         if (onCancel)
             onCancel();
         selectPaneModal_->hide();
     });
 
     selectPaneModal_->show(&parent_);
+}
+
+void DialogManager::showThemeEditor(std::function<void()> onClosed)
+{
+    MULTISCOPER_LOG(DIALOG, "showThemeEditor");
+    onThemeEditorClosed_ = std::move(onClosed);
+    themeEditor_->reload();
+    themeEditorModal_->show(&parent_);
 }
 
 void DialogManager::showConfigPopup(const Oscillator& oscillator,
@@ -144,7 +166,7 @@ void DialogManager::closeConfigPopup()
 
 bool DialogManager::isConfigPopupVisibleFor(const OscillatorId& oscillatorId) const
 {
-    if (configModal_ && configModal_->isShowing() && configPopup_)
+    if (configModal_ && configModal_->isOpen() && configPopup_)
     {
         return configPopup_->getOscillatorId() == oscillatorId;
     }
@@ -177,6 +199,8 @@ void DialogManager::componentBeingDeleted(juce::Component& component)
             selectPaneModal_->hideImmediate();
         if (configModal_)
             configModal_->hideImmediate();
+        if (themeEditorModal_)
+            themeEditorModal_->hideImmediate();
 
         // Unregister now so the destructor doesn't touch a dangling reference.
         parent_.removeComponentListener(this);

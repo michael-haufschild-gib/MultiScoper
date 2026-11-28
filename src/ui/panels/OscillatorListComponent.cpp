@@ -89,7 +89,7 @@ void OscillatorListComponent::paint(juce::Graphics& g)
 
 void OscillatorListComponent::resized()
 {
-    auto bounds = getLocalBounds();
+    auto const bounds = getLocalBounds();
 
     if (items_.empty())
     {
@@ -148,7 +148,7 @@ void OscillatorListComponent::rebuildItems(
     {
         std::unique_ptr<OscillatorListItemComponent> item;
 
-        auto it = reusedItems.find(osc.getId().id);
+        auto const it = reusedItems.find(osc.getId().id);
         if (it != reusedItems.end())
         {
             item = std::move(it->second);

@@ -58,7 +58,7 @@ void StatsOverlay::setupComponents()
     resetButton_->setVariant(ButtonVariant::Icon);
     resetButton_->setIconPath(ListItemIcons::createRedoIcon(static_cast<float>(RESET_BUTTON_SIZE)));
     resetButton_->setTooltip("Reset Accumulated Stats");
-    resetButton_->onClick = [this]() {
+    resetButton_->onClick = [this] {
         if (onResetStats)
             onResetStats();
     };
@@ -169,7 +169,7 @@ juce::String StatsOverlay::formatTable(const std::vector<OscillatorStats>& stats
         s << " " << osc.name.substring(0, DATA_CHAR_WIDTH - 1).paddedRight(' ', DATA_CHAR_WIDTH);
     s << "\n";
 
-    auto appendRow = [&](const juce::String& label, auto valueGetter) {
+    auto const appendRow = [&](const juce::String& label, auto valueGetter) {
         s << label.paddedRight(' ', LABEL_CHAR_WIDTH);
         for (const auto& osc : stats)
             s << " " << valueGetter(osc).paddedRight(' ', DATA_CHAR_WIDTH);

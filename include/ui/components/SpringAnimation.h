@@ -14,7 +14,9 @@
 #include <juce_core/juce_core.h>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <map>
 
 namespace multiscoper
@@ -29,7 +31,7 @@ namespace multiscoper
 enum class SpringMode
 {
     EaseOut,
-    Spring
+    Spring,
 };
 
 /**
@@ -60,6 +62,12 @@ struct SpringAnimation
 
     // Maximum delta time to prevent jumps after stalls/freezes
     static constexpr float MAX_DELTA_TIME = 1.0f / 15.0f; // ~67ms floor
+
+    /// One frame at 60 fps: the first step of a motion, and the longest single integration step advance() takes.
+    static constexpr float NOMINAL_FRAME_SECONDS = 1.0f / 60.0f;
+
+    /// Longest wall-clock gap one advance() integrates; after a longer stall the motion continues instead of jumping.
+    static constexpr float MAX_ADVANCE_SECONDS = 0.25f;
 
     /**
      * Create an animation with default parameters
@@ -106,6 +114,39 @@ struct SpringAnimation
         else
             updateEaseOut(deltaTime);
     }
+
+    /**
+     * Advance the animation to a wall-clock time in milliseconds (juce::Time::getMillisecondCounterHiRes()).
+     *
+     * While the animation is moving it integrates the real time since its previous advance, so a
+     * transition lasts as long when frames arrive late as at 60 fps. The first advance of a motion
+     * (from rest, or after position or velocity were written directly) counts as one nominal frame,
+     * so time spent idle never makes an animation jump.
+     */
+    void advance(double nowMs)
+    {
+        bool const continuing = lastAdvanceMs_ >= 0.0 && movingAfterLastAdvance_ &&
+                                sameBits(position, positionAfterLastAdvance_) &&
+                                sameBits(velocity, velocityAfterLastAdvance_);
+        float elapsed = continuing ? static_cast<float>((nowMs - lastAdvanceMs_) / 1000.0) : NOMINAL_FRAME_SECONDS;
+        elapsed = std::clamp(elapsed, 0.0f, MAX_ADVANCE_SECONDS);
+        while (elapsed > 0.0f)
+        {
+            float const step = std::min(elapsed, NOMINAL_FRAME_SECONDS);
+            update(step);
+            elapsed -= step;
+        }
+
+        lastAdvanceMs_ = nowMs;
+        movingAfterLastAdvance_ = !isSettled();
+        positionAfterLastAdvance_ = position;
+        velocityAfterLastAdvance_ = velocity;
+    }
+
+    /**
+     * Advance the animation to the current time (see advance(double)); call once per animation timer tick.
+     */
+    void advance() { advance(juce::Time::getMillisecondCounterHiRes()); }
 
     /**
      * Check if the animation has essentially settled
@@ -155,11 +196,21 @@ struct SpringAnimation
     template <typename T>
     T interpolate(const T& from, const T& to) const
     {
-        float t = std::clamp(position, 0.0f, 1.0f);
+        float const t = std::clamp(position, 0.0f, 1.0f);
         return from + ((to - from) * t);
     }
 
 private:
+    static bool sameBits(float a, float b) noexcept
+    {
+        return std::bit_cast<std::uint32_t>(a) == std::bit_cast<std::uint32_t>(b);
+    }
+
+    double lastAdvanceMs_ = -1.0;
+    bool movingAfterLastAdvance_ = false;
+    float positionAfterLastAdvance_ = 0.0f;
+    float velocityAfterLastAdvance_ = 0.0f;
+
     /**
      * Exponential ease-out update — smooth monotonic approach to target
      */
@@ -281,13 +332,13 @@ public:
 
     SpringAnimation* get(const juce::String& name)
     {
-        auto it = springs_.find(name);
+        auto const it = springs_.find(name);
         return it != springs_.end() ? &it->second : nullptr;
     }
 
     const SpringAnimation* get(const juce::String& name) const
     {
-        auto it = springs_.find(name);
+        auto const it = springs_.find(name);
         return it != springs_.end() ? &it->second : nullptr;
     }
 

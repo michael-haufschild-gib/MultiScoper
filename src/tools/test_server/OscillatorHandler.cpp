@@ -45,9 +45,9 @@ nlohmann::json OscillatorHandler::updateOscillatorOnMessageThread(const std::str
                                                                   int processingMode, int visible)
 {
     nlohmann::json response;
-    auto& state = editor_.getProcessor().getState();
+    auto const& state = editor_.getProcessor().getState();
     auto oscillators = state.getOscillators();
-    auto targetId = resolveOscillatorId(idStr, index, oscillators);
+    auto const targetId = resolveOscillatorId(idStr, index, oscillators);
 
     bool found = false;
     for (auto& osc : oscillators)
@@ -55,9 +55,9 @@ nlohmann::json OscillatorHandler::updateOscillatorOnMessageThread(const std::str
         if (osc.getId() != targetId)
             continue;
 
-        if (processingMode >= 0 && processingMode <= static_cast<int>(ProcessingMode::Right))
+        if (processingMode >= 0 && processingMode <= static_cast<int>(LAST_PROCESSING_MODE))
         {
-            auto mode = static_cast<ProcessingMode>(processingMode);
+            auto const mode = static_cast<ProcessingMode>(processingMode);
             osc.setProcessingMode(mode);
             if (auto* ctrl = editor_.getOscillatorPanelController())
                 ctrl->oscillatorModeChanged(targetId, mode);
@@ -90,7 +90,7 @@ nlohmann::json OscillatorHandler::updateOscillatorOnMessageThread(const std::str
 
 void OscillatorHandler::handleAddOscillator(const httplib::Request& /*req*/, httplib::Response& res)
 {
-    auto result = runOnMessageThread([this]() -> nlohmann::json {
+    auto const result = runOnMessageThread([this]() -> nlohmann::json {
         nlohmann::json response;
 
         auto& state = editor_.getProcessor().getState();
@@ -143,12 +143,12 @@ void OscillatorHandler::handleDeleteOscillator(const httplib::Request& req, http
 {
     try
     {
-        auto body = nlohmann::json::parse(req.body);
+        auto const body = nlohmann::json::parse(req.body);
         std::string const oscillatorId = body.value("id", "");
         int const index = body.value("index", -1);
 
         // NOLINTNEXTLINE(bugprone-exception-escape)
-        auto result = runOnMessageThread([this, oscillatorId, index]() -> nlohmann::json {
+        auto const result = runOnMessageThread([this, oscillatorId, index]() -> nlohmann::json {
             nlohmann::json response;
             auto& state = editor_.getProcessor().getState();
             auto oscillators = state.getOscillators();
@@ -194,7 +194,7 @@ void OscillatorHandler::handleUpdateOscillator(const httplib::Request& req, http
 {
     try
     {
-        auto body = nlohmann::json::parse(req.body);
+        auto const body = nlohmann::json::parse(req.body);
         int const oscillatorIndex = body.value("index", -1);
         std::string const oscillatorIdStr = body.value("id", "");
         int const processingMode = body.value("processingMode", -1);
@@ -207,7 +207,7 @@ void OscillatorHandler::handleUpdateOscillator(const httplib::Request& req, http
         }
 
         // NOLINTNEXTLINE(bugprone-exception-escape)
-        auto result = runOnMessageThread([this, oscillatorIndex, oscillatorIdStr, processingMode, visible]() {
+        auto const result = runOnMessageThread([this, oscillatorIndex, oscillatorIdStr, processingMode, visible] {
             return updateOscillatorOnMessageThread(oscillatorIdStr, oscillatorIndex, processingMode, visible);
         });
         sendJson(res, result);
@@ -220,10 +220,10 @@ void OscillatorHandler::handleUpdateOscillator(const httplib::Request& req, http
 
 void OscillatorHandler::handleGetOscillators(const httplib::Request& /*req*/, httplib::Response& res)
 {
-    auto result = runOnMessageThread([this]() -> nlohmann::json {
+    auto const result = runOnMessageThread([this]() -> nlohmann::json {
         nlohmann::json response;
-        auto& state = editor_.getProcessor().getState();
-        auto oscillators = state.getOscillators();
+        auto const& state = editor_.getProcessor().getState();
+        auto const oscillators = state.getOscillators();
 
         nlohmann::json oscList = nlohmann::json::array();
         for (const auto& osc : oscillators)
@@ -249,7 +249,7 @@ void OscillatorHandler::handleReorderOscillator(const httplib::Request& req, htt
 {
     try
     {
-        auto body = nlohmann::json::parse(req.body);
+        auto const body = nlohmann::json::parse(req.body);
         int const fromIndex = body.value("fromIndex", -1);
         int const toIndex = body.value("toIndex", -1);
 
@@ -259,10 +259,10 @@ void OscillatorHandler::handleReorderOscillator(const httplib::Request& req, htt
             return;
         }
 
-        auto result = runOnMessageThread([this, fromIndex, toIndex]() -> nlohmann::json {
+        auto const result = runOnMessageThread([this, fromIndex, toIndex]() -> nlohmann::json {
             nlohmann::json response;
             auto& state = editor_.getProcessor().getState();
-            auto oscillatorsBefore = state.getOscillators();
+            auto const oscillatorsBefore = state.getOscillators();
 
             if (std::cmp_greater_equal(fromIndex, oscillatorsBefore.size()) ||
                 std::cmp_greater_equal(toIndex, oscillatorsBefore.size()))
@@ -274,7 +274,7 @@ void OscillatorHandler::handleReorderOscillator(const httplib::Request& req, htt
             state.reorderOscillators(fromIndex, toIndex);
             editor_.refreshPanels();
 
-            auto oscillatorsAfter = state.getOscillators();
+            auto const oscillatorsAfter = state.getOscillators();
 
             response["status"] = "ok";
             response["fromIndex"] = fromIndex;

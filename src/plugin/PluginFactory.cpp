@@ -14,6 +14,7 @@
 #include "rendering/ShaderRegistry.h"
 
 #include <atomic>
+#include <utility>
 
 namespace multiscoper
 {
@@ -48,15 +49,26 @@ private:
 };
 
 PluginFactory::PluginFactory()
-    // Construct globalPreferences_ first so ThemeManager can consult the
-    // persisted default theme; declaration order in PluginFactory.h is
-    // authoritative for member init, so it must match this intent.
-    : globalPreferences_(std::make_unique<GlobalPreferences>())
-    , themeManager_(std::make_unique<ThemeManager>())
+    : PluginFactory(std::make_unique<GlobalPreferences>(), std::make_unique<ThemeManager>(),
+                    std::make_unique<PresetManager>())
+{
+}
+
+PluginFactory::PluginFactory(const juce::File& dataDirectory)
+    : PluginFactory(std::make_unique<GlobalPreferences>(dataDirectory.getChildFile("preferences.xml")),
+                    std::make_unique<ThemeManager>(dataDirectory.getChildFile("themes")),
+                    std::make_unique<PresetManager>(dataDirectory.getChildFile("presets")))
+{
+}
+
+PluginFactory::PluginFactory(std::unique_ptr<GlobalPreferences> preferences, std::unique_ptr<ThemeManager> themes,
+                             std::unique_ptr<PresetManager> presets)
+    : globalPreferences_(std::move(preferences))
+    , themeManager_(std::move(themes))
     , instanceRegistry_(std::make_unique<InstanceRegistry>())
     , shaderRegistry_(std::make_unique<ShaderRegistry>())
     , memoryBudgetManager_(std::make_unique<MemoryBudgetManager>())
-    , presetManager_(std::make_unique<PresetManager>())
+    , presetManager_(std::move(presets))
 {
     // Restore the user's last-selected theme if the preference names one.
     const auto savedTheme = globalPreferences_->getDefaultTheme();
@@ -73,12 +85,15 @@ PluginFactory::~PluginFactory() = default;
 
 PluginFactory& PluginFactory::getInstance()
 {
+    // A replacement (a test host's) wins, and then the default is never built: building
+    // it would load, and could create, the user's data
+    if (auto* current = currentFactory.load(std::memory_order_acquire))
+        return *current;
+
     // Lazy initialization - create on first access
     // This is the ONLY singleton pattern in the system
     static PluginFactory instance;
-
-    PluginFactory* current = currentFactory.load(std::memory_order_acquire);
-    return current ? *current : instance;
+    return instance;
 }
 
 void PluginFactory::setInstance(PluginFactory* factory)
@@ -89,15 +104,21 @@ void PluginFactory::setInstance(PluginFactory* factory)
 
 std::unique_ptr<juce::AudioProcessor> PluginFactory::createPluginProcessor()
 {
-    PluginProcessorConfig const config{.instanceRegistry = *instanceRegistry_,
-                                       .themeService = *themeManager_,
-                                       .shaderRegistry = *shaderRegistry_,
-                                       .presetManager = *presetManager_,
-                                       .memoryBudgetManager = *memoryBudgetManager_};
+    PluginProcessorConfig const config{
+        .instanceRegistry = *instanceRegistry_,
+        .themeService = *themeManager_,
+        .shaderRegistry = *shaderRegistry_,
+        .presetManager = *presetManager_,
+        .memoryBudgetManager = *memoryBudgetManager_,
+        .globalPreferences = *globalPreferences_,
+        .framePacer = framePacer_,
+    };
     return std::make_unique<MultiScoperPluginProcessor>(config);
 }
 
 ThemeManager& PluginFactory::getThemeManager() { return *themeManager_; }
+
+FramePacer& PluginFactory::getFramePacer() { return framePacer_; }
 
 InstanceRegistry& PluginFactory::getInstanceRegistry() { return *instanceRegistry_; }
 

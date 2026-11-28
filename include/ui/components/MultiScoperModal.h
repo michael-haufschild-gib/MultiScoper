@@ -15,6 +15,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <cstdint>
+#include <vector>
 
 namespace multiscoper
 {
@@ -76,7 +77,9 @@ public:
     /// Dismiss the modal overlay without animation. Used on parent destruction and
     /// when reduced-motion is active; safe to call when the modal is already hidden.
     void hideImmediate();
-    bool isShowing() const { return isVisible() && showSpring_.position > 0.01f; }
+    /// True while the modal is open for the user: visible and at least partly faded in.
+    /// (Named apart from juce::Component::isShowing(), which means "on screen".)
+    [[nodiscard]] bool isOpen() const { return isVisible() && showSpring_.position > 0.01f; }
 
     // Callbacks
     std::function<void()> onClose;
@@ -114,7 +117,11 @@ private:
 
     bool requestClose();
     void updateFocusTrap();
-    void collectFocusableChildren(juce::Component* parent, juce::Array<juce::Component*>& result);
+    /// The content's Tab stops in JUCE's order (explicit focus order, then top-to-bottom,
+    /// left-to-right), visible and enabled ones only.
+    [[nodiscard]] std::vector<juce::Component*> getTabStops() const;
+    /// Move focus to the next Tab stop (or the previous one), wrapping round; false without stops.
+    bool moveFocusToAdjacentStop(bool backwards);
 
     juce::String title_;
     juce::Component* content_ = nullptr;
@@ -162,7 +169,7 @@ public:
     {
         Info,
         Warning,
-        Error
+        Error,
     };
 
     MultiScoperAlertModal() = delete;

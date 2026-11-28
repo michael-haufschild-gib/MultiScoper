@@ -6,7 +6,11 @@
 
 #pragma once
 
+#include "ui/controllers/FramePacer.h"
+
 #include "plugin/PluginProcessor.h"
+
+#include <juce_core/juce_core.h>
 
 #include <memory>
 
@@ -33,12 +37,16 @@ class PresetManager;
  * - ShaderRegistry
  * - MemoryBudgetManager
  * - GlobalPreferences
+ * - FramePacer (software frames of every editor in the process)
  */
 class PluginFactory
 {
 public:
-    /// Construct the factory and initialize all owned services.
+    /// Services that keep the user's data in userDataDirectory() (what a host loads).
     PluginFactory();
+    /// Services that keep preferences.xml, themes/ and presets/ in `dataDirectory` instead,
+    /// so a test host never reads or changes the user's own data.
+    explicit PluginFactory(const juce::File& dataDirectory);
     virtual ~PluginFactory();
 
     /**
@@ -76,16 +84,21 @@ public:
     GlobalPreferences& getGlobalPreferences();
     /// Get the visual preset manager.
     PresetManager& getPresetManager();
+    /// Get the software frame pacer every instance's editor shares.
+    FramePacer& getFramePacer();
 
 private:
-    // Owned services. Construction order: GlobalPreferences comes first so
-    // ThemeManager can consult the persisted default theme when it's built.
+    PluginFactory(std::unique_ptr<GlobalPreferences> preferences, std::unique_ptr<ThemeManager> themes,
+                  std::unique_ptr<PresetManager> presets);
+
+    // Owned services. The saved default theme is applied once both exist.
     std::unique_ptr<GlobalPreferences> globalPreferences_;
     std::unique_ptr<ThemeManager> themeManager_;
     std::unique_ptr<InstanceRegistry> instanceRegistry_;
     std::unique_ptr<ShaderRegistry> shaderRegistry_;
     std::unique_ptr<MemoryBudgetManager> memoryBudgetManager_;
     std::unique_ptr<PresetManager> presetManager_;
+    FramePacer framePacer_; // Every instance's editor paints on the host's one message thread
 
     // Small adapter that listens to theme changes and writes them to
     // GlobalPreferences. Owned here so it's destroyed before ThemeManager.

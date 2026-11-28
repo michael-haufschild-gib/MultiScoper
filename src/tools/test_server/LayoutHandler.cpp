@@ -17,16 +17,16 @@ namespace multiscoper
 
 void LayoutHandler::handleGetLayout(const httplib::Request& /*req*/, httplib::Response& res)
 {
-    auto result = runOnMessageThread([this]() -> nlohmann::json {
+    auto const result = runOnMessageThread([this]() -> nlohmann::json {
         nlohmann::json response;
-        auto& layoutManager = editor_.getProcessor().getState().getLayoutManager();
+        auto const& layoutManager = editor_.getProcessor().getState().getLayoutManager();
 
         int const columns = layoutManager.getColumnCount();
         response["columns"] = columns;
         response["paneCount"] = layoutManager.getPaneCount();
 
         // Get editor bounds
-        auto editorBounds = editor_.getLocalBounds();
+        auto const editorBounds = editor_.getLocalBounds();
         response["editorWidth"] = editorBounds.getWidth();
         response["editorHeight"] = editorBounds.getHeight();
 
@@ -40,7 +40,7 @@ void LayoutHandler::handleSetColumnLayout(const httplib::Request& req, httplib::
 {
     try
     {
-        auto body = nlohmann::json::parse(req.body);
+        auto const body = nlohmann::json::parse(req.body);
         int const columns = body.value("columns", 1);
 
         if (columns < 1 || columns > 3)
@@ -49,7 +49,7 @@ void LayoutHandler::handleSetColumnLayout(const httplib::Request& req, httplib::
             return;
         }
 
-        auto result = runOnMessageThread([this, columns]() -> nlohmann::json {
+        auto const result = runOnMessageThread([this, columns]() -> nlohmann::json {
             auto& state = editor_.getProcessor().getState();
             state.setColumnLayout(static_cast<ColumnLayout>(columns));
             editor_.resized();
@@ -70,21 +70,14 @@ void LayoutHandler::handleSetColumnLayout(const httplib::Request& req, httplib::
 
 void LayoutHandler::handleGetPaneBounds(const httplib::Request& /*req*/, httplib::Response& res)
 {
-    auto result = runOnMessageThread([this]() -> nlohmann::json {
+    auto const result = runOnMessageThread([this]() -> nlohmann::json {
         nlohmann::json response;
-        auto& layoutManager = editor_.getProcessor().getState().getLayoutManager();
+        auto const& layoutManager = editor_.getProcessor().getState().getLayoutManager();
 
-        // Compute available area by subtracting sidebar and status bar from editor bounds.
-        // Status bar height matches PluginEditorLayout::STATUS_BAR_HEIGHT (24px).
-        // Sidebar width is read from persisted state, matching the live sidebar.
-        auto editorBounds = editor_.getLocalBounds();
-        static constexpr int STATUS_BAR_HEIGHT = 24;
-        int const sidebarWidth = editor_.getProcessor().getState().getSidebarWidth();
-
-        int availableWidth = std::max(0, editorBounds.getWidth() - sidebarWidth);
-        int availableHeight = std::max(0, editorBounds.getHeight() - STATUS_BAR_HEIGHT);
-
-        juce::Rectangle<int> const availableArea(0, 0, availableWidth, availableHeight);
+        // The area the editor lays panes out in (sidebar collapsed or not, status bar shown or not)
+        juce::Rectangle<int> const availableArea = editor_.getPaneArea().withZeroOrigin();
+        int const availableWidth = availableArea.getWidth();
+        int const availableHeight = availableArea.getHeight();
 
         response["availableArea"] = {{"x", 0}, {"y", 0}, {"width", availableWidth}, {"height", availableHeight}};
 
@@ -93,16 +86,18 @@ void LayoutHandler::handleGetPaneBounds(const httplib::Request& /*req*/, httplib
 
         for (size_t i = 0; i < paneList.size(); ++i)
         {
-            auto bounds = layoutManager.getPaneBounds(static_cast<int>(i), availableArea);
+            auto const bounds = layoutManager.getPaneBounds(static_cast<int>(i), availableArea);
             nlohmann::json paneInfo;
             paneInfo["index"] = i;
             paneInfo["id"] = paneList[i].getId().id.toStdString();
             paneInfo["name"] = paneList[i].getName().toStdString();
             paneInfo["columnIndex"] = paneList[i].getColumnIndex();
-            paneInfo["bounds"] = {{"x", bounds.getX()},
-                                  {"y", bounds.getY()},
-                                  {"width", bounds.getWidth()},
-                                  {"height", bounds.getHeight()}};
+            paneInfo["bounds"] = {
+                {"x", bounds.getX()},
+                {"y", bounds.getY()},
+                {"width", bounds.getWidth()},
+                {"height", bounds.getHeight()},
+            };
             panes.push_back(paneInfo);
         }
 
@@ -119,7 +114,7 @@ void LayoutHandler::handleMovePane(const httplib::Request& req, httplib::Respons
 {
     try
     {
-        auto body = nlohmann::json::parse(req.body);
+        auto const body = nlohmann::json::parse(req.body);
         int const fromIndex = body.value("fromIndex", -1);
         int const toIndex = body.value("toIndex", -1);
 
@@ -129,7 +124,7 @@ void LayoutHandler::handleMovePane(const httplib::Request& req, httplib::Respons
             return;
         }
 
-        auto result = runOnMessageThread([this, fromIndex, toIndex]() -> nlohmann::json {
+        auto const result = runOnMessageThread([this, fromIndex, toIndex]() -> nlohmann::json {
             nlohmann::json response;
             auto& layoutManager = editor_.getProcessor().getState().getLayoutManager();
 

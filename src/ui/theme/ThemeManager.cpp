@@ -5,6 +5,8 @@
 
 #include "ui/theme/ThemeManager.h"
 
+#include "core/UserDataDirectory.h"
+
 #include <algorithm>
 
 namespace multiscoper
@@ -44,15 +46,7 @@ void ColorTheme::initializeDefaultWaveformColors()
 
 namespace
 {
-juce::File defaultThemesDirectory()
-{
-    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-#if JUCE_MAC
-        .getChildFile("Application Support")
-#endif
-        .getChildFile("MultiScoper")
-        .getChildFile("themes");
-}
+juce::File defaultThemesDirectory() { return userDataDirectory().getChildFile("themes"); }
 } // namespace
 
 ThemeManager::ThemeManager() : ThemeManager(defaultThemesDirectory()) {}
@@ -76,7 +70,7 @@ ThemeManager::~ThemeManager()
     // Synchronous flush — must complete before destruction
     try
     {
-        auto filesToWrite = gatherPendingWrites();
+        auto const filesToWrite = gatherPendingWrites();
         for (const auto& [path, content] : filesToWrite)
         {
             juce::File const file(path);
@@ -98,11 +92,11 @@ void ThemeManager::timerCallback()
 
 void ThemeManager::flushPendingSaves()
 {
-    auto filesToWrite = gatherPendingWrites();
+    auto const filesToWrite = gatherPendingWrites();
     if (filesToWrite.empty())
         return;
 
-    juce::Thread::launch([filesToWrite]() {
+    juce::Thread::launch([filesToWrite] {
         for (const auto& [path, content] : filesToWrite)
         {
             juce::File const file(path);
@@ -119,10 +113,10 @@ std::vector<std::pair<juce::String, juce::String>> ThemeManager::gatherPendingWr
     if (pendingSaves_.empty())
         return filesToWrite;
 
-    auto themesDir = getThemesDirectory();
+    auto const themesDir = getThemesDirectory();
     for (const auto& name : pendingSaves_)
     {
-        auto it = themes_.find(name);
+        auto const it = themes_.find(name);
         if (it != themes_.end() && !it->second.isSystemTheme)
         {
             if (auto xml = it->second.toValueTree().createXml())
@@ -151,7 +145,7 @@ void ThemeManager::initializeSystemThemes()
 
 bool ThemeManager::setCurrentTheme(const juce::String& themeName)
 {
-    auto it = themes_.find(themeName);
+    auto const it = themes_.find(themeName);
     if (it == themes_.end())
         return false;
 
@@ -174,7 +168,7 @@ std::vector<juce::String> ThemeManager::getAvailableThemes() const
 
 const ColorTheme* ThemeManager::getTheme(const juce::String& themeName) const
 {
-    auto it = themes_.find(themeName);
+    auto const it = themes_.find(themeName);
     return it != themes_.end() ? &it->second : nullptr;
 }
 
@@ -197,7 +191,7 @@ bool ThemeManager::createTheme(const juce::String& name, const juce::String& sou
     ColorTheme newTheme;
     if (sourceTheme.isNotEmpty())
     {
-        auto it = themes_.find(sourceTheme);
+        auto const it = themes_.find(sourceTheme);
         if (it != themes_.end())
             newTheme = it->second;
     }
@@ -212,7 +206,7 @@ bool ThemeManager::createTheme(const juce::String& name, const juce::String& sou
 
 bool ThemeManager::updateTheme(const juce::String& name, const ColorTheme& theme)
 {
-    auto it = themes_.find(name);
+    auto const it = themes_.find(name);
     if (it == themes_.end() || it->second.isSystemTheme)
         return false;
 
@@ -233,7 +227,7 @@ bool ThemeManager::updateTheme(const juce::String& name, const ColorTheme& theme
 
 bool ThemeManager::deleteTheme(const juce::String& name)
 {
-    auto it = themes_.find(name);
+    auto const it = themes_.find(name);
     if (it == themes_.end() || it->second.isSystemTheme)
         return false;
 
@@ -273,7 +267,7 @@ bool ThemeManager::cloneTheme(const juce::String& sourceName, const juce::String
     if (!isValidThemeName(newName))
         return false;
 
-    auto it = themes_.find(sourceName);
+    auto const it = themes_.find(sourceName);
     if (it == themes_.end())
         return false;
 
@@ -297,7 +291,7 @@ bool ThemeManager::renameTheme(const juce::String& oldName, const juce::String& 
     if (!isValidThemeName(newName))
         return false;
 
-    auto it = themes_.find(oldName);
+    auto const it = themes_.find(oldName);
     if (it == themes_.end() || it->second.isSystemTheme)
         return false;
 
@@ -315,7 +309,7 @@ bool ThemeManager::renameTheme(const juce::String& oldName, const juce::String& 
 
     const auto themesDir = getThemesDirectory();
     themesDir.createDirectory();
-    auto newFile = themesDir.getChildFile(newName + ".xml");
+    auto const newFile = themesDir.getChildFile(newName + ".xml");
 
     // Persist the new file synchronously BEFORE touching in-memory state or
     // deleting the old file. The previous ordering (swap in-memory → debounced
@@ -343,7 +337,7 @@ bool ThemeManager::renameTheme(const juce::String& oldName, const juce::String& 
 
 bool ThemeManager::isSystemTheme(const juce::String& name) const
 {
-    auto it = themes_.find(name);
+    auto const it = themes_.find(name);
     return it != themes_.end() && it->second.isSystemTheme;
 }
 
@@ -353,7 +347,7 @@ bool ThemeManager::importTheme(const juce::String& xmlString)
     if (!theme.fromXmlString(xmlString))
         return false;
 
-    auto importedName = theme.name.trim();
+    auto const importedName = theme.name.trim();
     if (!isValidThemeName(importedName))
         return false;
 
@@ -378,7 +372,7 @@ bool ThemeManager::importTheme(const juce::String& xmlString)
 
 juce::String ThemeManager::exportTheme(const juce::String& name) const
 {
-    auto it = themes_.find(name);
+    auto const it = themes_.find(name);
     if (it == themes_.end())
         return {};
 
@@ -398,7 +392,7 @@ void ThemeManager::notifyListeners()
     else
     {
         auto themeCopy = currentTheme_;
-        juce::MessageManager::callAsync([weakThis = juce::WeakReference<ThemeManager>(this), themeCopy]() {
+        juce::MessageManager::callAsync([weakThis = juce::WeakReference<ThemeManager>(this), themeCopy] {
             if (auto* self = weakThis.get())
                 self->listeners_.call(
                     [&themeCopy](ThemeManagerListener& listener) { listener.themeChanged(themeCopy); });

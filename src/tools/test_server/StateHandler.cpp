@@ -25,14 +25,14 @@ void StateHandler::handleHealth(const httplib::Request& /*req*/, httplib::Respon
 
 void StateHandler::handleStateReset(const httplib::Request& /*req*/, httplib::Response& res)
 {
-    auto result = runOnMessageThread([this]() -> nlohmann::json {
+    auto const result = runOnMessageThread([this]() -> nlohmann::json {
         nlohmann::json response;
 
         // Reset MultiScoperState (oscillators, panes, layout)
         auto& state = editor_.getProcessor().getState();
 
         // Remove all oscillators
-        auto oscillators = state.getOscillators();
+        auto const oscillators = state.getOscillators();
         for (const auto& osc : oscillators)
         {
             state.removeOscillator(osc.getId());

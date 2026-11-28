@@ -11,11 +11,17 @@
 #include "ui/components/SurfaceStyle.h"
 #include "ui/components/TestId.h"
 #include "ui/theme/ThemeManager.h"
+#include "ui/theme/Typography.h"
 
 #include <utility>
 
 namespace multiscoper
 {
+
+namespace
+{
+constexpr const char* kBuiltInTag = "Built-in";
+} // namespace
 
 static constexpr int kLeftPanelWidth = 170;
 static constexpr int kSeparatorPadding = 10;
@@ -31,37 +37,37 @@ void ThemeEditorComponent::createButtons()
 {
     createButton_ = std::make_unique<MultiScoperButton>(getThemeService(), "New", "themeEditor_createBtn");
     createButton_->setVariant(ButtonVariant::Primary);
-    createButton_->onClick = [this]() { handleCreateTheme(); };
+    createButton_->onClick = [this] { handleCreateTheme(); };
     addAndMakeVisible(*createButton_);
 
     cloneButton_ = std::make_unique<MultiScoperButton>(getThemeService(), "Clone", "themeEditor_cloneBtn");
     cloneButton_->setVariant(ButtonVariant::Secondary);
-    cloneButton_->onClick = [this]() { handleCloneTheme(); };
+    cloneButton_->onClick = [this] { handleCloneTheme(); };
     addAndMakeVisible(*cloneButton_);
 
     deleteButton_ = std::make_unique<MultiScoperButton>(getThemeService(), "Delete", "themeEditor_deleteBtn");
     deleteButton_->setVariant(ButtonVariant::Danger);
-    deleteButton_->onClick = [this]() { handleDeleteTheme(); };
+    deleteButton_->onClick = [this] { handleDeleteTheme(); };
     addAndMakeVisible(*deleteButton_);
 
     importButton_ = std::make_unique<MultiScoperButton>(getThemeService(), "Import", "themeEditor_importBtn");
     importButton_->setVariant(ButtonVariant::Secondary);
-    importButton_->onClick = [this]() { handleImportTheme(); };
+    importButton_->onClick = [this] { handleImportTheme(); };
     addAndMakeVisible(*importButton_);
 
     exportButton_ = std::make_unique<MultiScoperButton>(getThemeService(), "Export", "themeEditor_exportBtn");
     exportButton_->setVariant(ButtonVariant::Secondary);
-    exportButton_->onClick = [this]() { handleExportTheme(); };
+    exportButton_->onClick = [this] { handleExportTheme(); };
     addAndMakeVisible(*exportButton_);
 
     applyButton_ = std::make_unique<MultiScoperButton>(getThemeService(), "Apply", "themeEditor_applyBtn");
     applyButton_->setVariant(ButtonVariant::Primary);
-    applyButton_->onClick = [this]() { handleApplyTheme(); };
+    applyButton_->onClick = [this] { handleApplyTheme(); };
     addAndMakeVisible(*applyButton_);
 
     closeButton_ = std::make_unique<MultiScoperButton>(getThemeService(), "Close", "themeEditor_closeBtn");
     closeButton_->setVariant(ButtonVariant::Ghost);
-    closeButton_->onClick = [this]() {
+    closeButton_->onClick = [this] {
         if (closeCallback_)
             closeCallback_();
     };
@@ -89,10 +95,11 @@ ThemeEditorComponent::ThemeEditorComponent(IThemeService& themeService) : Themed
 
     nameEditor_ = std::make_unique<MultiScoperTextField>(getThemeService(), "themeEditor_nameField");
     nameEditor_->setPlaceholder("Theme Name");
+    nameEditor_->setAccessibleName("Name");
     addAndMakeVisible(*nameEditor_);
 
     systemThemeLabel_ = std::make_unique<juce::Label>("", "(System theme - read only)");
-    systemThemeLabel_->setColour(juce::Label::textColourId, juce::Colours::orange);
+    systemThemeLabel_->setColour(juce::Label::textColourId, getThemeService().getCurrentTheme().statusWarning);
     addChildComponent(*systemThemeLabel_);
 
     accentPresetRow_ = std::make_unique<AccentPresetRow>(getThemeService());
@@ -117,6 +124,9 @@ ThemeEditorComponent::ThemeEditorComponent(IThemeService& themeService) : Themed
 
 ThemeEditorComponent::~ThemeEditorComponent()
 {
+    if (namePrompt_ != nullptr)
+        namePrompt_->exitModalState(0);
+
 #if defined(TEST_HARNESS) || defined(MULTISCOPER_ENABLE_TEST_IDS)
     MULTISCOPER_UNREGISTER_CHILD_TEST_ID(*themeList_, "themeEditor_themeList");
 #endif
@@ -125,7 +135,7 @@ ThemeEditorComponent::~ThemeEditorComponent()
 void ThemeEditorComponent::paint(juce::Graphics& g)
 {
     const auto& theme = getThemeService().getCurrentTheme();
-    auto glass = SurfaceStyle::fromTheme(theme);
+    auto const glass = SurfaceStyle::fromTheme(theme);
 
     SurfacePainter::paintPanel(g, getLocalBounds().toFloat(), glass, ComponentLayout::RADIUS_XL, BorderLevel::Subtle);
 
@@ -142,18 +152,20 @@ void ThemeEditorComponent::resized()
     auto listButtons = leftPanel.removeFromBottom(70);
     listButtons.removeFromTop(5);
 
-    auto buttonRow1 = listButtons.removeFromTop(25);
-    createButton_->setBounds(buttonRow1.removeFromLeft(55));
-    buttonRow1.removeFromLeft(2);
-    cloneButton_->setBounds(buttonRow1.removeFromLeft(55));
-    buttonRow1.removeFromLeft(2);
-    deleteButton_->setBounds(buttonRow1);
-
+    // Equal shares of the panel width, so every label fits whatever the panel width
+    constexpr int kGap = 4;
+    const auto layoutRow = [](juce::Rectangle<int> row, std::initializer_list<juce::Component*> buttons) {
+        const auto count = static_cast<int>(buttons.size());
+        const int width = (row.getWidth() - (kGap * (count - 1))) / count;
+        for (auto* button : buttons)
+        {
+            button->setBounds(row.removeFromLeft(width));
+            row.removeFromLeft(kGap);
+        }
+    };
+    layoutRow(listButtons.removeFromTop(25), {createButton_.get(), cloneButton_.get(), deleteButton_.get()});
     listButtons.removeFromTop(5);
-    auto buttonRow2 = listButtons.removeFromTop(25);
-    importButton_->setBounds(buttonRow2.removeFromLeft(82));
-    buttonRow2.removeFromLeft(2);
-    exportButton_->setBounds(buttonRow2);
+    layoutRow(listButtons.removeFromTop(25), {importButton_.get(), exportButton_.get()});
 
     themeList_->setBounds(leftPanel);
 
@@ -186,7 +198,7 @@ void ThemeEditorComponent::resized()
 void ThemeEditorComponent::layoutColorSections(int sectionWidth)
 {
     int y = 0;
-    auto layoutSection = [&](ThemeColorSection* section) {
+    auto const layoutSection = [&](ThemeColorSection* section) {
         if (!section)
             return;
         int const h = section->getPreferredHeight();
@@ -211,10 +223,22 @@ void ThemeEditorComponent::layoutColorSections(int sectionWidth)
 
 int ThemeEditorComponent::getNumRows() { return static_cast<int>(themeNames_.size()); }
 
+juce::String ThemeEditorComponent::getNameForRow(int rowNumber)
+{
+    if (rowNumber < 0 || !std::cmp_less(rowNumber, themeNames_.size()))
+        return {};
+    auto const& name = themeNames_[static_cast<size_t>(rowNumber)];
+    return getThemeService().isSystemTheme(name) ? name + ", " + kBuiltInTag + ", read only" : name;
+}
+
 void ThemeEditorComponent::paintListBoxItem(int rowNumber, juce::Graphics& g, int width, int height, bool rowIsSelected)
 {
     const auto& theme = getThemeService().getCurrentTheme();
 
+    // A selected row is filled with the accent; its text contrasts with that fill as a primary
+    // button's does (white on a light accent was unreadable)
+    auto const selectedText =
+        ColorTheme::pickContrastingText(ColorTheme::compositeOnBackground(theme.controlActive, theme.backgroundPane));
     if (rowIsSelected)
     {
         g.setColour(theme.controlActive);
@@ -223,17 +247,23 @@ void ThemeEditorComponent::paintListBoxItem(int rowNumber, juce::Graphics& g, in
 
     if (rowNumber >= 0 && std::cmp_less(rowNumber, themeNames_.size()))
     {
-        g.setColour(rowIsSelected ? theme.textHighlight : theme.textPrimary);
-        g.setFont(12.0f);
+        auto const& name = themeNames_[static_cast<size_t>(rowNumber)];
+        auto area = juce::Rectangle<int>(width, height).reduced(5, 0);
 
-        auto name = themeNames_[static_cast<size_t>(rowNumber)];
-        bool const isSystem = getThemeService().isSystemTheme(name);
+        // Built-in themes are read only: say so where the list shows them, not with a symbol
+        if (getThemeService().isSystemTheme(name))
+        {
+            auto const tag = Typography::caption();
+            g.setFont(tag);
+            g.setColour(rowIsSelected ? selectedText : theme.textSecondary);
+            auto const tagWidth = juce::roundToInt(juce::GlyphArrangement::getStringWidth(tag, kBuiltInTag)) + 1;
+            g.drawText(kBuiltInTag, area.removeFromRight(tagWidth), juce::Justification::centredRight);
+            area.removeFromRight(6);
+        }
 
-        juce::String displayName = name;
-        if (isSystem)
-            displayName += " *";
-
-        g.drawText(displayName, 5, 0, width - 10, height, juce::Justification::centredLeft);
+        g.setFont(Typography::small());
+        g.setColour(rowIsSelected ? selectedText : theme.textPrimary);
+        g.drawText(name, area, juce::Justification::centredLeft, true);
     }
 }
 
@@ -243,6 +273,12 @@ void ThemeEditorComponent::selectedRowsChanged(int lastRowSelected)
     {
         selectTheme(themeNames_[static_cast<size_t>(lastRowSelected)]);
     }
+}
+
+void ThemeEditorComponent::reload()
+{
+    refreshThemeList();
+    selectTheme(getThemeService().getCurrentTheme().name);
 }
 
 void ThemeEditorComponent::refreshThemeList()
@@ -296,7 +332,7 @@ void ThemeEditorComponent::updateColorSections()
     backgroundSection_->addColorSwatch("Primary:", &editingTheme_.backgroundPrimary);
     backgroundSection_->addColorSwatch("Secondary:", &editingTheme_.backgroundSecondary);
     backgroundSection_->addColorSwatch("Pane:", &editingTheme_.backgroundPane);
-    backgroundSection_->onColorChanged([this]() { handleColorChanged(); });
+    backgroundSection_->onColorChanged([this] { handleColorChanged(); });
     backgroundSection_->setSectionEnabled(isEditable);
     colorContainer_->addAndMakeVisible(*backgroundSection_);
 
@@ -305,7 +341,7 @@ void ThemeEditorComponent::updateColorSections()
     gridSection_->addColorSwatch("Minor:", &editingTheme_.gridMinor);
     gridSection_->addColorSwatch("Zero Line:", &editingTheme_.gridZeroLine);
     gridSection_->addColorSwatch("Crosshair:", &editingTheme_.crosshairLine);
-    gridSection_->onColorChanged([this]() { handleColorChanged(); });
+    gridSection_->onColorChanged([this] { handleColorChanged(); });
     gridSection_->setSectionEnabled(isEditable);
     colorContainer_->addAndMakeVisible(*gridSection_);
 
@@ -313,7 +349,7 @@ void ThemeEditorComponent::updateColorSections()
     textSection_->addColorSwatch("Primary:", &editingTheme_.textPrimary);
     textSection_->addColorSwatch("Secondary:", &editingTheme_.textSecondary);
     textSection_->addColorSwatch("Highlight:", &editingTheme_.textHighlight);
-    textSection_->onColorChanged([this]() { handleColorChanged(); });
+    textSection_->onColorChanged([this] { handleColorChanged(); });
     textSection_->setSectionEnabled(isEditable);
     colorContainer_->addAndMakeVisible(*textSection_);
 
@@ -322,7 +358,7 @@ void ThemeEditorComponent::updateColorSections()
     controlSection_->addColorSwatch("Border:", &editingTheme_.controlBorder);
     controlSection_->addColorSwatch("Highlight:", &editingTheme_.controlHighlight);
     controlSection_->addColorSwatch("Active:", &editingTheme_.controlActive);
-    controlSection_->onColorChanged([this]() { handleColorChanged(); });
+    controlSection_->onColorChanged([this] { handleColorChanged(); });
     controlSection_->setSectionEnabled(isEditable);
     colorContainer_->addAndMakeVisible(*controlSection_);
 
@@ -330,7 +366,7 @@ void ThemeEditorComponent::updateColorSections()
     statusSection_->addColorSwatch("Active:", &editingTheme_.statusActive);
     statusSection_->addColorSwatch("Warning:", &editingTheme_.statusWarning);
     statusSection_->addColorSwatch("Error:", &editingTheme_.statusError);
-    statusSection_->onColorChanged([this]() { handleColorChanged(); });
+    statusSection_->onColorChanged([this] { handleColorChanged(); });
     statusSection_->setSectionEnabled(isEditable);
     colorContainer_->addAndMakeVisible(*statusSection_);
 

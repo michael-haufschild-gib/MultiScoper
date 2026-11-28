@@ -5,7 +5,10 @@
 
 #include "ui/layout/sections/OptionsSection.h"
 
+#include "ui/components/ListItemIcons.h"
 #include "ui/theme/Typography.h"
+
+#include <cmath>
 
 namespace multiscoper
 {
@@ -27,6 +30,7 @@ void OptionsSection::setupComponents()
     setupLayoutAndTheme();
     setupRenderingControls();
     setupCaptureQualityControls();
+    setupInterfaceControls();
 
     // Keep quality preset interactability consistent with default auto-adjust state.
     qualityPresetDropdown_->setEnabled(!autoAdjustQualityEnabled_);
@@ -42,7 +46,12 @@ void OptionsSection::setupGainControls()
     gainSlider_->setRange(MIN_GAIN_DB, MAX_GAIN_DB);
     gainSlider_->setStep(0.1);
     gainSlider_->setValue(currentGainDb_, false);
-    gainSlider_->setSuffix(" dB");
+    gainSlider_->setValueFormatter([](double db) {
+        // Signed so a boost reads differently from a cut at a glance. The sign follows the shown
+        // (rounded) value: the 0.1 dB steps land a hair off zero, which must still read "0.0 dB".
+        double const shown = std::round(db * 10.0) / 10.0;
+        return juce::String(shown > 0.0 ? "+" : "") + juce::String(shown == 0.0 ? 0.0 : shown, 1) + " dB";
+    });
     gainSlider_->onValueChanged = [this](double value) {
         currentGainDb_ = static_cast<float>(value);
         notifyGainChanged();
@@ -107,6 +116,13 @@ void OptionsSection::setupLayoutAndTheme()
         notifyThemeChanged();
     };
     addAndMakeVisible(*themeDropdown_);
+
+    editThemesButton_ = std::make_unique<MultiScoperButton>(getThemeService(), "", "sidebar_options_editThemesButton");
+    editThemesButton_->setVariant(ButtonVariant::Icon);
+    editThemesButton_->setIconPath(ListItemIcons::createGearIcon(static_cast<float>(SectionLayout::DROPDOWN_HEIGHT)));
+    editThemesButton_->setTooltip("Create, edit, import or export themes");
+    editThemesButton_->onClick = [this] { listeners_.call([](Listener& l) { l.themeEditorRequested(); }); };
+    addAndMakeVisible(*editThemesButton_);
 }
 
 void OptionsSection::setupRenderingControls()
@@ -148,9 +164,10 @@ void OptionsSection::setupCaptureQualityControls()
 
     bufferDurationDropdown_ =
         std::make_unique<MultiScoperDropdown>(getThemeService(), "Buffer", "sidebar_options_bufferDurationDropdown");
-    bufferDurationDropdown_->addItem("Short (1s)", "short");
-    bufferDurationDropdown_->addItem("Medium (5s)", "medium");
-    bufferDurationDropdown_->addItem("Long (10s)", "long");
+    // One item per length the capture keeps, in enum order (the item index is the value)
+    for (auto const duration :
+         {BufferDuration::Short, BufferDuration::Medium, BufferDuration::Long, BufferDuration::VeryLong})
+        bufferDurationDropdown_->addItem(bufferDurationToDisplayName(duration), bufferDurationToString(duration));
     bufferDurationDropdown_->setSelectedIndex(static_cast<int>(currentBufferDuration_), false);
     bufferDurationDropdown_->onSelectionChanged = [this](int index) {
         currentBufferDuration_ = static_cast<BufferDuration>(index);
@@ -169,10 +186,36 @@ void OptionsSection::setupCaptureQualityControls()
     addAndMakeVisible(*autoAdjustQualityToggle_);
 }
 
+void OptionsSection::setupInterfaceControls()
+{
+    interfaceLabel_ = std::make_unique<juce::Label>();
+    interfaceLabel_->setText("INTERFACE", juce::dontSendNotification);
+    interfaceLabel_->setJustificationType(juce::Justification::centredLeft);
+    addAndMakeVisible(*interfaceLabel_);
+
+    statusBarToggle_ =
+        std::make_unique<MultiScoperToggle>(getThemeService(), "Status Bar", "sidebar_options_statusBarToggle");
+    statusBarToggle_->setValue(statusBarShown_, false);
+    statusBarToggle_->onValueChanged = [this](bool value) {
+        statusBarShown_ = value;
+        listeners_.call([value](Listener& l) { l.statusBarChanged(value); });
+    };
+    addAndMakeVisible(*statusBarToggle_);
+
+    tooltipsToggle_ =
+        std::make_unique<MultiScoperToggle>(getThemeService(), "Tooltips", "sidebar_options_tooltipsToggle");
+    tooltipsToggle_->setValue(tooltipsEnabled_, false);
+    tooltipsToggle_->onValueChanged = [this](bool value) {
+        tooltipsEnabled_ = value;
+        listeners_.call([value](Listener& l) { l.tooltipsChanged(value); });
+    };
+    addAndMakeVisible(*tooltipsToggle_);
+}
+
 void OptionsSection::paint(juce::Graphics& g)
 {
     const auto& theme = getTheme();
-    auto bounds = getLocalBounds();
+    auto const bounds = getLocalBounds();
 
     // Background
     g.setColour(theme.backgroundPane);
@@ -183,7 +226,7 @@ void OptionsSection::resized()
 {
     using namespace SectionLayout;
 
-    auto bounds = getLocalBounds().reduced(SECTION_PADDING);
+    auto const bounds = getLocalBounds().reduced(SECTION_PADDING);
     int y = bounds.getY();
 
     // Gain slider (MultiScoperSlider has integrated label)
@@ -212,7 +255,10 @@ void OptionsSection::resized()
     themeLabel_->setBounds(bounds.getX(), y, bounds.getWidth(), LABEL_HEIGHT);
     y += LABEL_HEIGHT + SPACING_MEDIUM;
 
-    themeDropdown_->setBounds(bounds.getX(), y, bounds.getWidth(), DROPDOWN_HEIGHT);
+    auto themeRow = juce::Rectangle<int>(bounds.getX(), y, bounds.getWidth(), DROPDOWN_HEIGHT);
+    editThemesButton_->setBounds(themeRow.removeFromRight(DROPDOWN_HEIGHT));
+    themeRow.removeFromRight(SPACING_MEDIUM);
+    themeDropdown_->setBounds(themeRow);
     y += DROPDOWN_HEIGHT + SPACING_LARGE;
 
     // Rendering section label and toggle
@@ -233,14 +279,24 @@ void OptionsSection::resized()
     y += DROPDOWN_HEIGHT + SPACING_MEDIUM;
 
     autoAdjustQualityToggle_->setBounds(bounds.getX(), y, bounds.getWidth(), ROW_HEIGHT);
+    y += ROW_HEIGHT + SPACING_LARGE;
+
+    // Interface preferences
+    interfaceLabel_->setBounds(bounds.getX(), y, bounds.getWidth(), LABEL_HEIGHT);
+    y += LABEL_HEIGHT + SPACING_MEDIUM;
+
+    statusBarToggle_->setBounds(bounds.getX(), y, bounds.getWidth(), ROW_HEIGHT);
+    y += ROW_HEIGHT + SPACING_MEDIUM;
+
+    tooltipsToggle_->setBounds(bounds.getX(), y, bounds.getWidth(), ROW_HEIGHT);
 }
 
 void OptionsSection::onThemeChanged(const ColorTheme& newTheme)
 {
     auto const sectionFont = Typography::captionBold();
 
-    for (auto* label :
-         {displayLabel_.get(), layoutLabel_.get(), themeLabel_.get(), renderingLabel_.get(), qualityLabel_.get()})
+    for (auto* label : {displayLabel_.get(), layoutLabel_.get(), themeLabel_.get(), renderingLabel_.get(),
+                        qualityLabel_.get(), interfaceLabel_.get()})
     {
         label->setColour(juce::Label::textColourId, newTheme.textSecondary);
         label->setFont(sectionFont);
@@ -288,7 +344,10 @@ int OptionsSection::getPreferredHeight() const
     height += LABEL_HEIGHT + SPACING_MEDIUM;    // Capture quality label
     height += DROPDOWN_HEIGHT + SPACING_MEDIUM; // Quality preset dropdown
     height += DROPDOWN_HEIGHT + SPACING_MEDIUM; // Buffer duration dropdown
-    height += ROW_HEIGHT;                       // Auto-adjust toggle
+    height += ROW_HEIGHT + SPACING_LARGE;       // Auto-adjust toggle
+    height += LABEL_HEIGHT + SPACING_MEDIUM;    // Interface label
+    height += ROW_HEIGHT + SPACING_MEDIUM;      // Status bar toggle
+    height += ROW_HEIGHT;                       // Tooltips toggle
     return height;
 }
 
@@ -392,6 +451,18 @@ void OptionsSection::setAutoAdjustQuality(bool enabled)
         autoAdjustQualityToggle_->setValue(enabled, false);
     if (qualityPresetDropdown_ != nullptr)
         qualityPresetDropdown_->setEnabled(!enabled);
+}
+
+void OptionsSection::setStatusBarShown(bool shown)
+{
+    statusBarShown_ = shown;
+    statusBarToggle_->setValue(shown, false);
+}
+
+void OptionsSection::setTooltipsEnabled(bool enabled)
+{
+    tooltipsEnabled_ = enabled;
+    tooltipsToggle_->setValue(enabled, false);
 }
 
 void OptionsSection::notifyQualityPresetChanged()

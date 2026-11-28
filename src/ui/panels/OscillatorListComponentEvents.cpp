@@ -84,7 +84,7 @@ void OscillatorListComponent::itemDragEnter(const SourceDetails& dragSourceDetai
 
 void OscillatorListComponent::itemDragMove(const SourceDetails& dragSourceDetails)
 {
-    auto mousePos = dragSourceDetails.localPosition;
+    auto const mousePos = dragSourceDetails.localPosition;
 
     // Convert mouse Y to container coordinates to check against items
     int const containerY = mousePos.y - viewport_->getY() + viewport_->getViewPositionY();

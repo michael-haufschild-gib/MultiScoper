@@ -13,6 +13,7 @@
 #include "core/dsp/TimingEngine.h"
 #include "core/interfaces/IAudioDataProvider.h"
 #include "core/interfaces/IInstanceRegistry.h"
+#include "ui/controllers/FramePacer.h"
 #include "ui/theme/IThemeService.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -25,6 +26,7 @@ namespace multiscoper
 
 class ShaderRegistry;
 class PresetManager;
+class GlobalPreferences;
 
 /**
  * Aggregates the injected dependencies for MultiScoperPluginProcessor construction.
@@ -36,6 +38,8 @@ struct PluginProcessorConfig
     ShaderRegistry& shaderRegistry;
     PresetManager& presetManager;
     MemoryBudgetManager& memoryBudgetManager;
+    GlobalPreferences& globalPreferences;
+    FramePacer& framePacer; // One per process: every instance paints on the same message thread
 };
 
 class MultiScoperPluginProcessor
@@ -49,6 +53,19 @@ public:
 
     ~MultiScoperPluginProcessor() override;
 
+    /// Told (message thread) after setStateInformation applied a saved session, so an
+    /// open editor can show it — hosts recall sessions and presets with the UI open.
+    class StateListener
+    {
+    public:
+        virtual ~StateListener() = default;
+        virtual void stateRestored() = 0;
+    };
+    /// Register a listener for state restores (message thread).
+    void addStateListener(StateListener* listener) { stateListeners_.add(listener); }
+    /// Unregister a state-restore listener (message thread).
+    void removeStateListener(StateListener* listener) { stateListeners_.remove(listener); }
+
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
@@ -56,7 +73,6 @@ public:
     /// Handle DAW track property updates (name, colour).
     void updateTrackProperties(const TrackProperties& properties) override;
 
-    juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override;
 
     [[nodiscard]] const juce::String getName() const override;
@@ -86,6 +102,10 @@ public:
     ShaderRegistry& getShaderRegistry();
     /// Get the visual preset manager.
     PresetManager& getPresetManager();
+    /// Get the user's preferences, shared by every instance.
+    GlobalPreferences& getGlobalPreferences() { return globalPreferences_; }
+    /// The process's software frame pacer, shared by every instance's editor.
+    FramePacer& getFramePacer() { return framePacer_; }
 
     // IAudioDataProvider interface
     /// Get the capture buffer for the given source (local or from registry).
@@ -108,6 +128,12 @@ public:
     void valueTreeParentChanged(juce::ValueTree& /*tree*/) override {}
 
 private:
+    juce::ListenerList<StateListener> stateListeners_;
+
+    /// Hosts create editors through AudioProcessor::createEditorAndMakeActive(),
+    /// which records the active editor; calling this directly would bypass that.
+    juce::AudioProcessorEditor* createEditor() override;
+
     void deferRegistration(double sampleRate);
     void updateCpuUsage(int64_t startTicks, int numSamples);
 
@@ -125,11 +151,18 @@ private:
      */
     void reRegisterUnderPersistedTrackIdentifier(const juce::String& newTrackIdentifier);
 
+    /// Apply a saved state (XML from setStateInformation): oscillators and layout,
+    /// identity, timing and capture quality, then tell state listeners. Message
+    /// thread only (parsing allocates; state_ is not thread-safe).
+    void restoreState(const juce::String& xml);
+
     IInstanceRegistry& instanceRegistry_;      // Injected dependency
     IThemeService& themeService_;              // Injected dependency
     ShaderRegistry& shaderRegistry_;           // Injected dependency
     PresetManager& presetManager_;             // Injected dependency
     MemoryBudgetManager& memoryBudgetManager_; // Injected dependency
+    GlobalPreferences& globalPreferences_;     // Injected dependency
+    FramePacer& framePacer_;                   // Injected dependency
 
     // Capture buffer
     std::shared_ptr<DecimatingCaptureBuffer> captureBuffer_;

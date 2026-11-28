@@ -31,7 +31,7 @@ void MultiScoperColorPicker::paint(juce::Graphics& g)
 
 void MultiScoperColorPicker::paintSquareMode(juce::Graphics& g)
 {
-    auto bounds = getGradientBounds();
+    auto const bounds = getGradientBounds();
 
     // Update cache if needed
     if (std::abs(cachedHue_ - hue_) > 0.001f || cachedGradientBounds_ != bounds || !cachedGradientImage_.isValid())
@@ -58,7 +58,7 @@ void MultiScoperColorPicker::paintSquareMode(juce::Graphics& g)
 
 void MultiScoperColorPicker::paintWheelMode(juce::Graphics& g)
 {
-    auto bounds = getGradientBounds();
+    auto const bounds = getGradientBounds();
 
     // Cache is stale on: bounds change, image invalid, mode switch to wheel,
     // or brightness change (wheel samples per-pixel with current brightness_).
@@ -185,7 +185,7 @@ void MultiScoperColorPicker::paintAlphaSlider(juce::Graphics& g, juce::Rectangle
     SurfacePainter::paintCheckerboard(g, bounds);
 
     // Alpha gradient
-    auto baseColor = juce::Colour::fromHSV(hue_, saturation_, brightness_, 1.0f);
+    auto const baseColor = juce::Colour::fromHSV(hue_, saturation_, brightness_, 1.0f);
     float const widthF = static_cast<float>(std::max(1, bounds.getWidth()));
     for (int x = 0; x < bounds.getWidth(); ++x)
     {
@@ -211,12 +211,12 @@ void MultiScoperColorPicker::paintPreview(juce::Graphics& g, juce::Rectangle<int
     int const halfWidth = bounds.getWidth() / 2;
 
     // Original color
-    auto originalBounds = bounds.withWidth(halfWidth);
+    auto const originalBounds = bounds.withWidth(halfWidth);
     g.setColour(originalColor_);
     g.fillRect(originalBounds);
 
     // Current color
-    auto currentBounds = bounds.withX(bounds.getX() + halfWidth).withWidth(halfWidth);
+    auto const currentBounds = bounds.withX(bounds.getX() + halfWidth).withWidth(halfWidth);
 
     // Checker for alpha
     if (currentColor_.getAlpha() < 255)

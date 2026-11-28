@@ -43,7 +43,7 @@ void PluginTestServer::start(int port)
     // Set running before launching thread to prevent stop()/destructor race
     // where stop() sees running_==false and skips join on a joinable thread
     running_.store(true);
-    serverThread_ = std::make_unique<std::thread>([this]() { serverThread(); });
+    serverThread_ = std::make_unique<std::thread>([this] { serverThread(); });
 }
 
 void PluginTestServer::stop()

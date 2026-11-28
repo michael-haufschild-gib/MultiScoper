@@ -9,6 +9,8 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <optional>
+
 namespace multiscoper
 {
 
@@ -20,7 +22,7 @@ class IThemeService;
 enum class RenderingMode
 {
     Software,
-    OpenGL
+    OpenGL,
 };
 
 /**
@@ -38,6 +40,7 @@ public:
     void paint(juce::Graphics& g) override;
     void resized() override;
 
+    /// Frames drawn per second over the last second; 0 shows "Idle" (nothing needed drawing).
     void setFps(float fps);
     void setCpuUsage(float cpu);
     void setMemoryUsage(float memory);
@@ -89,7 +92,7 @@ private:
     int getLeftZoneWidth() const;
 
     IThemeService& themeService_;
-    float currentFps_ = 0.0f;
+    std::optional<float> currentFps_; // Not measured yet until the first setFps()
     float cpuUsage_ = 0.0f;
     float memoryUsage_ = 0.0f;
     int oscillatorCount_ = 0;

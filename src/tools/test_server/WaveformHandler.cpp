@@ -32,14 +32,29 @@ nlohmann::json serializeWaveformInfo(WaveformComponent* waveform, const Oscillat
     wfInfo["showGrid"] = waveform->isGridVisible();
     wfInfo["autoScale"] = waveform->isAutoScaleEnabled();
     wfInfo["holdDisplay"] = waveform->isHoldDisplayEnabled();
+    const auto history = waveform->getHistoryView();
+    wfInfo["history"] =
+        history ? nlohmann::json{{"offsetSeconds", history->offsetSeconds}, {"lengthSeconds", history->lengthSeconds}}
+                : nlohmann::json(nullptr);
     wfInfo["gainLinear"] = waveform->getGainLinear();
     wfInfo["opacity"] = waveform->getOpacity();
     wfInfo["displaySamples"] = waveform->getDisplaySamples();
     wfInfo["processingMode"] = static_cast<int>(waveform->getProcessingMode());
+    const auto trigger = waveform->getTrigger();
+    wfInfo["triggerEnabled"] = trigger.enabled;
+    wfInfo["triggerEdge"] = triggerEdgeToString(trigger.edge).toStdString();
+    wfInfo["triggerLevel"] = trigger.level;
+    wfInfo["frameTriggered"] = waveform->isFrameTriggered();
+    const auto correlation = waveform->getCorrelation();
+    wfInfo["correlation"] = correlation ? nlohmann::json(*correlation) : nlohmann::json(nullptr);
 
-    auto colour = waveform->getColour();
+    auto const colour = waveform->getColour();
     wfInfo["colour"] = {
-        {"r", colour.getRed()}, {"g", colour.getGreen()}, {"b", colour.getBlue()}, {"a", colour.getAlpha()}};
+        {"r", colour.getRed()},
+        {"g", colour.getGreen()},
+        {"b", colour.getBlue()},
+        {"a", colour.getAlpha()},
+    };
     return wfInfo;
 }
 
@@ -49,7 +64,7 @@ void WaveformHandler::handleInjectTestData(const httplib::Request& req, httplib:
 {
     try
     {
-        auto body = nlohmann::json::parse(req.body.empty() ? "{}" : req.body);
+        auto const body = nlohmann::json::parse(req.body.empty() ? "{}" : req.body);
         std::string const waveformType = body.value("type", "sine");
         if (!isValidWaveformType(waveformType))
         {
@@ -72,11 +87,11 @@ void WaveformHandler::handleInjectTestData(const httplib::Request& req, httplib:
         if (sampleRate <= 0.0f)
             sampleRate = 44100.0f;
 
-        auto result = runOnMessageThread([this, waveformType, frequency, amplitude, numSamples,
-                                          sampleRate]() -> nlohmann::json { // NOLINT(bugprone-exception-escape)
+        auto const result = runOnMessageThread([this, waveformType, frequency, amplitude, numSamples,
+                                                sampleRate]() -> nlohmann::json { // NOLINT(bugprone-exception-escape)
             nlohmann::json response;
 
-            auto captureBuffer = editor_.getProcessor().getCaptureBuffer();
+            auto const captureBuffer = editor_.getProcessor().getCaptureBuffer();
             if (!captureBuffer)
             {
                 response["error"] = "No capture buffer available";
@@ -86,7 +101,7 @@ void WaveformHandler::handleInjectTestData(const httplib::Request& req, httplib:
             juce::AudioBuffer<float> testBuffer(2, numSamples);
             generateTestWaveform(testBuffer, waveformType, frequency, amplitude, sampleRate);
 
-            auto metadata = makeTestMetadata(sampleRate, numSamples);
+            auto const metadata = makeTestMetadata(sampleRate, numSamples);
 
             captureBuffer->write(testBuffer, metadata, false);
             editor_.repaint();
@@ -110,14 +125,14 @@ void WaveformHandler::handleInjectTestData(const httplib::Request& req, httplib:
 
 void WaveformHandler::handleGetWaveformState(const httplib::Request& /*req*/, httplib::Response& res)
 {
-    auto result = runOnMessageThread([this]() -> nlohmann::json {
+    auto const result = runOnMessageThread([this]() -> nlohmann::json {
         nlohmann::json response;
         nlohmann::json panes = nlohmann::json::array();
 
         const auto& paneComponents = editor_.getPaneComponents();
         for (size_t paneIdx = 0; paneIdx < paneComponents.size(); ++paneIdx)
         {
-            auto* pane = paneComponents[paneIdx].get();
+            auto const* pane = paneComponents[paneIdx].get();
             if (!pane)
                 continue;
 

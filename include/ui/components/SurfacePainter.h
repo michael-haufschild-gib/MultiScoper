@@ -23,7 +23,7 @@ enum class BorderLevel
     Subtle,
     Default,
     Strong,
-    Accent
+    Accent,
 };
 
 /// State of a single expanding ripple from a click point

@@ -4,6 +4,8 @@
 
 #include "ui/panels/TimingPresenter.h"
 
+#include <cmath>
+
 namespace multiscoper
 {
 
@@ -59,6 +61,31 @@ void TimingPresenter::setWaveformMode(WaveformMode mode)
         waveformMode_ = mode;
         if (onWaveformModeChanged_)
             onWaveformModeChanged_(mode);
+        // The view shows the selected mode and, for Triggered, the edge/level controls.
+        notifyStateChanged();
+    }
+}
+
+void TimingPresenter::setTriggerEdge(TriggerEdge edge)
+{
+    if (triggerEdge_ != edge)
+    {
+        triggerEdge_ = edge;
+        if (onTriggerEdgeChanged_)
+            onTriggerEdgeChanged_(edge);
+        notifyStateChanged();
+    }
+}
+
+void TimingPresenter::setTriggerLevel(float level)
+{
+    level = std::isfinite(level) ? juce::jlimit(-1.0f, 1.0f, level) : 0.0f;
+    if (std::abs(triggerLevel_ - level) > 1e-4f)
+    {
+        triggerLevel_ = level;
+        if (onTriggerLevelChanged_)
+            onTriggerLevelChanged_(level);
+        notifyStateChanged();
     }
 }
 

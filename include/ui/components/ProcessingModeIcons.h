@@ -190,4 +190,27 @@ inline juce::Path createRightIcon(float size, float strokeWidth = 1.5f)
     return stroked;
 }
 
+/**
+ * Create a goniometer icon (circular scope with a narrow, upright stereo-field trace)
+ * Represents the XY stereo-field view
+ */
+inline juce::Path createGoniometerIcon(float size, float strokeWidth = 1.5f)
+{
+    juce::Path path;
+
+    float const radius = size * 0.36f;
+    float const centre = size * 0.5f;
+    path.addEllipse(centre - radius, centre - radius, radius * 2, radius * 2);
+
+    // Mostly-mono material: a tall, narrow ellipse along the mid axis
+    juce::Path field;
+    field.addEllipse(centre - (radius * 0.28f), centre - (radius * 0.78f), radius * 0.56f, radius * 1.56f);
+    field.applyTransform(juce::AffineTransform::rotation(0.35f, centre, centre));
+    path.addPath(field);
+
+    juce::Path stroked;
+    juce::PathStrokeType(strokeWidth).createStrokedPath(stroked, path);
+    return stroked;
+}
+
 } // namespace multiscoper::ProcessingModeIcons

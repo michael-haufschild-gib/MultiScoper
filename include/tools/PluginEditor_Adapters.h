@@ -33,7 +33,7 @@ public:
         if (auto* controller = editor_.getOscillatorPanelController())
         {
             auto& state = editor_.getProcessor().getState();
-            auto currentOscillators = state.getOscillators();
+            auto const currentOscillators = state.getOscillators();
             for (const auto& existing : currentOscillators)
             {
                 if (existing.getId() == oscillatorId)
@@ -103,11 +103,20 @@ public:
         updateDisplayAndGrid();
     }
 
+    void stateRestored() override
+    {
+        // Host recalled a session/preset while the editor is open: every timing
+        // control and the waveform trigger must follow the restored engine.
+        editor_.refreshTimingSidebarFromEngine();
+        editor_.applyDisplayTrigger();
+        updateDisplayAndGrid();
+    }
+
 private:
     void updateDisplayAndGrid()
     {
         auto& processor = editor_.getProcessor();
-        auto& timingEngine = processor.getTimingEngine();
+        auto const& timingEngine = processor.getTimingEngine();
         // IMPORTANT: Use capture rate (decimated) for display calculations
         int const captureRate = processor.getCaptureRate();
 

@@ -31,6 +31,7 @@ namespace multiscoper
 class MultiScoperButton
     : public ThemedComponent
     , public TestIdSupport
+    , public juce::SettableTooltipClient
     , private juce::Timer
 {
 public:
@@ -81,8 +82,13 @@ public:
     void setShortcut(const juce::KeyPress& key);
     juce::KeyPress getShortcut() const { return shortcutKey_; }
 
-    void setTooltip(const juce::String& tooltip);
-    juce::String getTooltip() const { return tooltipText_; }
+    /// The text shown on hover, also read out as accessibility help.
+    void setTooltip(const juce::String& tooltip) override;
+
+    /// True when the label cannot be drawn whole at the current width (it is drawn with
+    /// an ellipsis). Padding gives way first, so this only happens when the text itself
+    /// is wider than the button.
+    [[nodiscard]] bool isLabelTruncated() const;
 
     // Toggleable button support (for segmented controls)
     void setToggleable(bool toggleable);
@@ -166,7 +172,6 @@ private:
     bool isPressed_ = false;
     bool hasFocus_ = false;
     juce::KeyPress shortcutKey_;
-    juce::String tooltipText_;
 
     // Custom border
     juce::Colour borderColor_ = juce::Colours::transparentBlack;
@@ -192,7 +197,12 @@ private:
     // Constants
     static constexpr int ICON_PADDING = 8;
     static constexpr int TEXT_PADDING = 16;
+    static constexpr int MIN_TEXT_PADDING = 4;
     static constexpr float ICON_SIZE = 16.0f;
+
+    /// Horizontal padding around a text label at this width: TEXT_PADDING while the label
+    /// has room, shrinking towards MIN_TEXT_PADDING before the label is truncated.
+    [[nodiscard]] int textPaddingFor(float width) const;
 
     // TestIdSupport
     void registerTestId() override;

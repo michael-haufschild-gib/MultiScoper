@@ -61,7 +61,7 @@ void MultiScoperTextField::paintSearchIcon(juce::Graphics& g, const juce::Rectan
     float const opacity = enabled_ ? 1.0f : ComponentLayout::DISABLED_OPACITY;
 
     // Draw magnifying glass icon
-    auto iconBounds = bounds.withWidth(ICON_WIDTH).reduced(8);
+    auto const iconBounds = bounds.withWidth(ICON_WIDTH).reduced(8);
     float const cx = iconBounds.getCentreX();
     float const cy = iconBounds.getCentreY();
     float const radius = 5.0f;
@@ -122,53 +122,31 @@ void MultiScoperTextField::mouseWheelMove(const juce::MouseEvent& e, const juce:
     setNumericValue(numValue_ + delta, true);
 }
 
-void MultiScoperTextField::focusGained(FocusChangeType /*cause*/)
+void MultiScoperTextField::focusOfChildComponentChanged(FocusChangeType /*cause*/)
 {
-    // Transparent focus redirect: Tab / grabKeyboardFocus landed on the
-    // wrapper because it advertises wantsKeyboardFocus=true for a11y
-    // discovery. Immediately hand keyboard ownership to the inner editor
-    // so typing actually works. JUCE's focus traversal treats the inner
-    // editor as a child, so subsequent Tab exits the wrapper normally.
-    if (editor_ != nullptr && !editor_->hasKeyboardFocus(true))
-    {
-        editor_->grabKeyboardFocus();
+    // The focus ring follows the inner editor, however it got focus (Tab, click, code)
+    bool const focused = editor_ != nullptr && editor_->hasKeyboardFocus(true);
+    if (focused == hasFocus_)
         return;
-    }
+    hasFocus_ = focused;
 
-    hasFocus_ = true;
-
+    float const target = focused ? 1.0f : 0.0f;
     if (AnimationSettings::shouldUseSpringAnimations())
     {
-        focusSpring_.setTarget(1.0f);
+        focusSpring_.setTarget(target);
         startTimerHz(ComponentLayout::ANIMATION_FPS);
     }
     else
     {
-        focusAmount_ = 1.0f;
-        repaint();
-    }
-}
-
-void MultiScoperTextField::focusLost(FocusChangeType /*cause*/)
-{
-    hasFocus_ = false;
-
-    if (AnimationSettings::shouldUseSpringAnimations())
-    {
-        focusSpring_.setTarget(0.0f);
-        startTimerHz(ComponentLayout::ANIMATION_FPS);
-    }
-    else
-    {
-        focusAmount_ = 0.0f;
+        focusAmount_ = target;
         repaint();
     }
 }
 
 void MultiScoperTextField::timerCallback()
 {
-    focusSpring_.update(AnimationTiming::FRAME_DURATION_60FPS);
-    shakeSpring_.update(AnimationTiming::FRAME_DURATION_60FPS);
+    focusSpring_.advance();
+    shakeSpring_.advance();
     focusAmount_ = focusSpring_.position;
 
     if (focusSpring_.isSettled() && shakeSpring_.isSettled())
@@ -194,9 +172,9 @@ void MultiScoperTextField::updateEditorStyle()
 
 std::unique_ptr<juce::AccessibilityHandler> MultiScoperTextField::createAccessibilityHandler()
 {
-    return std::make_unique<juce::AccessibilityHandler>(*this, variant_ == TextFieldVariant::Number
-                                                                   ? juce::AccessibilityRole::slider
-                                                                   : juce::AccessibilityRole::editableText);
+    // The inner juce::TextEditor is the field's one accessible node (editable text, with its
+    // text, caret and selection); a node here as well announced every field twice, once empty
+    return createIgnoredAccessibilityHandler(*this);
 }
 
 } // namespace multiscoper

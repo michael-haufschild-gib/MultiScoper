@@ -8,6 +8,7 @@
 
 #include "core/ServiceContext.h"
 #include "core/dsp/CaptureQualityConfig.h"
+#include "ui/components/MultiScoperButton.h"
 #include "ui/components/MultiScoperDropdown.h"
 #include "ui/components/MultiScoperSlider.h"
 #include "ui/components/MultiScoperToggle.h"
@@ -27,7 +28,9 @@ namespace multiscoper
  * Options section component for the sidebar
  * Combines:
  * - Gain slider (from Master Controls)
- * - Show Grid, Auto-Scale, Hold Display toggles (from Display Options)
+ * - Show Grid, Auto-Scale toggles (from Display Options)
+ * - Layout, theme, rendering and capture quality
+ * - Interface preferences shared by every instance (status bar, tooltips)
  *
  * This section is designed to be wrapped in a CollapsibleSection
  */
@@ -56,6 +59,8 @@ public:
         // Layout and theme events (moved from toolbar)
         virtual void layoutChanged(int /*columnCount*/) {}
         virtual void themeChanged(const juce::String& /*themeName*/) {}
+        /// The user asked to create, edit, import or export themes.
+        virtual void themeEditorRequested() {}
 
         // Rendering mode events
         virtual void gpuRenderingChanged(bool /*enabled*/) {}
@@ -64,6 +69,10 @@ public:
         virtual void qualityPresetChanged(QualityPreset /*preset*/) {}
         virtual void bufferDurationChanged(BufferDuration /*duration*/) {}
         virtual void autoAdjustQualityChanged(bool /*enabled*/) {}
+
+        // Interface preferences (the user's, for every instance)
+        virtual void statusBarChanged(bool /*shown*/) {}
+        virtual void tooltipsChanged(bool /*enabled*/) {}
     };
 
     /// Construct with full service context for display/quality controls.
@@ -111,6 +120,12 @@ public:
     void setAutoAdjustQuality(bool enabled);
     bool isAutoAdjustQualityEnabled() const { return autoAdjustQualityEnabled_; }
 
+    // Interface preferences
+    void setStatusBarShown(bool shown);
+    bool isStatusBarShown() const { return statusBarShown_; }
+    void setTooltipsEnabled(bool enabled);
+    bool areTooltipsEnabled() const { return tooltipsEnabled_; }
+
     void addListener(Listener* listener);
     void removeListener(Listener* listener);
 
@@ -134,6 +149,7 @@ private:
     void setupLayoutAndTheme();
     void setupRenderingControls();
     void setupCaptureQualityControls();
+    void setupInterfaceControls();
 
     // Notification helpers
     void notifyGainChanged();
@@ -160,6 +176,7 @@ private:
     std::unique_ptr<MultiScoperDropdown> layoutDropdown_;
     std::unique_ptr<juce::Label> themeLabel_;
     std::unique_ptr<MultiScoperDropdown> themeDropdown_;
+    std::unique_ptr<MultiScoperButton> editThemesButton_;
 
     // GPU rendering toggle
     std::unique_ptr<juce::Label> renderingLabel_;
@@ -171,6 +188,11 @@ private:
     std::unique_ptr<MultiScoperDropdown> bufferDurationDropdown_;
     std::unique_ptr<MultiScoperToggle> autoAdjustQualityToggle_;
 
+    // Interface preferences
+    std::unique_ptr<juce::Label> interfaceLabel_;
+    std::unique_ptr<MultiScoperToggle> statusBarToggle_;
+    std::unique_ptr<MultiScoperToggle> tooltipsToggle_;
+
     // State
     float currentGainDb_ = 0.0f;
     bool showGridEnabled_ = true;
@@ -181,6 +203,8 @@ private:
     QualityPreset currentQualityPreset_ = QualityPreset::Standard;
     BufferDuration currentBufferDuration_ = BufferDuration::Medium;
     bool autoAdjustQualityEnabled_ = true;
+    bool statusBarShown_ = true;
+    bool tooltipsEnabled_ = true;
 
     juce::ListenerList<Listener> listeners_;
 

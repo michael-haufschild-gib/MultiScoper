@@ -6,6 +6,7 @@
 #pragma once
 
 #include "core/InstanceRegistry.h"
+#include "core/SourceActivity.h"
 #include "ui/components/MultiScoperTextField.h"
 #include "ui/components/SectionHeader.h"
 #include "ui/components/ThemedComponent.h"
@@ -24,10 +25,16 @@ class IInstanceRegistry;
 /**
  * Individual source item in the selector popup
  */
-class SourceListItem : public juce::Component
+class SourceListItem
+    : public juce::Component
+    , public juce::SettableTooltipClient
 {
 public:
     SourceListItem(IThemeService& themeService, const SourceInfo& source);
+
+    /// Re-read whether the source is sending audio as of @p nowMs (juce::Time::getMillisecondCounter()).
+    void refreshActivity(std::uint32_t nowMs);
+    SourceActivity getActivity() const { return activity_; }
 
     void paint(juce::Graphics& g) override;
     void mouseEnter(const juce::MouseEvent& e) override;
@@ -49,12 +56,14 @@ private:
     SourceId sourceId_;
     juce::String name_;
     int channelCount_;
-    bool isActive_;
+    std::weak_ptr<IAudioBuffer> buffer_; // Non-owning: the source may go away while the popup is open
+    SourceActivity activity_;
     bool selected_ = false;
     bool hovered_ = false;
     bool matchesFilter_ = true;
 
     void drawSourceIcon(juce::Graphics& g, juce::Rectangle<float> bounds);
+    void drawActivityIndicator(juce::Graphics& g, juce::Rectangle<float> bounds) const;
     juce::String getIconForSource() const;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SourceListItem)
@@ -90,6 +99,7 @@ private:
 class SourceSelectorPopup
     : public ThemedComponent
     , public InstanceRegistryListener
+    , private juce::Timer
 {
 public:
     SourceSelectorPopup(IThemeService& themeService, IInstanceRegistry& instanceRegistry);
@@ -101,6 +111,8 @@ public:
     void setSelectedSourceId(const SourceId& sourceId);
     /// Rebuild the source list items from the current instance registry state.
     void refreshSources();
+    /// Re-read every row's activity; the open popup's timer runs this a few times a second.
+    void refreshActivity();
 
     std::function<void(const SourceId&)> onSourceSelected;
     std::function<void()> onDisconnect;
@@ -118,6 +130,7 @@ public:
 private:
     IInstanceRegistry& instanceRegistry_; // Dependency
 
+    void timerCallback() override { refreshActivity(); }
     void handleFilterChange();
     void applyFilter();
 
@@ -137,6 +150,7 @@ private:
 
     static constexpr int SEARCH_HEIGHT = 32;
     static constexpr int HEADER_HEIGHT = 24;
+    static constexpr int ACTIVITY_REFRESH_HZ = 5;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SourceSelectorPopup)
 };

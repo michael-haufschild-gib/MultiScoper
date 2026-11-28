@@ -15,13 +15,10 @@ MultiScoperTextField::MultiScoperTextField(IThemeService& themeService)
     , shakeSpring_(600.0f, 12.0f, 1.0f)
     , cachedErrorFont_(juce::FontOptions{})
 {
-    // Make the wrapper focusable so screen readers and the e2e harness
-    // discover this element via Tab / focus enumeration. The wrapper is
-    // a transparent focus target — its focusGained override (in the
-    // Painting TU) redirects grabKeyboardFocus() to the inner TextEditor
-    // so the actual keyboard state lives on the editor. Without this,
-    // keyboard users could only reach the field via mouse click.
-    setWantsKeyboardFocus(true);
+    // The inner editor is the field's one Tab stop and owns the keyboard; the wrapper does not
+    // want focus itself (two stops made Shift+Tab bounce from the wrapper back into the editor).
+    // grabKeyboardFocus() on the wrapper still lands in the editor: JUCE focuses a component's
+    // first focusable child when the component itself does not want focus.
 
     setupComponents();
 
@@ -57,10 +54,29 @@ void MultiScoperTextField::registerTestId() { MULTISCOPER_REGISTER_TEST_ID(testI
 
 MultiScoperTextField::~MultiScoperTextField() { stopTimer(); }
 
+namespace
+{
+
+/// A single-line editor has no use for Escape: it leaves the key to the dialog around the
+/// field (which cancels) or, outside a dialog, to the host. A plain juce::TextEditor consumes
+/// it, so a modal whose focus starts in a field could not be dismissed from the keyboard.
+class FieldEditor final : public juce::TextEditor
+{
+public:
+    bool keyPressed(const juce::KeyPress& key) override
+    {
+        if (key == juce::KeyPress::escapeKey)
+            return false;
+        return juce::TextEditor::keyPressed(key);
+    }
+};
+
+} // namespace
+
 void MultiScoperTextField::setupComponents()
 {
     // Main text editor
-    editor_ = std::make_unique<juce::TextEditor>();
+    editor_ = std::make_unique<FieldEditor>();
     editor_->setMultiLine(false);
     editor_->setReturnKeyStartsNewLine(false);
     editor_->setScrollbarsShown(false);
@@ -72,11 +88,6 @@ void MultiScoperTextField::setupComponents()
     editor_->onReturnKey = [this] {
         if (onReturnPressed)
             onReturnPressed();
-    };
-
-    editor_->onEscapeKey = [this] {
-        if (onEscapePressed)
-            onEscapePressed();
     };
 
     addAndMakeVisible(*editor_);
@@ -149,6 +160,8 @@ void MultiScoperTextField::setPlaceholder(const juce::String& placeholder)
     placeholder_ = placeholder;
     editor_->setTextToShowWhenEmpty(placeholder, getTheme().textSecondary);
 }
+
+void MultiScoperTextField::setAccessibleName(const juce::String& name) { editor_->setTitle(name); }
 
 void MultiScoperTextField::setRange(double min, double max)
 {
@@ -271,7 +284,7 @@ void MultiScoperTextField::onThemeChanged(const ColorTheme& /*newTheme*/)
 
 void MultiScoperTextField::resized()
 {
-    auto bounds = getLocalBounds();
+    auto const bounds = getLocalBounds();
 
     // Calculate editor bounds based on variant
     auto editorBounds = bounds.reduced(2);

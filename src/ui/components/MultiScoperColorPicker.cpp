@@ -15,34 +15,37 @@ MultiScoperColorPicker::MultiScoperColorPicker(IThemeService& themeService, cons
     currentColor_ = juce::Colours::red;
     originalColor_ = currentColor_;
 
-    // Create hex input
-    hexInput_ = std::make_unique<juce::TextEditor>();
-    hexInput_->setMultiLine(false);
-    hexInput_->setInputRestrictions(9, "#0123456789ABCDEFabcdef");
-    hexInput_->onReturnKey = [this]() {
-        auto text = hexInput_->getText();
-        if (text.startsWithChar('#'))
-            text = text.substring(1);
-
-        // updateHexField() writes the hex as `toDisplayString(showAlpha_)`
-        // which uses "RRGGBB" when alpha is hidden and "AARRGGBB" when shown
-        // — alpha first. Accept both forms symmetrically.
-        if (text.length() == 6)
-        {
-            auto color = juce::Colour::fromString("FF" + text);
-            setColor(color);
-        }
-        else if (text.length() == 8)
-        {
-            // Require exactly 8 hex chars — updateHexField only ever emits 6 or 8,
-            // so anything else is malformed and we reject it rather than silently
-            // truncate (e.g. a 9-char paste like "123456789").
-            auto color = juce::Colour::fromString(text);
-            setColor(color);
-        }
-    };
+    // Hex entry: the field only reports text the validator accepts, so a partial entry changes nothing
+    hexInput_ = testId.isNotEmpty() ? std::make_unique<MultiScoperTextField>(getThemeService(), testId + "_hex")
+                                    : std::make_unique<MultiScoperTextField>(getThemeService());
+    hexInput_->setPlaceholder("#RRGGBB");
+    hexInput_->setAccessibleName("Hex colour");
+    hexInput_->setValidator([this](const juce::String& text) { return parseHex(text, showAlpha_).has_value(); });
+    hexInput_->onTextChanged = [this](const juce::String& text) { applyHexText(text); };
     addAndMakeVisible(*hexInput_);
     updateHexField();
+}
+
+std::optional<juce::Colour> MultiScoperColorPicker::parseHex(const juce::String& text, bool withAlpha)
+{
+    auto digits = text.trim();
+    if (digits.startsWithChar('#'))
+        digits = digits.substring(1);
+    if (!digits.containsOnly("0123456789abcdefABCDEF"))
+        return std::nullopt;
+    // The field shows alpha first (Colour::toDisplayString), so accept the same order back
+    if (digits.length() == 6)
+        return juce::Colour::fromString("FF" + digits);
+    if (withAlpha && digits.length() == 8)
+        return juce::Colour::fromString(digits);
+    return std::nullopt;
+}
+
+void MultiScoperColorPicker::applyHexText(const juce::String& text)
+{
+    auto const colour = parseHex(text, showAlpha_);
+    if (colour.has_value() && *colour != currentColor_)
+        setColor(*colour);
 }
 
 void MultiScoperColorPicker::registerTestId() { MULTISCOPER_REGISTER_TEST_ID(testId_); }
@@ -156,7 +159,7 @@ juce::Rectangle<int> MultiScoperColorPicker::getPreviewBounds() const
 
 juce::Rectangle<int> MultiScoperColorPicker::getHexInputBounds() const
 {
-    auto previewBounds = getPreviewBounds();
+    auto const previewBounds = getPreviewBounds();
     if (!showPreview_)
         return {0, previewBounds.getY(), getWidth(), PREVIEW_HEIGHT};
 
@@ -232,7 +235,7 @@ void MultiScoperColorPicker::mouseUp(const juce::MouseEvent& /*event*/)
 
 void MultiScoperColorPicker::handleGradientDrag(juce::Point<int> pos)
 {
-    auto bounds = getGradientBounds();
+    auto const bounds = getGradientBounds();
 
     if (bounds.getWidth() <= 0 || bounds.getHeight() <= 0)
         return;
@@ -273,7 +276,7 @@ void MultiScoperColorPicker::handleGradientDrag(juce::Point<int> pos)
 
 void MultiScoperColorPicker::handleHueDrag(juce::Point<int> pos)
 {
-    auto bounds = getHueSliderBounds();
+    auto const bounds = getHueSliderBounds();
 
     // Guard against division by zero if bounds are invalid
     if (bounds.getWidth() <= 0)
@@ -285,7 +288,7 @@ void MultiScoperColorPicker::handleHueDrag(juce::Point<int> pos)
 
 void MultiScoperColorPicker::handleAlphaDrag(juce::Point<int> pos)
 {
-    auto bounds = getAlphaSliderBounds();
+    auto const bounds = getAlphaSliderBounds();
 
     // Guard against division by zero if bounds are invalid
     if (bounds.getWidth() <= 0)
@@ -307,8 +310,10 @@ void MultiScoperColorPicker::updateFromHSV()
 
 void MultiScoperColorPicker::updateHexField()
 {
-    juce::String const hex = "#" + currentColor_.toDisplayString(showAlpha_);
-    hexInput_->setText(hex, false);
+    // While the user is typing a colour, keep their text as typed (case, '#') instead of rewriting it
+    if (hexInput_->hasKeyboardFocus(true) && parseHex(hexInput_->getText(), showAlpha_) == currentColor_)
+        return;
+    hexInput_->setText("#" + currentColor_.toDisplayString(showAlpha_), false);
 }
 
 } // namespace multiscoper

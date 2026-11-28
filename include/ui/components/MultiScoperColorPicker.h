@@ -8,11 +8,14 @@
 #include "ui/components/AnimationSettings.h"
 #include "ui/components/ComponentConstants.h"
 #include "ui/components/ComponentTypes.h"
+#include "ui/components/MultiScoperTextField.h"
 #include "ui/components/SpringAnimation.h"
 #include "ui/components/TestId.h"
 #include "ui/components/ThemedComponent.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
+
+#include <optional>
 
 namespace multiscoper
 {
@@ -24,9 +27,8 @@ namespace multiscoper
  * - HSV color wheel or square gradient
  * - Separate hue, saturation, brightness sliders
  * - Alpha channel slider
- * - Hex input field
+ * - Hex input field: a complete #RRGGBB (or #AARRGGBB with alpha shown) applies as it is typed
  * - Color preview (current vs original)
- * - Eye dropper tool (optional)
  */
 class MultiScoperColorPicker
     : public ThemedComponent
@@ -36,7 +38,7 @@ public:
     enum class Mode
     {
         Square, // SV square with hue slider
-        Wheel   // HSV color wheel
+        Wheel,  // HSV color wheel
     };
 
     explicit MultiScoperColorPicker(IThemeService& themeService, const juce::String& testId = "");
@@ -66,6 +68,10 @@ public:
     std::function<void(juce::Colour)> onColorChanged;
     std::function<void(juce::Colour)> onColorChanging; // During drag
 
+    /// The colour a hex field entry names: "#RRGGBB" or "RRGGBB" (opaque), or "#AARRGGBB" when
+    /// @p withAlpha; nothing for anything else, including a partial entry.
+    [[nodiscard]] static std::optional<juce::Colour> parseHex(const juce::String& text, bool withAlpha);
+
     // Size hints
     int getPreferredWidth() const { return 280; }
     int getPreferredHeight() const;
@@ -81,6 +87,7 @@ public:
 private:
     void updateFromHSV();
     void updateHexField();
+    void applyHexText(const juce::String& text);
 
     void paintSquareMode(juce::Graphics& g);
     void paintWheelMode(juce::Graphics& g);
@@ -99,7 +106,7 @@ private:
         None,
         Gradient,
         Hue,
-        Alpha
+        Alpha,
     };
     DragTarget getDragTarget(juce::Point<int> pos) const;
 
@@ -122,7 +129,7 @@ private:
 
     DragTarget currentDragTarget_ = DragTarget::None;
 
-    std::unique_ptr<juce::TextEditor> hexInput_;
+    std::unique_ptr<MultiScoperTextField> hexInput_;
 
     static constexpr int GRADIENT_SIZE = 180;
     static constexpr int SLIDER_HEIGHT = 16;

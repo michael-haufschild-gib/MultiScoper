@@ -23,10 +23,10 @@ namespace multiscoper
  */
 enum class PaneAction : std::uint8_t
 {
-    ToggleStats,     // Toggle statistics overlay
-    ToggleHold,      // Toggle hold/pause display
-    Screenshot,      // Capture screenshot (future)
-    ReorderWaveforms // Reorder waveforms (future)
+    ToggleStats,      // Toggle statistics overlay
+    ToggleHold,       // Toggle hold/pause display
+    Screenshot,       // Capture screenshot (future)
+    ReorderWaveforms, // Reorder waveforms (future)
 };
 
 /**

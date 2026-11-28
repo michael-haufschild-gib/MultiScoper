@@ -95,7 +95,7 @@ void OscillatorListItemComponent::setupActionButtons()
     deleteButton_->setIconPath(ListItemIcons::createTrashIcon(static_cast<float>(ICON_BUTTON_SIZE)));
     deleteButton_->setIconPadding(6.0f); // +4px icon vs SPACING_SM default
     deleteButton_->setTooltip("Delete Oscillator (Delete/Backspace)");
-    deleteButton_->onClick = [this]() {
+    deleteButton_->onClick = [this] {
         listeners_.call([this](Listener& l) { l.oscillatorDeleteRequested(oscillatorId_); });
     };
     addChildComponent(*deleteButton_);
@@ -105,7 +105,7 @@ void OscillatorListItemComponent::setupActionButtons()
     settingsButton_->setIconPath(ListItemIcons::createGearIcon(static_cast<float>(ICON_BUTTON_SIZE)));
     settingsButton_->setIconPadding(6.0f); // +4px icon vs SPACING_SM default
     settingsButton_->setTooltip("Configure Oscillator (Enter)");
-    settingsButton_->onClick = [this]() {
+    settingsButton_->onClick = [this] {
         listeners_.call([this](Listener& l) { l.oscillatorConfigRequested(oscillatorId_); });
     };
     addChildComponent(*settingsButton_);
@@ -113,7 +113,7 @@ void OscillatorListItemComponent::setupActionButtons()
     visibilityButton_ = std::make_unique<MultiScoperButton>(getThemeService(), "");
     visibilityButton_->setVariant(ButtonVariant::Icon);
     visibilityButton_->setIconPadding(6.0f); // +4px icon vs SPACING_SM default
-    visibilityButton_->onClick = [this]() {
+    visibilityButton_->onClick = [this] {
         if (!isVisible_ && !paneId_.isValid())
         {
             listeners_.call([this](Listener& l) { l.oscillatorPaneSelectionRequested(oscillatorId_); });
@@ -130,7 +130,6 @@ void OscillatorListItemComponent::setupModeButtons()
 {
     // testId for modeButtons_ is assigned by setListIndex() after construction.
     modeButtons_ = std::make_unique<SegmentedButtonBar>(getThemeService());
-    modeButtons_->setMinButtonWidth(36);
     modeButtons_->addButtonWithPath(ProcessingModeIcons::createStereoIcon(14),
                                     static_cast<int>(ProcessingMode::FullStereo), {},
                                     "Stereo: Display both L/R channels");
@@ -144,6 +143,9 @@ void OscillatorListItemComponent::setupModeButtons()
                                     "Left: Left channel only");
     modeButtons_->addButtonWithPath(ProcessingModeIcons::createRightIcon(14), static_cast<int>(ProcessingMode::Right),
                                     {}, "Right: Right channel only");
+    modeButtons_->addButtonWithPath(ProcessingModeIcons::createGoniometerIcon(14),
+                                    static_cast<int>(ProcessingMode::Goniometer), {},
+                                    "Goniometer: Stereo field (XY) with phase correlation");
     modeButtons_->onSelectionChanged = [this](int id) {
         processingMode_ = static_cast<ProcessingMode>(id);
         listeners_.call([this](Listener& l) { l.oscillatorModeChanged(oscillatorId_, processingMode_); });
@@ -191,7 +193,7 @@ void OscillatorListItemComponent::updateVisibility()
     if (selected_)
     {
         modeButtons_->setVisible(true);
-        modeButtons_->setSelectedId(static_cast<int>(processingMode_));
+        modeButtons_->setSelectedId(static_cast<int>(processingMode_), juce::dontSendNotification);
     }
     else
     {
@@ -231,7 +233,7 @@ void OscillatorListItemComponent::resized()
     // Bounds start from 0, but we have drag handle (24) + margin (4) + indicator (14) + margin (10)
     int const textX = DRAG_HANDLE_WIDTH + 4 + COLOR_INDICATOR_SIZE + 10;
     int const textW = bounds.getWidth() - textX; // remaining width after buttons removed from right
-    auto topH = selected_ ? static_cast<float>(COMPACT_HEIGHT) : static_cast<float>(getHeight());
+    auto const topH = selected_ ? static_cast<float>(COMPACT_HEIGHT) : static_cast<float>(getHeight());
 
     // nameLabel_ takes top 55%
     nameLabel_->setBounds(textX, 0, textW, static_cast<int>(topH * 0.55f));
@@ -241,10 +243,16 @@ void OscillatorListItemComponent::resized()
 
     if (selected_)
     {
-        auto bottomRow = getLocalBounds().withTop(COMPACT_HEIGHT).reduced(DRAG_HANDLE_WIDTH + 4, 4);
+        // The drag handle only occupies the left edge
+        auto bottomRow = getLocalBounds()
+                             .withTop(COMPACT_HEIGHT)
+                             .withTrimmedLeft(DRAG_HANDLE_WIDTH + 4)
+                             .withTrimmedRight(4)
+                             .reduced(0, 4);
 
-        // Mode buttons (6 buttons x ~40px each)
-        modeButtons_->setBounds(bottomRow.removeFromLeft(240).withHeight(28));
+        // One chip per processing mode; on narrow sidebars they shrink so every mode stays reachable
+        const int chipsWidth = std::min(bottomRow.getWidth(), MODE_CHIP_WIDTH * NUM_PROCESSING_MODES);
+        modeButtons_->setBounds(bottomRow.removeFromLeft(chipsWidth).withHeight(28));
     }
 }
 

@@ -35,11 +35,11 @@ void InlineEditLabel::setupComponents()
     editor_->setCaretVisible(true);
     editor_->setPopupMenuEnabled(false);
 
-    editor_->onReturnKey = [this]() { saveChanges(); };
+    editor_->onReturnKey = [this] { saveChanges(); };
 
-    editor_->onEscapeKey = [this]() { cancelChanges(); };
+    editor_->onEscapeKey = [this] { cancelChanges(); };
 
-    editor_->onFocusLost = [this]() {
+    editor_->onFocusLost = [this] {
         // Only cancel if we're still in edit mode and mouse isn't over buttons
         if (editMode_)
         {
@@ -60,7 +60,7 @@ void InlineEditLabel::setupComponents()
     saveButton_->setVariant(ButtonVariant::Icon);
     saveButton_->setIconPath(ListItemIcons::createCheckmarkIcon(static_cast<float>(BUTTON_SIZE)));
     saveButton_->setTooltip("Save (Enter)");
-    saveButton_->onClick = [this]() { saveChanges(); };
+    saveButton_->onClick = [this] { saveChanges(); };
     addChildComponent(*saveButton_);
 
     // Create cancel button
@@ -68,7 +68,7 @@ void InlineEditLabel::setupComponents()
     cancelButton_->setVariant(ButtonVariant::Icon);
     cancelButton_->setIconPath(ListItemIcons::createCloseIcon(static_cast<float>(BUTTON_SIZE)));
     cancelButton_->setTooltip("Cancel (Escape)");
-    cancelButton_->onClick = [this]() { cancelChanges(); };
+    cancelButton_->onClick = [this] { cancelChanges(); };
     addChildComponent(*cancelButton_);
 
     updateEditorStyle();
@@ -276,7 +276,7 @@ void InlineEditLabel::paint(juce::Graphics& g)
 
     const auto& theme = getTheme();
     const auto& surface = getSurface();
-    auto bounds = getLocalBounds().toFloat();
+    auto const bounds = getLocalBounds().toFloat();
 
     // Hover indication — subtle bgHover background to signal editability
     if (isHovered_ && !readOnly_)
@@ -297,7 +297,7 @@ void InlineEditLabel::paint(juce::Graphics& g)
         g.setColour(theme.textSecondary);
 
     // Draw text with ellipsis if needed - uses GlyphArrangement for proper text layout
-    juce::GlyphArrangement const glyphs = [&]() {
+    juce::GlyphArrangement const glyphs = [&] {
         juce::GlyphArrangement g2;
         g2.addLineOfText(font_, displayText, 0.0f, 0.0f);
         return g2;
@@ -308,7 +308,7 @@ void InlineEditLabel::paint(juce::Graphics& g)
     {
         // Truncate with ellipsis
         juce::String const ellipsis = "...";
-        auto measureWidth = [&](const juce::String& text) {
+        auto const measureWidth = [&](const juce::String& text) {
             juce::GlyphArrangement ga;
             ga.addLineOfText(font_, text, 0.0f, 0.0f);
             return ga.getBoundingBox(0, -1, false).getWidth();

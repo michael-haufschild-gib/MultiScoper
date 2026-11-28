@@ -15,7 +15,7 @@ void ScreenshotHandler::handleTakeScreenshot(const httplib::Request& req, httpli
 {
     try
     {
-        auto body = nlohmann::json::parse(req.body.empty() ? "{}" : req.body);
+        auto const body = nlohmann::json::parse(req.body.empty() ? "{}" : req.body);
         std::string const requestedFilename = body.value("filename", "test_screenshot.png");
 
         // Sanitize filename to prevent path traversal (strip directory components)
@@ -23,11 +23,11 @@ void ScreenshotHandler::handleTakeScreenshot(const httplib::Request& req, httpli
         if (safeFilename.isEmpty())
             throw std::runtime_error("Invalid filename");
 
-        auto result = runOnMessageThread([this, safeFilename]() -> nlohmann::json {
+        auto const result = runOnMessageThread([this, safeFilename]() -> nlohmann::json {
             nlohmann::json response;
 
             // Create a snapshot of the editor
-            auto bounds = editor_.getLocalBounds();
+            auto const bounds = editor_.getLocalBounds();
             juce::Image const image(juce::Image::ARGB, bounds.getWidth(), bounds.getHeight(), true);
             juce::Graphics g(image);
             editor_.paintEntireComponent(g, true);

@@ -37,7 +37,7 @@ void SidebarResizeHandle::paint(juce::Graphics& g)
     }
 
     // Draw resize grip lines
-    auto bounds = getLocalBounds();
+    auto const bounds = getLocalBounds();
     int const centerX = bounds.getCentreX();
     int const topY = bounds.getHeight() / 3;
     int const bottomY = bounds.getHeight() * 2 / 3;
@@ -94,7 +94,7 @@ SidebarCollapseButton::SidebarCollapseButton(IThemeService& themeService) : them
 void SidebarCollapseButton::paint(juce::Graphics& g)
 {
     const auto& theme = themeService_.getCurrentTheme();
-    auto bounds = getLocalBounds().toFloat();
+    auto const bounds = getLocalBounds().toFloat();
 
     // Background
     if (isHovered_)
@@ -170,23 +170,18 @@ SidebarComponent::SidebarComponent(ServiceContext& context)
 
     // Create resize handle
     resizeHandle_ = std::make_unique<SidebarResizeHandle>(getThemeService());
-    resizeHandle_->onResizeStart = [this]() { dragStartWidth_ = expandedWidth_; };
-    resizeHandle_->onResizeDrag = [this](int deltaX) {
-        int newWidth = dragStartWidth_ - deltaX;
-        newWidth = juce::jlimit(WindowLayout::MIN_SIDEBAR_WIDTH, WindowLayout::MAX_SIDEBAR_WIDTH, newWidth);
-
-        if (newWidth != expandedWidth_)
-        {
-            expandedWidth_ = newWidth;
-            notifySidebarWidthChanged();
-        }
+    resizeHandle_->onResizeStart = [this] { dragStartWidth_ = expandedWidth_; };
+    // The sidebar follows the mouse: setSidebarWidth moves the width the layout reads
+    resizeHandle_->onResizeDrag = [this](int deltaX) { setSidebarWidth(dragStartWidth_ - deltaX); };
+    resizeHandle_->onResizeEnd = [this] {
+        if (expandedWidth_ != dragStartWidth_)
+            listeners_.call([this](Listener& l) { l.sidebarResizeFinished(expandedWidth_); });
     };
-    resizeHandle_->onResizeEnd = []() {};
     addAndMakeVisible(resizeHandle_.get());
 
     // Create collapse button
     collapseButton_ = std::make_unique<SidebarCollapseButton>(getThemeService());
-    collapseButton_->onClick = [this]() { toggleCollapsed(); };
+    collapseButton_->onClick = [this] { toggleCollapsed(); };
     addAndMakeVisible(collapseButton_.get());
 
     // All sections in scrollable viewport
@@ -266,7 +261,7 @@ void SidebarComponent::resized()
 void SidebarComponent::timerCallback()
 {
     // Update spring animation
-    widthSpring_.update(AnimationTiming::FRAME_DURATION_60FPS);
+    widthSpring_.advance();
 
     // Notify parent to re-layout with new width
     notifySidebarWidthChanged();
@@ -325,8 +320,7 @@ int SidebarComponent::getEffectiveWidth() const
 
 void SidebarComponent::snapWidthToTarget()
 {
-    widthSpring_.position = static_cast<float>(expandedWidth_);
-    widthSpring_.target = static_cast<float>(expandedWidth_);
+    widthSpring_.snapToTarget();
     stopTimer();
     notifySidebarWidthChanged();
 }
@@ -359,11 +353,6 @@ void SidebarComponent::notifySidebarWidthChanged()
 void SidebarComponent::notifySidebarCollapsedStateChanged()
 {
     listeners_.call([this](Listener& l) { l.sidebarCollapsedStateChanged(collapsed_); });
-}
-
-void SidebarComponent::refreshSourceList(const std::vector<SourceInfo>& /*sources*/)
-{
-    // Handled by PluginEditor/AddOscillatorDialog
 }
 
 void SidebarComponent::refreshPaneList(const std::vector<Pane>& panes) { currentPanes_ = panes; }

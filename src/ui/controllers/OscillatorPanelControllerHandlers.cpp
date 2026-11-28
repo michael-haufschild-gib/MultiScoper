@@ -11,8 +11,6 @@
 #include "ui/controllers/OscillatorPanelController.h"
 #include "ui/managers/DialogManager.h"
 
-#include "rendering/VisualConfiguration.h"
-
 namespace multiscoper
 {
 // SidebarComponent::Listener overrides
@@ -27,14 +25,14 @@ void OscillatorPanelController::oscillatorConfigRequested(const OscillatorId& os
 {
     MULTISCOPER_LOG(CONTROLLER, "oscillatorConfigRequested: id=" << oscillatorId.id);
     auto& state = dataProvider_.getState();
-    auto oscillators = state.getOscillators();
+    auto const oscillators = state.getOscillators();
 
     for (const auto& osc : oscillators)
     {
         if (osc.getId() == oscillatorId)
         {
-            auto& layoutManager = state.getLayoutManager();
-            auto panes = layoutManager.getPanes();
+            auto const& layoutManager = state.getLayoutManager();
+            auto const panes = layoutManager.getPanes();
             std::vector<std::pair<PaneId, juce::String>> paneList;
             paneList.reserve(panes.size());
             for (const auto& pane : panes)
@@ -69,8 +67,8 @@ void OscillatorPanelController::oscillatorColorConfigRequested(const OscillatorI
     if (!dialogManager_)
         return;
 
-    auto& state = dataProvider_.getState();
-    auto oscillators = state.getOscillators();
+    auto const& state = dataProvider_.getState();
+    auto const oscillators = state.getOscillators();
 
     for (const auto& osc : oscillators)
     {
@@ -181,8 +179,8 @@ void OscillatorPanelController::oscillatorPaneSelectionRequested(const Oscillato
         return;
     pendingVisibilityOscillatorId_ = oscillatorId;
 
-    auto& layoutManager = dataProvider_.getState().getLayoutManager();
-    auto panes = layoutManager.getPanes();
+    auto const& layoutManager = dataProvider_.getState().getLayoutManager();
+    auto const panes = layoutManager.getPanes();
 
     dialogManager_->showSelectPaneDialog(
         panes,
@@ -216,7 +214,7 @@ void OscillatorPanelController::oscillatorPaneSelectionRequested(const Oscillato
             }
             self->pendingVisibilityOscillatorId_ = OscillatorId::invalid();
         },
-        [weakThis = juce::WeakReference<OscillatorPanelController>(this)]() {
+        [weakThis = juce::WeakReference<OscillatorPanelController>(this)] {
             if (auto* self = weakThis.get())
                 self->pendingVisibilityOscillatorId_ = OscillatorId::invalid();
         });
@@ -227,12 +225,13 @@ void OscillatorPanelController::addOscillatorDialogRequested()
     MULTISCOPER_LOG(CONTROLLER, "addOscillatorDialogRequested");
     if (!dialogManager_)
         return;
-    auto sources = serviceContext_.instanceRegistry.getAllSources();
-    auto& layoutManager = dataProvider_.getState().getLayoutManager();
-    auto panes = layoutManager.getPanes();
+    auto const sources = serviceContext_.instanceRegistry.getAllSources();
+    auto const& layoutManager = dataProvider_.getState().getLayoutManager();
+    auto const panes = layoutManager.getPanes();
 
+    // This instance's own track is the usual choice, so it comes preselected
     dialogManager_->showAddOscillatorDialog(
-        sources, panes,
+        sources, panes, dataProvider_.getSourceId(),
         [weakThis = juce::WeakReference<OscillatorPanelController>(this)](const AddOscillatorDialog::Result& result) {
             if (auto* self = weakThis.get())
                 self->addOscillatorRequested(result);
@@ -269,10 +268,6 @@ void OscillatorPanelController::addOscillatorRequested(const AddOscillatorDialog
         osc.setName(result.name);
     else
         osc.setName("Oscillator " + juce::String(state.getOscillatorCount() + 1));
-
-    // Ensure shader matches preset
-    auto preset = VisualConfiguration::getPreset(result.visualPresetId);
-    osc.setShaderId(shaderTypeToId(preset.shaderType));
 
     state.addOscillator(osc);
 }
@@ -340,7 +335,7 @@ void OscillatorPanelController::applyOscillatorPropertyChange(const OscillatorId
 {
     MULTISCOPER_LOG(CONTROLLER,
                     "applyOscillatorPropertyChange: oscId=" << oscId.id << " property=" << property.toString());
-    auto oscillators = dataProvider_.getState().getOscillators();
+    auto const oscillators = dataProvider_.getState().getOscillators();
 
     for (const auto& osc : oscillators)
     {
@@ -378,7 +373,7 @@ void OscillatorPanelController::valueTreePropertyChanged(juce::ValueTree& tree, 
             property == StateIds::Visible || property == StateIds::SourceId)
         {
             juce::MessageManager::callAsync(
-                [weakThis = juce::WeakReference<OscillatorPanelController>(this), oscId, property]() {
+                [weakThis = juce::WeakReference<OscillatorPanelController>(this), oscId, property] {
                     if (auto* controller = weakThis.get())
                         controller->applyOscillatorPropertyChange(oscId, property);
                 });

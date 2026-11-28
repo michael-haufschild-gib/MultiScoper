@@ -27,6 +27,9 @@ public:
     /// Recompute and apply column-based pane positioning for the current window size.
     void updateLayout(const std::vector<std::unique_ptr<PaneComponent>>& paneComponents);
 
+    /// Height the status bar takes from the bottom of the window while it shows.
+    static constexpr int STATUS_BAR_HEIGHT = 24;
+
 private:
     juce::Component& editor_;
     juce::Viewport& viewport_;
@@ -35,7 +38,6 @@ private:
     StatusBarComponent& statusBar_;
     IAudioDataProvider& dataProvider_;
 
-    static constexpr int STATUS_BAR_HEIGHT = 24;
     static constexpr int MIN_CONTENT_WIDTH = 400;
     static constexpr int MIN_CONTENT_HEIGHT = 300;
     static constexpr int MIN_PANE_HEIGHT = 200;

@@ -88,7 +88,7 @@ nlohmann::json testCrossColumnMove0to1(MultiScoperState& state, PaneLayoutManage
     test["name"] = "CrossColumnMove_0to1";
     state.setColumnLayout(ColumnLayout::Double);
     editor.resized();
-    auto panesBefore = layoutManager.getPanes();
+    auto const panesBefore = layoutManager.getPanes();
     PaneId const paneToMove = findPaneInColumn(panesBefore, 0);
     if (paneToMove.isValid())
     {
@@ -111,7 +111,7 @@ nlohmann::json testCrossColumnMove1to0(PaneLayoutManager& layoutManager, MultiSc
 {
     nlohmann::json test;
     test["name"] = "CrossColumnMove_1to0";
-    auto panesBefore = layoutManager.getPanes();
+    auto const panesBefore = layoutManager.getPanes();
     PaneId const paneToMove = findPaneInColumn(panesBefore, 1);
     if (paneToMove.isValid())
     {
@@ -177,7 +177,7 @@ nlohmann::json testThreeColumnCrossMove(MultiScoperState& state, PaneLayoutManag
 
 void TestRunnerHandler::handleRunDragDropTest(const httplib::Request& /*req*/, httplib::Response& res)
 {
-    auto result = runOnMessageThread([this]() -> nlohmann::json {
+    auto const result = runOnMessageThread([this]() -> nlohmann::json {
         nlohmann::json response;
         nlohmann::json tests = nlohmann::json::array();
 

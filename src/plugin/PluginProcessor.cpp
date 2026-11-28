@@ -8,6 +8,7 @@
 #include "core/InstanceRegistry.h"
 #include "core/MultiScoperLog.h"
 #include "core/SharedCaptureBuffer.h"
+#include "core/analysis/AnalysisEngine.h"
 #include "ui/theme/ThemeManager.h"
 
 #include "plugin/PluginEditor.h"
@@ -42,6 +43,8 @@ MultiScoperPluginProcessor::MultiScoperPluginProcessor(const PluginProcessorConf
     , shaderRegistry_(config.shaderRegistry)
     , presetManager_(config.presetManager)
     , memoryBudgetManager_(config.memoryBudgetManager)
+    , globalPreferences_(config.globalPreferences)
+    , framePacer_(config.framePacer)
 {
     // Create capture buffer
     captureBuffer_ = std::make_shared<DecimatingCaptureBuffer>();
@@ -54,11 +57,17 @@ MultiScoperPluginProcessor::MultiScoperPluginProcessor(const PluginProcessorConf
     trackIdentifier_ = juce::Uuid().toString();
     state_.setTrackIdentifier(trackIdentifier_);
 
-    // Initialize MemoryBudgetManager with config from state
-    // Use default sample rate until prepareToPlay is called
-    auto qualityConfig = state_.getCaptureQualityConfig();
-    setCaptureQualityConfig(qualityConfig);
-    memoryBudgetManager_.setGlobalConfig(qualityConfig, static_cast<int>(currentSampleRate_));
+    // A new instance starts with the layout, sidebar width and window size the user last chose;
+    // a project the host restores (setStateInformation) brings its own.
+    state_.setColumnLayout(static_cast<ColumnLayout>(globalPreferences_.getDefaultColumnLayout()));
+    state_.setSidebarWidth(globalPreferences_.getDefaultSidebarWidth());
+    state_.setEditorSize(globalPreferences_.getDefaultEditorWidth(), globalPreferences_.getDefaultEditorHeight());
+
+    // The process-wide MemoryBudgetManager hears this instance's config on
+    // prepareToPlay (deferRegistration), with the host's rate. Publishing it here,
+    // with the unprepared placeholder rate, would reconfigure every running
+    // instance for a rate no host set.
+    setCaptureQualityConfig(state_.getCaptureQualityConfig());
 
     // Listen for state changes (quality settings)
     state_.getState().addListener(this);
@@ -132,12 +141,14 @@ void MultiScoperPluginProcessor::deferRegistration(double sampleRate)
     // Memory allocation and mutex operations must happen on message thread.
     // prepareToPlay can be called from audio thread in some hosts (Pro Tools, Reaper).
     auto doRegistration = [weakThis = juce::WeakReference<MultiScoperPluginProcessor>(this), sampleRate,
-                           captureConfig = getCaptureQualityConfig(), trackId = trackIdentifier_,
-                           channelCount = getTotalNumInputChannels()]() {
+                           trackId = trackIdentifier_, channelCount = getTotalNumInputChannels()] {
         auto* p = weakThis.get();
         if (!p)
             return;
 
+        // Read when this runs, not when prepareToPlay queued it: a state restore
+        // queued in between has set the config this instance must register with.
+        auto const captureConfig = p->getCaptureQualityConfig();
         p->memoryBudgetManager_.setGlobalConfig(captureConfig, static_cast<int>(sampleRate));
         p->captureBuffer_->configure(captureConfig, static_cast<int>(sampleRate));
         p->memoryBudgetManager_.registerBuffer(trackId, p->captureBuffer_);
@@ -234,10 +245,10 @@ void MultiScoperPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     jassert(captureBuffer_ != nullptr);
 
     // Measure start time for CPU usage calculation
-    auto startTime = juce::Time::getHighResolutionTicks();
+    auto const startTime = juce::Time::getHighResolutionTicks();
 
     // Get host timing information
-    if (auto* hostPlayHead = getPlayHead())
+    if (auto const* hostPlayHead = getPlayHead())
     {
         if (auto positionInfo = hostPlayHead->getPosition())
         {
@@ -281,7 +292,7 @@ void MultiScoperPluginProcessor::updateCpuUsage(int64_t startTicks, int numSampl
     if (sampleRate <= 0.0)
         return;
 
-    auto endTime = juce::Time::getHighResolutionTicks();
+    auto const endTime = juce::Time::getHighResolutionTicks();
     double const elapsed = static_cast<double>(endTime - startTicks) * ticksToSecondsScale_;
     double const available = static_cast<double>(numSamples) / sampleRate;
     auto const usage = static_cast<float>(elapsed / available * 100.0);
@@ -355,14 +366,14 @@ void MultiScoperPluginProcessor::valueTreePropertyChanged(juce::ValueTree& tree,
         // ValueTree listeners should be called on message thread, but we verify defensively.
         // The state read MUST happen on message thread to avoid race conditions.
         // Use WeakReference to handle case where processor is destroyed before callback runs.
-        juce::MessageManager::callAsync([weakThis = juce::WeakReference<MultiScoperPluginProcessor>(this)]() {
+        juce::MessageManager::callAsync([weakThis = juce::WeakReference<MultiScoperPluginProcessor>(this)] {
             if (auto* processor = weakThis.get())
             {
                 // Read state only on message thread (thread-safe)
-                auto captureConfig = processor->state_.getCaptureQualityConfig();
+                auto const captureConfig = processor->state_.getCaptureQualityConfig();
                 processor->setCaptureQualityConfig(captureConfig);
 
-                auto sampleRate = static_cast<int>(processor->currentSampleRate_.load(std::memory_order_relaxed));
+                auto const sampleRate = static_cast<int>(processor->currentSampleRate_.load(std::memory_order_relaxed));
                 processor->captureBuffer_->configure(captureConfig, sampleRate);
             }
         });

@@ -34,12 +34,12 @@ void ColorSwatchButton::paint(juce::Graphics& g)
 
     g.setColour(theme.textPrimary);
     g.setFont(12.0f);
-    auto labelBounds = bounds.removeFromLeft(100.0f);
+    auto const labelBounds = bounds.removeFromLeft(100.0f);
     g.drawText(label_, labelBounds.toNearestInt(), juce::Justification::centredRight);
 
     bounds.removeFromLeft(8.0f);
 
-    auto swatchBounds = bounds.reduced(2.0f);
+    auto const swatchBounds = bounds.reduced(2.0f);
 
     SurfacePainter::paintCheckerboard(g, swatchBounds.toNearestInt());
 

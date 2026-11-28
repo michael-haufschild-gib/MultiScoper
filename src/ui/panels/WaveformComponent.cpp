@@ -4,11 +4,17 @@
 
 #include "ui/panels/WaveformComponent.h"
 
+#include "ui/controllers/FramePacer.h"
+#include "ui/panels/CorrelationMeter.h"
+#include "ui/panels/TriggerIndicator.h"
 #include "ui/theme/ThemeManager.h"
 
 #include "rendering/ShaderRegistry.h"
 #include "rendering/VisualConfiguration.h"
+#include "rendering/WaveformLanes.h"
 #include "rendering/WaveformShader.h"
+
+#include <type_traits>
 #if MULTISCOPER_ENABLE_OPENGL
     #include "rendering/WaveformGLRenderer.h"
 
@@ -50,9 +56,10 @@ public:
                 return "Mid Signal Waveform";
             case ProcessingMode::Side:
                 return "Side Signal Waveform";
-            default:
-                return "Waveform Display";
+            case ProcessingMode::Goniometer:
+                return "Stereo Field Goniometer";
         }
+        return "Waveform Display";
     }
 
     juce::String getDescription() const override
@@ -62,33 +69,14 @@ public:
             return "No Signal";
         }
 
-        // Convert peak and RMS to dB for screen reader
-        float const peakLevel = waveform_.getPeakLevel();
-        float const rmsLevel = waveform_.getRMSLevel();
-
-        juce::String peakDb;
-        juce::String rmsDb;
-        if (peakLevel > 0.0001f)
-        {
-            float const peakDbValue = 20.0f * std::log10(peakLevel);
-            peakDb = juce::String(peakDbValue, 1) + " dB";
-        }
-        else
-        {
-            peakDb = "-inf dB";
-        }
-
-        if (rmsLevel > 0.0001f)
-        {
-            float const rmsDbValue = 20.0f * std::log10(rmsLevel);
-            rmsDb = juce::String(rmsDbValue, 1) + " dB";
-        }
-        else
-        {
-            rmsDb = "-inf dB";
-        }
-
-        return "Peak: " + peakDb + ", RMS: " + rmsDb;
+        // Peak and RMS in dB for the screen reader
+        const auto dB = [](float level) {
+            return level > 0.0001f ? juce::String(20.0f * std::log10(level), 1) + " dB" : juce::String("-inf dB");
+        };
+        juce::String description = "Peak: " + dB(waveform_.getPeakLevel()) + ", RMS: " + dB(waveform_.getRMSLevel());
+        if (const auto correlation = waveform_.getCorrelation())
+            description << ", Correlation: " << juce::String(*correlation, 2);
+        return description;
     }
 
     juce::String getHelp() const override { return "Audio waveform visualization. Peak and RMS levels are announced."; }
@@ -104,29 +92,27 @@ std::unique_ptr<juce::AccessibilityHandler> WaveformComponent::createAccessibili
     return std::make_unique<WaveformComponentAccessibilityHandler>(*this);
 }
 
-WaveformComponent::WaveformComponent(IThemeService& themeService, ShaderRegistry& shaderRegistry)
+WaveformComponent::WaveformComponent(IThemeService& themeService, ShaderRegistry& shaderRegistry,
+                                     FramePacer& framePacer)
     : themeService_(themeService)
     , shaderRegistry_(shaderRegistry)
+    , framePacer_(framePacer)
     , presenter_(std::make_unique<WaveformPresenter>())
     , gridRenderer_(std::make_unique<SoftwareGridRenderer>(themeService))
     , visualPresetId_("default")
     , waveformId_(nextWaveformId_.fetch_add(1))
 {
-    setOpaque(false);
-    // Auto-assign a unique ID
-
-    // Use VBlank attachment to drive updates decoupled from paint()
-    vBlankAttachment_ = std::make_unique<juce::VBlankAttachment>(this, [this]() {
-        updateWaveformPath();
-        repaint();
-    });
+    updateOpaqueness();
 }
 
 WaveformComponent::~WaveformComponent() = default;
 
 void WaveformComponent::paint(juce::Graphics& g)
 {
-    auto bounds = getLocalBounds();
+    auto const paintStarted = juce::Time::getMillisecondCounterHiRes();
+    const juce::ScopeGuard measurePaint{
+        [this, paintStarted] { framePacer_.painted(juce::Time::getMillisecondCounterHiRes() - paintStarted); }};
+    auto const bounds = getLocalBounds();
 
     const auto& theme = themeService_.getCurrentTheme();
 
@@ -155,21 +141,26 @@ void WaveformComponent::paint(juce::Graphics& g)
     // In GPU mode, waveform is rendered by OpenGL (WaveformGLRenderer::renderOpenGL)
     // In software mode, draw waveform here using JUCE Graphics
     if (!gpuRenderingEnabled_)
-    {
-        // Waveform path is updated in VBlank callback
         drawWaveformWithShader(g, bounds);
-    }
 
     // Draw grid labels on top of everything (works in both GPU and software mode)
     // Labels are drawn using JUCE Graphics which renders on top of OpenGL content
     if (gridRenderer_ && gridRenderer_->isGridVisible() && bounds.getWidth() > 100 && bounds.getHeight() > 60)
     {
         ProcessingMode const mode = presenter_ ? presenter_->getProcessingMode() : ProcessingMode::FullStereo;
-        gridRenderer_->renderLabels(g, bounds, mode);
+        gridRenderer_->renderLabels(g, bounds, mode, presenter_ ? presenter_->getSignalScale() : 1.0f);
     }
 
+    // Correlation meter under the goniometer (both render modes; silent frames hide it)
+    if (const auto correlation = getCorrelation(); correlation && bounds.getWidth() > 100 && bounds.getHeight() > 60)
+        drawCorrelationMeter(g, bounds.toFloat(), *correlation, theme);
+
+    // Trigger level and TRIG'D / AUTO over time-domain views (both render modes)
+    if (drawsTriggerIndicator())
+        drawTriggerIndicator(g, triggerIndicatorLayout(), isFrameTriggered(), theme);
+
     // If no waveform data, show "No Signal" text (only in software mode)
-    if (!gpuRenderingEnabled_ && waveformPath1_.isEmpty() && bounds.getWidth() > 50 && bounds.getHeight() > 30)
+    if (!gpuRenderingEnabled_ && !hasWaveformData() && bounds.getWidth() > 50 && bounds.getHeight() > 30)
     {
         g.setColour(theme.textSecondary.withAlpha(0.5f));
         g.setFont(14.0f);
@@ -181,49 +172,110 @@ void WaveformComponent::resized()
 {
     if (presenter_)
         presenter_->setDisplayWidth(getWidth());
+    frameRequested_ = true;
 }
+
+void WaveformComponent::visibilityChanged() { frameRequested_ = true; }
+
+namespace
+{
+/// Store value in field and report whether that changed it.
+template <typename T>
+bool assignChanged(T& field, const T& value)
+{
+    bool same = false;
+    if constexpr (std::is_floating_point_v<T>)
+        same = juce::exactlyEqual(field, value); // any change of a stored value counts
+    else
+        same = field == value;
+    if (same)
+        return false;
+    field = value;
+    return true;
+}
+} // namespace
+
+// Setters request a frame only when they change something: some run on every refresh
+// pass, and an unconditional request would redraw idle editors continuously.
 
 void WaveformComponent::setCaptureBuffer(std::shared_ptr<IAudioBuffer> buffer)
 {
-    if (presenter_)
-        presenter_->setCaptureBuffer(buffer);
+    if (presenter_ && presenter_->getCaptureBuffer() != buffer)
+    {
+        presenter_->setCaptureBuffer(std::move(buffer));
+        frameRequested_ = true;
+    }
 }
 
 void WaveformComponent::setProcessingMode(ProcessingMode mode)
 {
-    if (presenter_)
+    if (presenter_ && presenter_->getProcessingMode() != mode)
+    {
         presenter_->setProcessingMode(mode);
+        frameRequested_ = true;
+    }
 }
 
-void WaveformComponent::setColour(juce::Colour colour) { colour_ = colour; }
+void WaveformComponent::setColour(juce::Colour colour)
+{
+    if (assignChanged(colour_, colour))
+        frameRequested_ = true;
+}
 
-void WaveformComponent::setOpacity(float opacity) { opacity_ = juce::jlimit(0.0f, 1.0f, opacity); }
+void WaveformComponent::setOpacity(float opacity)
+{
+    if (assignChanged(opacity_, juce::jlimit(0.0f, 1.0f, opacity)))
+        frameRequested_ = true;
+}
 
 void WaveformComponent::setLineWidth(float width)
 {
-    // Use same constraints as Oscillator::MIN_LINE_WIDTH and MAX_LINE_WIDTH
-    lineWidth_ = juce::jlimit(0.5f, 5.0f, width);
+    if (assignChanged(lineWidth_, juce::jlimit(Oscillator::MIN_LINE_WIDTH, Oscillator::MAX_LINE_WIDTH, width)))
+        frameRequested_ = true;
 }
 
 void WaveformComponent::setDisplaySamples(int samples)
 {
-    if (presenter_)
-        presenter_->setDisplaySamples(samples);
+    if (presenter_ == nullptr)
+        return;
+    const int before = presenter_->getDisplaySamples();
+    presenter_->setDisplaySamples(samples);
+    if (presenter_->getDisplaySamples() != before)
+        frameRequested_ = true;
 }
 
-void WaveformComponent::setShaderId(const juce::String& shaderId) { shaderId_ = shaderId; }
+void WaveformComponent::setTrigger(const DisplayTriggerSettings& settings)
+{
+    if (presenter_ && presenter_->getTrigger() != settings)
+    {
+        presenter_->setTrigger(settings);
+        frameRequested_ = true;
+    }
+}
 
 void WaveformComponent::setVisualPresetId(const juce::String& presetId)
 {
-    visualPresetId_ = presetId.isNotEmpty() ? presetId : "default";
+    if (!assignChanged(visualPresetId_, presetId.isNotEmpty() ? presetId : juce::String("default")))
+        return;
+    shaderId_ = shaderTypeToId(VisualConfiguration::getPreset(visualPresetId_).shaderType);
+    frameRequested_ = true;
 }
 
-void WaveformComponent::setGpuRenderingEnabled(bool enabled) { gpuRenderingEnabled_ = enabled; }
+void WaveformComponent::setGpuRenderingEnabled(bool enabled)
+{
+    if (assignChanged(gpuRenderingEnabled_, enabled))
+    {
+        frameRequested_ = true;
+        updateOpaqueness();
+        repaint();
+    }
+}
 
 void WaveformComponent::setGridConfig(const GridConfiguration& config)
 {
     if (gridRenderer_)
         gridRenderer_->setGridConfig(config);
+    frameRequested_ = true;
     repaint();
 }
 
@@ -231,21 +283,29 @@ void WaveformComponent::setShowGrid(bool show)
 {
     if (gridRenderer_)
         gridRenderer_->setShowGrid(show);
+    frameRequested_ = true;
     repaint();
 }
 
 void WaveformComponent::setAutoScale(bool enabled)
 {
-    if (presenter_)
+    if (presenter_ && presenter_->isAutoScaleEnabled() != enabled)
+    {
         presenter_->setAutoScale(enabled);
+        frameRequested_ = true;
+    }
 }
 
 void WaveformComponent::setHoldDisplay(bool enabled) { holdDisplay_ = enabled; }
 
 void WaveformComponent::setGainDb(float dB)
 {
-    if (presenter_)
-        presenter_->setGainDb(dB);
+    if (presenter_ == nullptr)
+        return;
+    const float before = presenter_->getGainLinear();
+    presenter_->setGainDb(dB);
+    if (!juce::exactlyEqual(presenter_->getGainLinear(), before))
+        frameRequested_ = true;
 }
 
 void WaveformComponent::requestRestartAtTimestamp(int64_t timelineSampleTimestamp)
@@ -256,29 +316,38 @@ void WaveformComponent::requestRestartAtTimestamp(int64_t timelineSampleTimestam
 
 void WaveformComponent::setHighlighted(bool highlighted)
 {
-    highlighted_ = highlighted;
-    repaint();
+    if (assignChanged(highlighted_, highlighted))
+    {
+        frameRequested_ = true;
+        repaint();
+    }
 }
 
-void WaveformComponent::setStereoDisplayMode(StereoDisplayMode mode) { stereoDisplayMode_ = mode; }
+void WaveformComponent::setFrozenHistory(std::shared_ptr<FrozenCaptureBuffer> history)
+{
+    frozenHistory_ = std::move(history);
+    if (presenter_)
+        presenter_->setFrozenSource(frozenHistory_);
+    frameRequested_ = true; // show the frozen moment (or live audio again) on the next tick
+}
+
+std::optional<WaveformComponent::HistoryView> WaveformComponent::getHistoryView() const
+{
+    if (frozenHistory_ == nullptr || frozenHistory_->getSampleRate() <= 0.0)
+        return std::nullopt;
+    double const rate = frozenHistory_->getSampleRate();
+    return HistoryView{.offsetSeconds = frozenHistory_->getViewOffset() / rate,
+                       .lengthSeconds = frozenHistory_->getFrozenSamples() / rate};
+}
 
 void WaveformComponent::forceUpdateWaveformData()
 {
-    // Force the waveform path update which calculates peak/RMS levels
-    // This is useful for testing to ensure data is processed before querying state
-    processAudioData();
+    // Leaves the presented revision alone, so the next advanceFrame() still shows this frame.
+    if (!holdDisplay_ && presenter_)
+        presenter_->process();
 }
 
-void WaveformComponent::processAudioData()
-{
-    if (holdDisplay_ || !presenter_)
-        return;
-
-    presenter_->process();
-}
-
-// drawWaveformWithShader, drawWaveform, and updateWaveformPath
-// are in WaveformComponentRendering.cpp
+// advanceFrame, drawWaveformWithShader and the overlay state are in WaveformComponentRendering.cpp
 
 void WaveformComponent::setWaveformId(int id) { waveformId_ = id; }
 
@@ -297,7 +366,7 @@ void WaveformComponent::populateGLRenderData(WaveformRenderData& data) const
 #if MULTISCOPER_ENABLE_OPENGL
     data.id = waveformId_;
 
-    auto* editorComponent = findEditorAncestor();
+    auto const* editorComponent = findEditorAncestor();
     data.bounds =
         (editorComponent != nullptr ? editorComponent->getLocalArea(this, getLocalBounds()) : getLocalBounds())
             .toFloat();
@@ -308,6 +377,7 @@ void WaveformComponent::populateGLRenderData(WaveformRenderData& data) const
         data.channel2 = presenter_->getDisplayBuffer2();
         data.isStereo = presenter_->isStereo();
         data.verticalScale = presenter_->getEffectiveScale();
+        data.processingMode = presenter_->getProcessingMode();
     }
 
     data.colour = colour_;
@@ -330,6 +400,11 @@ void WaveformComponent::populateGLRenderData(WaveformRenderData& data) const
 // Getters
 float WaveformComponent::getPeakLevel() const { return presenter_ ? presenter_->getPeakLevel() : 0.0f; }
 float WaveformComponent::getRMSLevel() const { return presenter_ ? presenter_->getRMSLevel() : 0.0f; }
+std::optional<float> WaveformComponent::getCorrelation() const
+{
+    return presenter_ ? presenter_->getCorrelation() : std::nullopt;
+}
+
 ProcessingMode WaveformComponent::getProcessingMode() const
 {
     return presenter_ ? presenter_->getProcessingMode() : ProcessingMode::FullStereo;

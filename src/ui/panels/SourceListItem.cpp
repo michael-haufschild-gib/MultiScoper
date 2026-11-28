@@ -10,14 +10,70 @@
 namespace multiscoper
 {
 
+namespace
+{
+
+juce::String describeActivity(SourceActivity activity)
+{
+    switch (activity)
+    {
+        case SourceActivity::Signal:
+            return "Sending audio";
+        case SourceActivity::Silent:
+            return "Silent";
+        case SourceActivity::Idle:
+            break;
+    }
+    return "Not processing (track stopped, bypassed or removed)";
+}
+
+} // namespace
+
 SourceListItem::SourceListItem(IThemeService& themeService, const SourceInfo& source)
     : themeService_(themeService)
     , sourceId_(source.sourceId)
     , name_(source.name.isEmpty() ? source.sourceId.id : source.name)
     , channelCount_(source.channelCount)
-    , isActive_(source.active)
+    , buffer_(source.buffer)
+    , activity_(measureSourceActivity(source))
 {
+    setName(name_);
+    setTooltip(describeActivity(activity_));
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
+}
+
+void SourceListItem::refreshActivity(std::uint32_t nowMs)
+{
+    auto const buffer = buffer_.lock();
+    auto const activity = buffer != nullptr ? measureSourceActivity(*buffer, nowMs) : SourceActivity::Idle;
+    if (activity == activity_)
+        return;
+    activity_ = activity;
+    setTooltip(describeActivity(activity_));
+    repaint();
+}
+
+void SourceListItem::drawActivityIndicator(juce::Graphics& g, juce::Rectangle<float> bounds) const
+{
+    // Filled accent dot: sending audio. Dim dot: running but silent. Hollow ring: not processing.
+    const auto& theme = themeService_.getCurrentTheme();
+    constexpr float kDotSize = 8.0f;
+    auto const dot = juce::Rectangle<float>(kDotSize, kDotSize).withCentre(bounds.getCentre());
+    switch (activity_)
+    {
+        case SourceActivity::Signal:
+            g.setColour(theme.statusActive);
+            g.fillEllipse(dot);
+            break;
+        case SourceActivity::Silent:
+            g.setColour(theme.textSecondary);
+            g.fillEllipse(dot);
+            break;
+        case SourceActivity::Idle:
+            g.setColour(theme.textSecondary);
+            g.drawEllipse(dot.reduced(0.5f), 1.0f);
+            break;
+    }
 }
 
 void SourceListItem::paint(juce::Graphics& g)
@@ -26,7 +82,7 @@ void SourceListItem::paint(juce::Graphics& g)
         return;
 
     const auto& theme = themeService_.getCurrentTheme();
-    auto glass = SurfaceStyle::fromTheme(theme);
+    auto const glass = SurfaceStyle::fromTheme(theme);
     auto bounds = getLocalBounds().toFloat();
 
     // Background
@@ -44,25 +100,18 @@ void SourceListItem::paint(juce::Graphics& g)
     bounds = bounds.reduced(8, 4);
 
     // Source icon (left)
-    auto iconBounds = bounds.removeFromLeft(24);
+    auto const iconBounds = bounds.removeFromLeft(24);
     drawSourceIcon(g, iconBounds);
 
     bounds.removeFromLeft(8);
 
-    // Activity indicator (right) - green dot if active
-    auto activityBounds = bounds.removeFromRight(16);
-    if (isActive_)
-    {
-        g.setColour(theme.statusActive);
-        float const dotSize = 8.0f;
-        g.fillEllipse(activityBounds.getCentreX() - (dotSize / 2), activityBounds.getCentreY() - (dotSize / 2), dotSize,
-                      dotSize);
-    }
+    // Activity indicator (right)
+    drawActivityIndicator(g, bounds.removeFromRight(16));
 
     bounds.removeFromRight(4);
 
     // Channel badge (right)
-    auto badgeBounds = bounds.removeFromRight(50);
+    auto const badgeBounds = bounds.removeFromRight(50);
     juce::String const badgeText = channelCount_ == 2 ? "Stereo" : "Mono";
     juce::Colour const badgeColor = channelCount_ == 2 ? theme.controlActive : theme.textSecondary;
     constexpr float kBadgeAlpha = 0.2f;
@@ -100,7 +149,7 @@ void SourceListItem::drawSourceIcon(juce::Graphics& g, juce::Rectangle<float> bo
 juce::String SourceListItem::getIconForSource() const
 {
     // Detect source type from name and return appropriate icon
-    auto nameLower = name_.toLowerCase();
+    auto const nameLower = name_.toLowerCase();
 
     if (nameLower.contains("vocal") || nameLower.contains("voice") || nameLower.contains("mic"))
         return juce::String::charToString(0x1F3A4); // Microphone
@@ -177,7 +226,7 @@ NoSourceItem::NoSourceItem(IThemeService& themeService) : themeService_(themeSer
 void NoSourceItem::paint(juce::Graphics& g)
 {
     const auto& theme = themeService_.getCurrentTheme();
-    auto bounds = getLocalBounds().toFloat();
+    auto const bounds = getLocalBounds().toFloat();
 
     // Background on hover
     if (hovered_)
@@ -228,6 +277,7 @@ SourceSelectorPopup::SourceSelectorPopup(IThemeService& themeService, IInstanceR
     // Search input with magnifier icon
     searchInput_ = std::make_unique<MultiScoperTextField>(getThemeService(), TextFieldVariant::Search, "");
     searchInput_->setPlaceholder("Search sources...");
+    searchInput_->setAccessibleName("Search sources");
     searchInput_->onTextChanged = [this](const juce::String& /*text*/) { handleFilterChange(); };
     addAndMakeVisible(*searchInput_);
 
@@ -243,7 +293,7 @@ SourceSelectorPopup::SourceSelectorPopup(IThemeService& themeService, IInstanceR
 
     // No Source option
     noSourceItem_ = std::make_unique<NoSourceItem>(getThemeService());
-    noSourceItem_->onClick = [this]() {
+    noSourceItem_->onClick = [this] {
         if (onDisconnect)
             onDisconnect();
     };
@@ -255,9 +305,14 @@ SourceSelectorPopup::SourceSelectorPopup(IThemeService& themeService, IInstanceR
     // Initial population
     refreshSources();
     updateThemeColors(getThemeService().getCurrentTheme());
+    startTimerHz(ACTIVITY_REFRESH_HZ);
 }
 
-SourceSelectorPopup::~SourceSelectorPopup() { instanceRegistry_.removeListener(this); }
+SourceSelectorPopup::~SourceSelectorPopup()
+{
+    stopTimer();
+    instanceRegistry_.removeListener(this);
+}
 
 void SourceSelectorPopup::paint(juce::Graphics& g)
 {
@@ -320,7 +375,7 @@ void SourceSelectorPopup::refreshSources()
     // Clear existing items
     sourceItems_.clear();
 
-    auto sources = instanceRegistry_.getAllSources();
+    auto const sources = instanceRegistry_.getAllSources();
 
     for (const auto& source : sources)
     {
@@ -335,6 +390,13 @@ void SourceSelectorPopup::refreshSources()
     }
 
     applyFilter();
+}
+
+void SourceSelectorPopup::refreshActivity()
+{
+    auto const nowMs = juce::Time::getMillisecondCounter();
+    for (auto& item : sourceItems_)
+        item->refreshActivity(nowMs);
 }
 
 void SourceSelectorPopup::handleFilterChange()
@@ -355,7 +417,7 @@ void SourceSelectorPopup::applyFilter()
 void SourceSelectorPopup::sourceAdded(const SourceId& /*sourceId*/)
 {
     juce::Component::SafePointer<SourceSelectorPopup> const safeThis(this);
-    juce::MessageManager::callAsync([safeThis]() {
+    juce::MessageManager::callAsync([safeThis] {
         if (safeThis != nullptr)
             safeThis->refreshSources();
     });
@@ -364,7 +426,7 @@ void SourceSelectorPopup::sourceAdded(const SourceId& /*sourceId*/)
 void SourceSelectorPopup::sourceRemoved(const SourceId& /*sourceId*/)
 {
     juce::Component::SafePointer<SourceSelectorPopup> const safeThis(this);
-    juce::MessageManager::callAsync([safeThis]() {
+    juce::MessageManager::callAsync([safeThis] {
         if (safeThis != nullptr)
             safeThis->refreshSources();
     });
@@ -373,7 +435,7 @@ void SourceSelectorPopup::sourceRemoved(const SourceId& /*sourceId*/)
 void SourceSelectorPopup::sourceUpdated(const SourceId& /*sourceId*/)
 {
     juce::Component::SafePointer<SourceSelectorPopup> const safeThis(this);
-    juce::MessageManager::callAsync([safeThis]() {
+    juce::MessageManager::callAsync([safeThis] {
         if (safeThis != nullptr)
             safeThis->refreshSources();
     });

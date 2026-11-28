@@ -38,7 +38,7 @@ class MultiScoperTextField
     , private juce::Timer
 {
 public:
-    MultiScoperTextField(IThemeService& themeService);
+    explicit MultiScoperTextField(IThemeService& themeService);
     MultiScoperTextField(IThemeService& themeService, TextFieldVariant variant);
     MultiScoperTextField(IThemeService& themeService, const juce::String& testId);
     MultiScoperTextField(IThemeService& themeService, TextFieldVariant variant, const juce::String& testId);
@@ -53,6 +53,9 @@ public:
     juce::String getText() const;
 
     void setPlaceholder(const juce::String& placeholder);
+    /// The name a screen reader announces for the field: its visible label's text, or what
+    /// the field is for when nothing labels it.
+    void setAccessibleName(const juce::String& name);
     juce::String getPlaceholder() const { return placeholder_; }
 
     // Number variant configuration
@@ -91,7 +94,7 @@ public:
     std::function<void(const juce::String&)> onTextChanged;
     std::function<void(double)> onValueChanged;
     std::function<void()> onReturnPressed;
-    std::function<void()> onEscapePressed;
+    // Escape is not the field's: it reaches the enclosing dialog (cancel) or the host
 
     // Size hints
     int getPreferredHeight() const;
@@ -106,8 +109,8 @@ public:
     void mouseExit(const juce::MouseEvent& e) override;
     void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override;
 
-    void focusGained(FocusChangeType cause) override;
-    void focusLost(FocusChangeType cause) override;
+    /// The focus ring follows the inner editor's keyboard focus.
+    void focusOfChildComponentChanged(FocusChangeType cause) override;
 
     /**
      * ThemedComponent hook — re-read theme colors and mark repaint.

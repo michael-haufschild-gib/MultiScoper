@@ -42,7 +42,7 @@ class MultiScoperSlider
     , private juce::Timer
 {
 public:
-    MultiScoperSlider(IThemeService& themeService);
+    explicit MultiScoperSlider(IThemeService& themeService);
     MultiScoperSlider(IThemeService& themeService, SliderVariant variant);
     MultiScoperSlider(IThemeService& themeService, const juce::String& testId);
     MultiScoperSlider(IThemeService& themeService, SliderVariant variant, const juce::String& testId);
@@ -79,8 +79,13 @@ public:
     void setLabel(const juce::String& label);
     juce::String getLabel() const { return label_; }
 
+    /// Appended to the value exactly as given: " px" reads "1.5 px", "%" reads "100%".
     void setSuffix(const juce::String& suffix);
     juce::String getSuffix() const { return suffix_; }
+
+    /// The current value as the slider shows it (the value formatter if set, else the number and suffix).
+    /// A labelled horizontal slider shows it beside the label; other variants on hover or under the knob.
+    [[nodiscard]] juce::String getValueText() const { return formatValue(value_); }
 
     void setDecimalPlaces(int places);
     int getDecimalPlaces() const { return decimalPlaces_; }

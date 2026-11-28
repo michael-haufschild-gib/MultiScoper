@@ -15,7 +15,9 @@ namespace multiscoper
 
 WaveformPresenter::WaveformPresenter() {}
 
-void WaveformPresenter::setCaptureBuffer(std::shared_ptr<IAudioBuffer> buffer) { captureBuffer_ = buffer; }
+void WaveformPresenter::setCaptureBuffer(std::shared_ptr<IAudioBuffer> buffer) { captureBuffer_ = std::move(buffer); }
+
+void WaveformPresenter::setFrozenSource(std::shared_ptr<IAudioBuffer> frozen) { frozenSource_ = std::move(frozen); }
 
 void WaveformPresenter::setProcessingMode(ProcessingMode mode) { processingMode_ = mode; }
 
@@ -36,12 +38,19 @@ void WaveformPresenter::requestRestartAtTimestamp(int64_t timelineSampleTimestam
     restartTimelineSample_ = timelineSampleTimestamp;
 }
 
+void WaveformPresenter::setTrigger(const DisplayTriggerSettings& settings)
+{
+    trigger_ = settings;
+    if (!trigger_.enabled)
+        frameTriggered_ = false;
+}
+
 std::pair<int, bool> WaveformPresenter::resolveRequestedSamples()
 {
     if (!restartTimelineSample_.has_value())
         return {displaySamples_, false};
 
-    const auto metadata = captureBuffer_->getLatestMetadata();
+    const auto metadata = source()->getLatestMetadata();
     if (*restartTimelineSample_ <= 0)
     {
         *restartTimelineSample_ = metadata.timestamp + static_cast<int64_t>(juce::jmax(0, metadata.numSamples));
@@ -62,11 +71,13 @@ std::pair<int, bool> WaveformPresenter::resolveRequestedSamples()
 
 WaveformPresenter::ReadResult WaveformPresenter::readAndPadSamples(int requestedSamples, bool padTrailingSilence)
 {
-    if (scratchBufferLeft_.size() != static_cast<size_t>(displaySamples_))
-        scratchBufferLeft_.resize(static_cast<size_t>(displaySamples_));
+    // Triggered frames read more than one display window, so size for whichever is larger.
+    const auto scratchSize = static_cast<size_t>(std::max(displaySamples_, requestedSamples));
+    if (scratchBufferLeft_.size() != scratchSize)
+        scratchBufferLeft_.resize(scratchSize);
 
-    if (scratchBufferRight_.size() != static_cast<size_t>(displaySamples_))
-        scratchBufferRight_.resize(static_cast<size_t>(displaySamples_));
+    if (scratchBufferRight_.size() != scratchSize)
+        scratchBufferRight_.resize(scratchSize);
 
     // Use the multi-channel read to guarantee cross-channel epoch consistency.
     // The per-channel read() validates epochs independently, which can yield
@@ -79,7 +90,7 @@ WaveformPresenter::ReadResult WaveformPresenter::readAndPadSamples(int requested
                                /*clearExtraSpace=*/false, /*avoidReallocating=*/false);
 
     // UI/message-thread path: use blocking variant for cross-channel consistency.
-    int samplesRead = captureBuffer_->readBlocking(stereoScratch_, requestedSamples);
+    int samplesRead = source()->readBlocking(stereoScratch_, requestedSamples);
 
     if (samplesRead <= 0)
         return {};
@@ -88,8 +99,12 @@ WaveformPresenter::ReadResult WaveformPresenter::readAndPadSamples(int requested
     std::memcpy(scratchBufferLeft_.data(), stereoScratch_.getReadPointer(0),
                 static_cast<size_t>(samplesRead) * sizeof(float));
 
+    // A mono source writes only channel 0; channel 1 then holds silence, or audio left
+    // over from an earlier stereo layout. Leave it unread so mono views treat the
+    // source as mono (Side = 0, Mid = L, Stereo/Goniometer duplicate L).
+    const bool sourceIsStereo = source()->getLatestMetadata().numChannels > 1;
     int samplesReadRight = 0;
-    if (stereoScratch_.getNumChannels() > 1)
+    if (sourceIsStereo && stereoScratch_.getNumChannels() > 1)
     {
         std::memcpy(scratchBufferRight_.data(), stereoScratch_.getReadPointer(1),
                     static_cast<size_t>(samplesRead) * sizeof(float));
@@ -98,8 +113,8 @@ WaveformPresenter::ReadResult WaveformPresenter::readAndPadSamples(int requested
 
     if (padTrailingSilence && samplesRead < displaySamples_)
     {
-        std::fill(scratchBufferLeft_.begin() + samplesRead, scratchBufferLeft_.end(), 0.0f);
-        std::fill(scratchBufferRight_.begin() + samplesRead, scratchBufferRight_.end(), 0.0f);
+        std::fill(scratchBufferLeft_.begin() + samplesRead, scratchBufferLeft_.begin() + displaySamples_, 0.0f);
+        std::fill(scratchBufferRight_.begin() + samplesRead, scratchBufferRight_.begin() + displaySamples_, 0.0f);
         samplesRead = displaySamples_;
     }
 
@@ -116,7 +131,7 @@ WaveformPresenter::ReadResult WaveformPresenter::readAndPadSamples(int requested
     return {.samplesRead = samplesRead, .rightChannelRead = samplesReadRight};
 }
 
-void WaveformPresenter::processAndDecimate(int samplesRead, int samplesReadRight)
+void WaveformPresenter::processSamples(int samplesRead, int samplesReadRight)
 {
     std::span<const float> const leftSpan(scratchBufferLeft_.data(), static_cast<size_t>(samplesRead));
     std::span<const float> rightSpan;
@@ -124,26 +139,86 @@ void WaveformPresenter::processAndDecimate(int samplesRead, int samplesReadRight
         rightSpan = std::span<const float>(scratchBufferRight_.data(), static_cast<size_t>(samplesRead));
 
     signalProcessor_.process(leftSpan, rightSpan, processingMode_, processedSignal_);
+}
 
-    // Decimate for display
-    std::span<const float> const processedLeft(processedSignal_.channel1.data(), processedSignal_.channel1.size());
-    decimator_.process(processedLeft, displayBuffer1_);
+int WaveformPresenter::resolveTriggeredReadSize() const
+{
+    const int search = juce::jlimit(kMinTriggerSearchSamples, kMaxTriggerSearchSamples, displaySamples_);
+    const auto capacity = static_cast<int64_t>(source()->getCapacity());
+    const auto wanted = static_cast<int64_t>(displaySamples_) + search + 1;
+    return static_cast<int>(std::min(wanted, capacity));
+}
 
+bool WaveformPresenter::alignWindowToTrigger()
+{
+    const auto total = static_cast<size_t>(processedSignal_.numSamples);
+    const auto window = static_cast<size_t>(displaySamples_);
+    if (total <= window)
+        return false;
+
+    std::span<const float> const channel1(processedSignal_.channel1.data(), total);
+    std::span<const float> channel2;
     if (processedSignal_.isStereo)
+        channel2 = std::span<const float>(processedSignal_.channel2.data(), total);
+
+    // Trigger source is channel 1 (left), like CH1 on a bench scope. Stereo views fall
+    // back to channel 2 so a silent left side does not leave the right side free-running;
+    // a mono mix would cancel on anti-phase material instead.
+    // The level is a signal level: these samples carry the display gain, so the level
+    // and hysteresis carry it too (gain zooms the view, it does not move the trigger).
+    auto trigger = trigger_;
+    trigger.level *= gainLinear_;
+    trigger.hysteresis *= gainLinear_;
+    auto point = findLatestTrigger(channel1, displaySamples_, trigger);
+    if (!point.has_value() && !channel2.empty())
+        point = findLatestTrigger(channel2, displaySamples_, trigger);
+    if (!point.has_value())
+        return false;
+
+    windowChannel1_.resize(window);
+    copyFromTrigger(channel1, *point, windowChannel1_);
+
+    if (!channel2.empty())
     {
-        std::span<const float> const processedRight(processedSignal_.channel2.data(), processedSignal_.channel2.size());
-        decimator_.process(processedRight, displayBuffer2_);
+        windowChannel2_.resize(window);
+        copyFromTrigger(channel2, *point, windowChannel2_);
     }
-    else
+    return true;
+}
+
+void WaveformPresenter::decimateAndMeasure(std::span<const float> channel1, std::span<const float> channel2)
+{
+    if (processingMode_ == ProcessingMode::Goniometer && !channel2.empty())
     {
-        displayBuffer2_.clear();
+        measureStereoField(channel1, channel2);
+        return;
     }
 
-    // Calculate levels
-    std::span<const float> const outputSpan(processedSignal_.channel1.data(),
-                                            static_cast<size_t>(processedSignal_.numSamples));
-    currentPeak_ = SignalProcessor::calculatePeak(outputSpan);
-    currentRMS_ = SignalProcessor::calculateRMS(outputSpan);
+    correlation_.reset();
+    decimator_.process(channel1, displayBuffer1_);
+
+    if (!channel2.empty())
+        decimator_.process(channel2, displayBuffer2_);
+    else
+        displayBuffer2_.clear();
+
+    currentPeak_ = SignalProcessor::calculatePeak(channel1);
+    currentRMS_ = SignalProcessor::calculateRMS(channel1);
+}
+
+void WaveformPresenter::measureStereoField(std::span<const float> left, std::span<const float> right)
+{
+    decimateStereoPairs(left, right, static_cast<size_t>(decimator_.getTargetSampleCount()), displayBuffer1_,
+                        displayBuffer2_);
+
+    currentPeak_ = std::max(SignalProcessor::calculatePeak(left), SignalProcessor::calculatePeak(right));
+    currentRMS_ = SignalProcessor::calculateRMS(left);
+
+    constexpr float kSilencePeak = 1.0e-4f;
+    if (currentPeak_ > kSilencePeak)
+        correlation_ = SignalProcessor::calculateCorrelation(left, right);
+    else
+        correlation_.reset();
 }
 
 void WaveformPresenter::updateAutoScale()
@@ -175,14 +250,43 @@ void WaveformPresenter::updateAutoScale()
 
 void WaveformPresenter::process()
 {
-    auto clearDisplayState = [this]() {
+    processFrame();
+    noteFrameShown();
+}
+
+void WaveformPresenter::noteFrameShown()
+{
+    auto& shown = shownFrame_;
+    bool const repeat = shown.channel1 == displayBuffer1_ && shown.channel2 == displayBuffer2_ &&
+                        juce::exactlyEqual(shown.effectiveScale, effectiveScale_) &&
+                        juce::exactlyEqual(shown.gainLinear, gainLinear_) &&
+                        shown.stereo == processedSignal_.isStereo && shown.triggered == frameTriggered_ &&
+                        shown.correlation == correlation_ && shown.mode == processingMode_;
+    if (repeat)
+        return;
+
+    shown.channel1 = displayBuffer1_; // copy-assignment reuses the capacity of the last frame
+    shown.channel2 = displayBuffer2_;
+    shown.effectiveScale = effectiveScale_;
+    shown.gainLinear = gainLinear_;
+    shown.stereo = processedSignal_.isStereo;
+    shown.triggered = frameTriggered_;
+    shown.correlation = correlation_;
+    shown.mode = processingMode_;
+    ++frameRevision_;
+}
+
+void WaveformPresenter::processFrame()
+{
+    auto const clearDisplayState = [this] {
         displayBuffer1_.clear();
         displayBuffer2_.clear();
         currentPeak_ = 0.0f;
         currentRMS_ = 0.0f;
+        correlation_.reset();
     };
 
-    if (!captureBuffer_)
+    if (source() == nullptr)
     {
         clearDisplayState();
         return;
@@ -195,14 +299,39 @@ void WaveformPresenter::process()
         return;
     }
 
-    auto readResult = readAndPadSamples(requestedSamples, padTrailingSilence);
+    // A restart window (play / MIDI note) owns the frame; edge triggering applies otherwise.
+    const bool useTrigger = trigger_.enabled && !restartTimelineSample_.has_value();
+    if (useTrigger)
+        requestedSamples = std::max(requestedSamples, resolveTriggeredReadSize());
+
+    auto const readResult = readAndPadSamples(requestedSamples, padTrailingSilence);
     if (readResult.samplesRead <= 0)
     {
         clearDisplayState();
         return;
     }
 
-    processAndDecimate(readResult.samplesRead, readResult.rightChannelRead);
+    processSamples(readResult.samplesRead, readResult.rightChannelRead);
+
+    frameTriggered_ = useTrigger && alignWindowToTrigger();
+    if (frameTriggered_)
+    {
+        std::span<const float> const channel2 =
+            processedSignal_.isStereo ? std::span<const float>(windowChannel2_) : std::span<const float>();
+        decimateAndMeasure(windowChannel1_, channel2);
+    }
+    else
+    {
+        // Untriggered: the newest displaySamples_ samples (or everything read, if fewer).
+        const int total = processedSignal_.numSamples;
+        const int shown = std::min(total, displaySamples_);
+        const auto offset = static_cast<size_t>(total - shown);
+        std::span<const float> const channel1(processedSignal_.channel1.data() + offset, static_cast<size_t>(shown));
+        std::span<const float> channel2;
+        if (processedSignal_.isStereo)
+            channel2 = std::span<const float>(processedSignal_.channel2.data() + offset, static_cast<size_t>(shown));
+        decimateAndMeasure(channel1, channel2);
+    }
     updateAutoScale();
 }
 

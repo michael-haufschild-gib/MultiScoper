@@ -135,6 +135,8 @@ public:
 
     /// Return the number of saved themes for the list box (ListBoxModel).
     int getNumRows() override;
+    /// What a screen reader announces for a row: the theme's name, and whether it is built in.
+    juce::String getNameForRow(int rowNumber) override;
     /// Draw a single row in the saved-themes list box (ListBoxModel).
     void paintListBoxItem(int rowNumber, juce::Graphics& g, int width, int height, bool rowIsSelected) override;
     /// Apply the selected theme when the list selection changes (ListBoxModel).
@@ -144,6 +146,9 @@ public:
      * Callback when user wants to close the editor
      */
     void onClose(std::function<void()> callback) { closeCallback_ = std::move(callback); }
+
+    /// Re-read the theme list and select the theme currently in use (before each showing).
+    void reload();
 
     static constexpr int PREFERRED_WIDTH = 600;
     static constexpr int PREFERRED_HEIGHT = 500;
@@ -165,6 +170,13 @@ private:
     void handleExportTheme();
     void handleApplyTheme();
     void handleColorChanged();
+
+    /// Show an OK-only notice tied to this editor's lifetime (closed with the editor).
+    void showNotice(juce::MessageBoxIconType icon, const juce::String& title, const juce::String& message);
+    /// Ask for a theme name; onConfirm receives the trimmed text only if the user confirms
+    /// and this editor still exists.
+    void promptForThemeName(const juce::String& title, const juce::String& message, const juce::String& initialName,
+                            const juce::String& confirmText, std::function<void(const juce::String&)> onConfirm);
 
     // Theme list
     std::unique_ptr<juce::ListBox> themeList_;
@@ -201,6 +213,11 @@ private:
     std::unique_ptr<AccentPresetRow> accentPresetRow_;
 
     std::function<void()> closeCallback_;
+
+    // Name prompt currently on screen (owned by the modal manager; dismissed in the dtor).
+    juce::Component::SafePointer<juce::AlertWindow> namePrompt_;
+    // Declared last so an open notice/confirmation closes before any other member is torn down.
+    juce::ScopedMessageBox messageBox_;
 
     // TestIdSupport
     MULTISCOPER_TESTABLE();

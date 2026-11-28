@@ -89,6 +89,16 @@ void SidebarComponent::bpmChanged(float bpm)
     listeners_.call([bpm](Listener& l) { l.bpmChanged(bpm); });
 }
 
+void SidebarComponent::triggerEdgeChanged(TriggerEdge edge)
+{
+    listeners_.call([edge](Listener& l) { l.triggerEdgeChanged(edge); });
+}
+
+void SidebarComponent::triggerLevelChanged(float level)
+{
+    listeners_.call([level](Listener& l) { l.triggerLevelChanged(level); });
+}
+
 // OptionsSection::Listener implementation
 void SidebarComponent::gainChanged(float dB)
 {
@@ -115,9 +125,24 @@ void SidebarComponent::themeChanged(const juce::String& themeName)
     listeners_.call([&themeName](Listener& l) { l.themeChanged(themeName); });
 }
 
+void SidebarComponent::themeEditorRequested()
+{
+    listeners_.call([](Listener& l) { l.themeEditorRequested(); });
+}
+
 void SidebarComponent::gpuRenderingChanged(bool enabled)
 {
     listeners_.call([enabled](Listener& l) { l.gpuRenderingChanged(enabled); });
+}
+
+void SidebarComponent::statusBarChanged(bool shown)
+{
+    listeners_.call([shown](Listener& l) { l.statusBarChanged(shown); });
+}
+
+void SidebarComponent::tooltipsChanged(bool enabled)
+{
+    listeners_.call([enabled](Listener& l) { l.tooltipsChanged(enabled); });
 }
 
 void SidebarComponent::qualityPresetChanged(QualityPreset preset)
