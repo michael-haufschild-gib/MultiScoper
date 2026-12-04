@@ -75,7 +75,9 @@ PresetManager::PresetManager(juce::File presetsDir) : presetsDir_(std::move(pres
     const bool created = presetsDir_.createDirectory();
     jassert(created || presetsDir_.isDirectory());
     if (!created && !presetsDir_.isDirectory())
+    {
         DBG("PresetManager: failed to create presets directory: " << presetsDir_.getFullPathName());
+    }
 }
 
 std::vector<PresetInfo> PresetManager::getAvailablePresets() const

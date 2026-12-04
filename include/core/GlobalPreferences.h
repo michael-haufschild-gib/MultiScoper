@@ -9,6 +9,7 @@
 #include <juce_data_structures/juce_data_structures.h>
 
 #include <mutex>
+#include <type_traits>
 
 namespace multiscoper
 {
@@ -97,7 +98,13 @@ private:
     T getPref(const juce::Identifier& key, const juce::var& defaultValue) const
     {
         std::scoped_lock const lock(mutex_);
-        return static_cast<T>(preferences_.getProperty(key, defaultValue));
+        juce::var const value = preferences_.getProperty(key, defaultValue);
+        // MSVC rejects static_cast<juce::String>(var) as ambiguous: String has
+        // constructors from several of the types var converts to.
+        if constexpr (std::is_same_v<T, juce::String>)
+            return value.toString();
+        else
+            return static_cast<T>(value);
     }
 
     /** Thread-safe preference setter: saves and notifies listeners when the value changes. */

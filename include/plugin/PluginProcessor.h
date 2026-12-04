@@ -69,6 +69,8 @@ public:
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
+    // The double-precision overload stays visible (GCC's -Woverloaded-virtual).
+    using juce::AudioProcessor::processBlock;
     void processBlock(juce::AudioBuffer<float>& /*buffer*/, juce::MidiBuffer& /*midiMessages*/) override;
     /// Handle DAW track property updates (name, colour).
     void updateTrackProperties(const TrackProperties& properties) override;
