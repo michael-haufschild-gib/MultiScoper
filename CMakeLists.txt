@@ -24,6 +24,11 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/.git" AND EXISTS "${CMAKE_SOURCE_DIR}/scripts/pre
     endif()
 endif()
 
+# MSVC reads sources and encodes narrow string literals in the system code page
+# unless told otherwise. The sources are UTF-8 and hand narrow literals such as
+# "\u2013 FPS" to juce::String::fromUTF8, so compile them as UTF-8, as Clang and GCC do.
+add_compile_options("$<$<COMPILE_LANG_AND_ID:C,MSVC>:/utf-8>" "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/utf-8>")
+
 # Windows-specific compile definitions
 if(WIN32)
     add_compile_definitions(
