@@ -2,6 +2,7 @@
 Probe: silence all audio, open N editors, measure CPU for 10 seconds.
 Used to compare pre/post the continuous-repaint gating change.
 """
+
 from __future__ import annotations
 
 import logging
@@ -55,9 +56,7 @@ def main(n_editors: int) -> None:
     c.transport_stop()
 
     def _exact_editor_count() -> bool:
-        open_editors = sum(
-            1 for t in c.get_tracks() if bool(t.get("editorVisible", False))
-        )
+        open_editors = sum(1 for t in c.get_tracks() if bool(t.get("editorVisible", False)))
         return open_editors == n_editors
 
     # Only run the exact-count wait if the harness actually reports
@@ -83,9 +82,7 @@ def main(n_editors: int) -> None:
     # Pin ResourceMonitor to the same harness URL that MultiScoperTestClient is
     # talking to; otherwise a non-default base URL would silently sample a
     # different process than the one we just prepared.
-    with ResourceMonitor(
-        harness_url=c.base_url, sample_interval_s=0.5
-    ) as mon:
+    with ResourceMonitor(harness_url=c.base_url, sample_interval_s=0.5) as mon:
         mon.sample_for(10.0)
 
     print(f"[{n_editors:2d} editors idle] {mon.report.summary()}")
