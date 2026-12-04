@@ -8,7 +8,7 @@
 
 #include "core/DecimatingCaptureBuffer.h"
 
-#include "helpers/ConcurrentCapture.h"
+#include "helpers/ThreadProgress.h"
 
 #include <atomic>
 #include <cmath>
@@ -129,8 +129,7 @@ TEST(DecimatingBufferReclamationTest, ReconfiguringWhileAudioFlowsKeepsNothingOn
             cfg.bufferDuration = (i % 3 == 0) ? BufferDuration::Short : BufferDuration::Long;
             buffer->configure(cfg, (i % 2 == 0) ? 44100 : 96000);
             ++i;
-        },
-        test::inMilliseconds(10'000));
+        });
 
     running.store(false, std::memory_order_relaxed);
     audioThread.join();

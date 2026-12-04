@@ -9,6 +9,7 @@
 #include "core/SharedCaptureBuffer.h"
 
 #include "AudioBufferBuilder.h"
+#include "ThreadProgress.h"
 
 #include <algorithm>
 #include <atomic>
@@ -16,6 +17,7 @@
 #include <cmath>
 #include <span>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace multiscoper::test
@@ -94,42 +96,22 @@ struct ReadTally
     }
 };
 
-/// Reads whole blocks of @p blockSize from channel 0 until @p deadline, counting the non-uniform ones.
-template <typename Buffer>
-ReadTally readUniformBlocksUntil(const Buffer& buffer, int blockSize, float tolerance,
-                                 std::chrono::steady_clock::time_point deadline)
+/// Reads whole blocks of @p blockSize from channel 0, counting the non-uniform ones, for @p soak and on
+/// until @p progressed(tally) holds (see RaceWindow).
+template <typename Buffer, typename Progressed>
+ReadTally readUniformBlocks(const Buffer& buffer, int blockSize, float tolerance, std::chrono::milliseconds soak,
+                            const Progressed& progressed)
 {
     ReadTally tally;
     std::vector<float> out(static_cast<size_t>(blockSize));
-    while (std::chrono::steady_clock::now() < deadline)
+    RaceWindow const window(soak);
+    while (window.isOpen([&] { return progressed(std::as_const(tally)); }))
     {
         if (buffer.readBlocking(out.data(), blockSize, 0) == blockSize && !isUniformBlock(out, tolerance))
             ++tally.torn;
         ++tally.reads;
     }
     return tally;
-}
-
-/// The moment @p ms from now.
-inline std::chrono::steady_clock::time_point inMilliseconds(int ms)
-{
-    return std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
-}
-
-/// Calls @p step at least @p minCalls times, and on until @p othersRan() holds, so the calls overlap
-/// the other threads however late the scheduler starts them (a fixed call count can finish before a
-/// thread's first write on Windows). Stops at @p deadline regardless, leaving the caller's own progress
-/// assertions to report the shortfall. Returns the number of calls.
-template <typename Ready, typename Step>
-int repeatAlongside(int minCalls, Ready&& othersRan, Step&& step, std::chrono::steady_clock::time_point deadline)
-{
-    int calls = 0;
-    while ((calls < minCalls || !othersRan()) && std::chrono::steady_clock::now() < deadline)
-    {
-        step();
-        ++calls;
-    }
-    return calls;
 }
 
 } // namespace multiscoper::test

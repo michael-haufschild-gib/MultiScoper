@@ -25,6 +25,7 @@
 
 #include "MultiScoperTestFixtures.h"
 #include "MultiScoperTestUtils.h"
+#include "helpers/ThreadProgress.h"
 #include "plugin/PluginProcessor.h"
 #include "rendering/PresetManager.h"
 #include "rendering/ShaderRegistry.h"
@@ -153,15 +154,17 @@ TEST_F(PluginProcessorStateRaceTest, GetStateFromAudioThread_WhileProcessBlockRu
         }
     });
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    constexpr int kMinEach = 100;
+    letThreadsRun(std::chrono::milliseconds(500),
+                  [&] { return processIters.load() > kMinEach && getStateIters.load() > kMinEach; });
     running.store(false, std::memory_order_relaxed);
 
     audio.join();
     autosave.join();
 
     // Both loops must have made real progress — a deadlock would pin one at 0.
-    EXPECT_GT(processIters.load(), 100) << "processBlock loop did not progress — likely deadlock";
-    EXPECT_GT(getStateIters.load(), 100) << "getStateInformation loop did not progress — likely deadlock";
+    EXPECT_GT(processIters.load(), kMinEach) << "processBlock loop did not progress — likely deadlock";
+    EXPECT_GT(getStateIters.load(), kMinEach) << "getStateInformation loop did not progress — likely deadlock";
 }
 
 // =============================================================================
@@ -212,27 +215,23 @@ TEST_F(PluginProcessorStateRaceTest, GetStateFromAudioThread_TryLockContended_Si
 
     // Message thread: pump cached-state updates via repeated getStateInformation
     // calls from the MT path (which calls updateCachedState under the lock).
-    // The test is named after the contended-tryLock drop path — extend the
-    // window until we actually observe at least one drop so a "never
-    // contended" run cannot silently count as a pass.
-    auto const hardDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-    while (std::chrono::steady_clock::now() < hardDeadline)
+    // The test is named after the contended-tryLock drop path, so the pumping
+    // goes on past half a second until the worker has hit that path at least
+    // once; a never-contended run fails the drop assertion below instead of
+    // silently counting as a pass.
+    constexpr int kMinCalls = 50;
+    RaceWindow const window(std::chrono::milliseconds(500));
+    while (window.isOpen([&] { return calls.load() > kMinCalls && drops.load() > 0; }))
     {
         juce::MemoryBlock block;
         processor->getStateInformation(block);
-        if (drops.load(std::memory_order_relaxed) > 0 &&
-            std::chrono::steady_clock::now() > hardDeadline - std::chrono::milliseconds(4500))
-        {
-            // We've seen at least one drop AND pumped for >=500ms — give the
-            // worker a bit more runway past that point, then stop.
-        }
         // Tiny breath to let the worker interleave.
         std::this_thread::yield();
     }
     running.store(false, std::memory_order_relaxed);
     worker.join();
 
-    EXPECT_GT(calls.load(), 50) << "worker did not run enough iterations to exercise contention";
+    EXPECT_GT(calls.load(), kMinCalls) << "worker did not run enough iterations to exercise contention";
     EXPECT_EQ(parseFailures.load(), 0) << "Non-empty blob returned from non-MT path failed to parse — torn read";
     EXPECT_GT(drops.load(), 0) << "Worker never hit the contended tryLock branch this test is named after — "
                                   "extend the duration, raise pressure on updateCachedState, or narrow the "
@@ -284,12 +283,13 @@ TEST_F(PluginProcessorStateRaceTest, ConcurrentGetStateFromMultipleAudioThreads_
         });
     }
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(400));
+    constexpr int kMinReads = 500;
+    letThreadsRun(std::chrono::milliseconds(400), [&] { return totalReads.load() > kMinReads; });
     running.store(false, std::memory_order_relaxed);
     for (auto& t : workers)
         t.join();
 
-    EXPECT_GT(totalReads.load(), 500) << "workers did not iterate enough";
+    EXPECT_GT(totalReads.load(), kMinReads) << "workers did not iterate enough";
     EXPECT_EQ(parseFailures.load(), 0) << "torn read (non-empty blob failed to parse)";
     EXPECT_EQ(oscMismatches.load(), 0) << "oscillator count diverged from seeded value — torn content";
 }

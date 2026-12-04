@@ -40,12 +40,16 @@ protected:
 TEST_F(CaptureBufferThreadingTest, ConcurrentWriteReadDataIntegrity)
 {
     constexpr int kBlock = 64;
+    constexpr int kMinEach = 100;
     DcBlockWriter writer(*buffer, kBlock, 1000, 0.001f);
-    auto const tally = readUniformBlocksUntil(*buffer, kBlock, 0.0001f, inMilliseconds(200));
+    auto const tally =
+        readUniformBlocks(*buffer, kBlock, 0.0001f, std::chrono::milliseconds(200), [&writer](const ReadTally& read) {
+            return read.reads > kMinEach && writer.blocksWritten() > kMinEach;
+        });
     writer.stop();
 
-    EXPECT_GT(writer.blocksWritten(), 100);
-    EXPECT_GT(tally.reads, 100);
+    EXPECT_GT(writer.blocksWritten(), kMinEach);
+    EXPECT_GT(tally.reads, kMinEach);
     EXPECT_EQ(tally.torn, 0) << "Torn reads: " << tally.torn << "/" << tally.reads;
 }
 
@@ -59,13 +63,18 @@ TEST_F(CaptureBufferThreadingTest, MultiReaderConcurrentAccess)
     constexpr int kBlock = 64;
     DcBlockWriter writer(*buffer, kBlock, 500, 0.002f);
 
-    auto const deadline = inMilliseconds(200);
+    // Each reader reads on until it, and the writer, made kMinEach reads and writes.
+    constexpr int kMinEach = 100;
+    auto const progressed = [&writer](const ReadTally& read) {
+        return read.reads > kMinEach && writer.blocksWritten() > kMinEach;
+    };
     std::vector<ReadTally> tallies(kReaders);
     std::vector<std::thread> readers;
     readers.reserve(kReaders);
     for (auto& tally : tallies)
-        readers.emplace_back(
-            [this, &tally, deadline] { tally = readUniformBlocksUntil(*buffer, kBlock, 0.0001f, deadline); });
+        readers.emplace_back([this, &tally, &progressed] {
+            tally = readUniformBlocks(*buffer, kBlock, 0.0001f, std::chrono::milliseconds(200), progressed);
+        });
     for (auto& reader : readers)
         reader.join();
     writer.stop();
@@ -73,8 +82,8 @@ TEST_F(CaptureBufferThreadingTest, MultiReaderConcurrentAccess)
     ReadTally total;
     for (const auto& tally : tallies)
         total += tally;
-    EXPECT_GT(writer.blocksWritten(), 100);
-    EXPECT_GT(total.reads, 100);
+    EXPECT_GT(writer.blocksWritten(), kMinEach);
+    EXPECT_GT(total.reads, kMinEach);
     EXPECT_EQ(total.torn, 0) << "Multi-reader torn: " << total.torn << "/" << total.reads;
 }
 
@@ -119,13 +128,14 @@ TEST_F(CaptureBufferThreadingTest, MetadataConsistencyUnderConcurrency)
         }
     });
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    constexpr int kMinEach = 100;
+    letThreadsRun(std::chrono::milliseconds(300), [&] { return wc.load() > kMinEach && rc.load() > kMinEach; });
     running.store(false, std::memory_order_relaxed);
     writer.join();
     reader.join();
 
-    EXPECT_GT(wc.load(), 100);
-    EXPECT_GT(rc.load(), 100);
+    EXPECT_GT(wc.load(), kMinEach);
+    EXPECT_GT(rc.load(), kMinEach);
     EXPECT_EQ(bad.load(), 0) << "Metadata torn: " << bad.load() << "/" << rc.load();
 }
 
@@ -163,18 +173,21 @@ TEST_F(CaptureBufferThreadingTest, ClearDuringConcurrentReads)
         }
     });
 
-    for (int c = 0; c < 50; ++c)
-    {
-        buffer->clear();
-        std::this_thread::sleep_for(std::chrono::microseconds(50));
-        buffer->write(generateDCBuffer(static_cast<int>(kCapacity), 0.75f), CaptureFrameMetadata{});
-        std::this_thread::sleep_for(std::chrono::microseconds(50));
-    }
+    // At least 50 clear-and-refill rounds, and on until the reader has run through them.
+    constexpr int kMinReads = 10;
+    repeatAlongside(
+        50, [&] { return rc.load() > kMinReads; },
+        [&] {
+            buffer->clear();
+            std::this_thread::sleep_for(std::chrono::microseconds(50));
+            buffer->write(generateDCBuffer(static_cast<int>(kCapacity), 0.75f), CaptureFrameMetadata{});
+            std::this_thread::sleep_for(std::chrono::microseconds(50));
+        });
 
     running.store(false, std::memory_order_relaxed);
     reader.join();
 
-    EXPECT_GT(rc.load(), 10);
+    EXPECT_GT(rc.load(), kMinReads);
     EXPECT_EQ(mixed.load(), 0) << "Clear-during-read mixed: " << mixed.load() << "/" << rc.load();
 }
 
@@ -185,12 +198,17 @@ TEST_F(CaptureBufferThreadingTest, ClearDuringConcurrentReads)
 TEST_F(CaptureBufferThreadingTest, RingWrapDataIntegrity)
 {
     buffer = std::make_unique<SharedCaptureBuffer>(256);
-    constexpr int kBlock = 100; // not power-of-2 → split writes
+    constexpr int kBlock = 100;     // not power-of-2 → split writes
+    constexpr int kMinWrites = 200; // more blocks than fit, so the ring wraps
+    constexpr int kMinReads = 100;
     DcBlockWriter writer(*buffer, kBlock, 200, 0.005f);
-    auto const tally = readUniformBlocksUntil(*buffer, kBlock, 0.0001f, inMilliseconds(300));
+    auto const tally =
+        readUniformBlocks(*buffer, kBlock, 0.0001f, std::chrono::milliseconds(300), [&writer](const ReadTally& read) {
+            return read.reads > kMinReads && writer.blocksWritten() > kMinWrites;
+        });
     writer.stop();
 
-    EXPECT_GT(writer.blocksWritten(), 200);
-    EXPECT_GT(tally.reads, 100);
+    EXPECT_GT(writer.blocksWritten(), kMinWrites);
+    EXPECT_GT(tally.reads, kMinReads);
     EXPECT_EQ(tally.torn, 0) << "Ring wrap corruption: " << tally.torn << "/" << tally.reads;
 }

@@ -6,6 +6,7 @@
 #include "core/SeqLock.h"
 
 #include "helpers/SeqLockPayloads.h"
+#include "helpers/ThreadProgress.h"
 
 #include <atomic>
 #include <chrono>
@@ -94,13 +95,15 @@ TEST(SeqLockTryReadTest, ConcurrentReadsAreEitherValidOrNullopt)
         }
     });
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    constexpr int kMinIterations = 1000;
+    letThreadsRun(std::chrono::milliseconds(300),
+                  [&] { return wc.load() > kMinIterations && validReads.load() + nullReads.load() > kMinIterations; });
     running.store(false, std::memory_order_relaxed);
     writer.join();
     reader.join();
 
-    EXPECT_GT(wc.load(), 1000);
-    EXPECT_GT(validReads.load() + nullReads.load(), 1000);
+    EXPECT_GT(wc.load(), kMinIterations);
+    EXPECT_GT(validReads.load() + nullReads.load(), kMinIterations);
     EXPECT_EQ(inconsistent.load(), 0) << "tryRead returned torn snapshot (" << inconsistent.load() << " torn)";
 }
 

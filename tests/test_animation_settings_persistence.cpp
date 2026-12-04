@@ -5,6 +5,8 @@
 
 #include "ui/components/AnimationSettings.h"
 
+#include "helpers/ThreadProgress.h"
+
 #include <atomic>
 #include <gtest/gtest.h>
 #include <thread>
@@ -200,8 +202,8 @@ TEST_F(AnimationSettingsPersistenceTest, ConcurrentReadWhileWriting)
         });
     }
 
-    // Run for a short time
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    // Run for a short time, and on until the readers have read
+    test::letThreadsRun(std::chrono::milliseconds(50), [&] { return readCount.load() > 0; });
     running = false;
 
     writer.join();

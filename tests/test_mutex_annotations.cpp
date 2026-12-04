@@ -10,6 +10,8 @@
 
 #include "core/Mutex.h"
 
+#include "helpers/ThreadProgress.h"
+
 #include <atomic>
 #include <chrono>
 #include <gtest/gtest.h>
@@ -103,7 +105,8 @@ TEST(MutexAnnotations, SharedMutexAllowsConcurrentReaders)
         {
             // retry
         }
-        std::this_thread::sleep_for(20ms);
+        // Hold the shared lock until another reader is inside too, however late the scheduler starts it.
+        multiscoper::test::letThreadsRun(20ms, [&] { return peakReadersInside.load() >= 2; });
         readersInside.fetch_sub(1);
         mutex.unlock_shared();
     };
@@ -183,7 +186,8 @@ TEST(MutexAnnotations, ScopedSharedLockAllowsParallelReaders)
         {
             // retry
         }
-        std::this_thread::sleep_for(15ms);
+        // Hold the shared lock until another reader is inside too, however late the scheduler starts it.
+        multiscoper::test::letThreadsRun(15ms, [&] { return maxInside.load() >= 2; });
         inside.fetch_sub(1);
     };
 

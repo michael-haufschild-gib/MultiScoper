@@ -21,6 +21,8 @@
 #include "core/DecimatingCaptureBuffer.h"
 #include "core/SharedCaptureBuffer.h"
 
+#include "helpers/ThreadProgress.h"
+
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -104,13 +106,15 @@ TEST(AudioBufferSnapshotThreadSafety, SnapshotNeverTornUnderContention)
         }
     });
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    constexpr int kMinEach = 100;
+    test::letThreadsRun(std::chrono::milliseconds(300),
+                        [&] { return writerIters.load() > kMinEach && snapshotOk.load() > kMinEach; });
     running.store(false, std::memory_order_relaxed);
     writer.join();
     reader.join();
 
-    EXPECT_GT(writerIters.load(), 100);
-    EXPECT_GT(snapshotOk.load(), 100);
+    EXPECT_GT(writerIters.load(), kMinEach);
+    EXPECT_GT(snapshotOk.load(), kMinEach);
     EXPECT_EQ(tornDetected.load(), 0) << "readSnapshot returned torn data (" << tornDetected.load() << " torn of "
                                       << snapshotOk.load() << ")";
 }
@@ -262,13 +266,15 @@ TEST(AudioBufferSnapshotThreadSafety, DecimatingSnapshotBoundedAndNonBlocking)
     std::thread writer([&] { decSnapshotWriterLoop(decBuffer, running, stats, kBlockSize); });
     std::thread reader([&] { decSnapshotReaderLoop(decBuffer, running, stats, kBlockSize); });
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    constexpr int kMinEach = 100;
+    test::letThreadsRun(std::chrono::milliseconds(300),
+                        [&] { return stats.writerIters.load() > kMinEach && stats.snapshotOk.load() > kMinEach; });
     running.store(false, std::memory_order_relaxed);
     writer.join();
     reader.join();
 
-    EXPECT_GT(stats.writerIters.load(), 100);
-    EXPECT_GT(stats.snapshotOk.load(), 100);
+    EXPECT_GT(stats.writerIters.load(), kMinEach);
+    EXPECT_GT(stats.snapshotOk.load(), kMinEach);
     EXPECT_EQ(stats.outOfRangeCount.load(), 0);
     EXPECT_EQ(stats.nonFiniteCount.load(), 0);
     EXPECT_LT(stats.maxCallNs.load(), 5'000'000LL)

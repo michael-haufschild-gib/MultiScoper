@@ -5,7 +5,7 @@
 
 #include "core/DecimatingCaptureBuffer.h"
 
-#include "helpers/ConcurrentCapture.h"
+#include "helpers/ThreadProgress.h"
 
 #include <atomic>
 #include <cmath>
@@ -399,8 +399,7 @@ TEST(DecimatingBufferConcurrencyTest, AudioWriteDuringReconfigureDoesNotCorruptO
         [&] {
             return writeCount.load(std::memory_order_relaxed) > 100 && readCount.load(std::memory_order_relaxed) > 10;
         },
-        [&] { reconfigure(buffer, reconfigureCount.fetch_add(1, std::memory_order_relaxed)); },
-        test::inMilliseconds(10'000));
+        [&] { reconfigure(buffer, reconfigureCount.fetch_add(1, std::memory_order_relaxed)); });
     running.store(false, std::memory_order_relaxed);
     audioThread.join();
     readerThread.join();

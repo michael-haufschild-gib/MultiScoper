@@ -15,6 +15,7 @@
 #include "core/SharedCaptureBuffer.h"
 
 #include "helpers/SeqLockPayloads.h"
+#include "helpers/ThreadProgress.h"
 
 #include <atomic>
 #include <chrono>
@@ -25,6 +26,13 @@
 
 using namespace multiscoper;
 using namespace multiscoper::test;
+
+namespace
+{
+// The writer and reader race at least kSoak, and on until each has made kMinIterations iterations.
+constexpr std::chrono::milliseconds kSoak{300};
+constexpr int kMinIterations = 1000;
+} // namespace
 
 // ============================================================================
 // Basic Functional Tests
@@ -147,14 +155,14 @@ TEST(SeqLockTest, ConcurrentSingleWriterSingleReaderConsistency)
         }
     });
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    letThreadsRun(kSoak, [&] { return writeCount.load() > kMinIterations && readCount.load() > kMinIterations; });
     running.store(false, std::memory_order_relaxed);
 
     writer.join();
     reader.join();
 
-    EXPECT_GT(writeCount.load(), 1000) << "Writer thread didn't run enough iterations";
-    EXPECT_GT(readCount.load(), 1000) << "Reader thread didn't run enough iterations";
+    EXPECT_GT(writeCount.load(), kMinIterations) << "Writer thread didn't run enough iterations";
+    EXPECT_GT(readCount.load(), kMinIterations) << "Reader thread didn't run enough iterations";
     EXPECT_EQ(inconsistentCount.load(), 0)
         << "Torn read detected: " << inconsistentCount.load() << " inconsistent reads out of " << readCount.load();
 }
@@ -205,15 +213,15 @@ TEST(SeqLockTest, ConcurrentSingleWriterMultipleReadersConsistency)
         });
     }
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    letThreadsRun(kSoak, [&] { return writeCount.load() > kMinIterations && totalReadCount.load() > kMinIterations; });
     running.store(false, std::memory_order_relaxed);
 
     writer.join();
     for (auto& t : readers)
         t.join();
 
-    EXPECT_GT(writeCount.load(), 1000);
-    EXPECT_GT(totalReadCount.load(), 1000);
+    EXPECT_GT(writeCount.load(), kMinIterations);
+    EXPECT_GT(totalReadCount.load(), kMinIterations);
     EXPECT_EQ(inconsistentCount.load(), 0) << "Torn read with multiple readers: " << inconsistentCount.load()
                                            << " inconsistent out of " << totalReadCount.load();
 }
@@ -262,14 +270,14 @@ TEST(SeqLockTest, ConcurrentLargePayloadConsistency)
         }
     });
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    letThreadsRun(kSoak, [&] { return writeCount.load() > kMinIterations && readCount.load() > kMinIterations; });
     running.store(false, std::memory_order_relaxed);
 
     writer.join();
     reader.join();
 
-    EXPECT_GT(writeCount.load(), 1000);
-    EXPECT_GT(readCount.load(), 1000);
+    EXPECT_GT(writeCount.load(), kMinIterations);
+    EXPECT_GT(readCount.load(), kMinIterations);
     EXPECT_EQ(inconsistentCount.load(), 0)
         << "Large payload torn read: " << inconsistentCount.load() << " inconsistent out of " << readCount.load();
 }
@@ -349,13 +357,13 @@ TEST(SeqLockTest, CaptureFrameMetadataConcurrentConsistency)
         }
     });
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    letThreadsRun(kSoak, [&] { return wc.load() > kMinIterations && rc.load() > kMinIterations; });
     running.store(false, std::memory_order_relaxed);
     writer.join();
     reader.join();
 
-    EXPECT_GT(wc.load(), 1000);
-    EXPECT_GT(rc.load(), 1000);
+    EXPECT_GT(wc.load(), kMinIterations);
+    EXPECT_GT(rc.load(), kMinIterations);
     EXPECT_EQ(bad.load(), 0) << "Torn: " << bad.load() << "/" << rc.load();
 }
 

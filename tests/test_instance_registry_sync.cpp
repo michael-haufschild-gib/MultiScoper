@@ -6,6 +6,8 @@
 #include "core/InstanceRegistry.h"
 #include "core/SharedCaptureBuffer.h"
 
+#include "helpers/ThreadProgress.h"
+
 #include <juce_events/juce_events.h>
 
 #include <atomic>
@@ -329,28 +331,29 @@ TEST_F(InstanceRegistrySyncTest, ConcurrentReadWriteDataIntegrity)
         }
     });
 
-    // Writer thread: updates with correlated name + sampleRate
-    std::thread writer([this, &stopFlag, &updateCount, &sourceId] {
-        for (int i = 0; i < 200; ++i)
-        {
-            getRegistry().updateSource(sourceId, "Name_" + juce::String(i), (i % 2) + 1,
-                                       44100.0 + static_cast<double>(i));
-            updateCount.fetch_add(1, std::memory_order_relaxed);
-        }
+    // Writer thread: updates with correlated name + sampleRate, at least 200 of them and on until
+    // the reader has read through them, however late the scheduler starts it.
+    constexpr int kMinUpdates = 200;
+    constexpr int kMinReads = 20;
+    std::thread writer([this, &stopFlag, &readCount, &updateCount, &sourceId] {
+        test::repeatAlongside(
+            kMinUpdates, [&readCount] { return readCount.load() > kMinReads; },
+            [&] {
+                int const i = updateCount.load(std::memory_order_relaxed);
+                getRegistry().updateSource(sourceId, "Name_" + juce::String(i), (i % 2) + 1,
+                                           44100.0 + static_cast<double>(i));
+                updateCount.fetch_add(1, std::memory_order_relaxed);
+            });
         stopFlag.store(true);
     });
 
     reader.join();
     writer.join();
 
-    EXPECT_EQ(updateCount.load(), 200);
-    // Bound is a "reader alive" sanity check, not a throughput assertion.
-    // The real assertion is inconsistentCount==0 below; reader throughput
-    // varies by 10× under ctest -j8 load and OS scheduler jitter. 20 is
-    // "reader got at least some work" — the old `> 10` was nearly right;
-    // a much tighter bound would fail under load without catching a real
-    // starvation regression (which would drop readCount to 0–1 anyway).
-    EXPECT_GT(readCount.load(), 20) << "Reader made no progress — shared_mutex starvation";
+    EXPECT_GE(updateCount.load(), kMinUpdates);
+    // The writer went on until the reader had made kMinReads reads, so a shortfall here means the
+    // reader was starved for the whole deadline, not that it started late.
+    EXPECT_GT(readCount.load(), kMinReads) << "Reader made no progress — shared_mutex starvation";
     EXPECT_EQ(inconsistentCount.load(), 0) << "Source info torn read: name and sampleRate from different updates";
 }
 
@@ -435,24 +438,29 @@ TEST_F(InstanceRegistrySyncTest, GetAllSourcesSnapshotConsistency)
         }
     });
 
-    // Writer: churns registrations
-    for (int cycle = 0; cycle < 50; ++cycle)
-    {
-        // Unregister one, register a new one
-        if (!ids.empty())
-        {
-            getRegistry().unregisterInstance(ids.back());
-            ids.pop_back();
-        }
-        auto const buffer = std::make_shared<SharedCaptureBuffer>();
-        auto const newId =
-            getRegistry().registerInstance("snapshot_new_" + juce::String(cycle), buffer, "New_" + juce::String(cycle));
-        if (newId.isValid())
-            ids.push_back(newId);
-    }
+    // Writer: churns registrations, at least 50 times and on until the reader has taken snapshots
+    // through the churn.
+    constexpr int kMinSnapshots = 10;
+    int cycle = 0;
+    test::repeatAlongside(
+        50, [&snapshotCount] { return snapshotCount.load() > kMinSnapshots; },
+        [&] {
+            // Unregister one, register a new one
+            if (!ids.empty())
+            {
+                getRegistry().unregisterInstance(ids.back());
+                ids.pop_back();
+            }
+            auto const buffer = std::make_shared<SharedCaptureBuffer>();
+            auto const newId = getRegistry().registerInstance("snapshot_new_" + juce::String(cycle), buffer,
+                                                              "New_" + juce::String(cycle));
+            if (newId.isValid())
+                ids.push_back(newId);
+            ++cycle;
+        });
 
     running.store(false, std::memory_order_relaxed);
     reader.join();
 
-    EXPECT_GT(snapshotCount.load(), 10);
+    EXPECT_GT(snapshotCount.load(), kMinSnapshots);
 }

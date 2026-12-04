@@ -52,12 +52,16 @@ TEST_F(DecimatingCaptureBufferConcurrentTest, ConcurrentWriteReadDataIntegrity)
     meta.sampleRate = 44100.0;
     meta.numChannels = 2;
     meta.numSamples = kBlock;
+    constexpr int kMinEach = 100;
     DcBlockWriter writer(buffer, kBlock, 1000, 0.001f, meta);
-    auto const tally = readUniformBlocksUntil(buffer, kBlock, 0.002f, inMilliseconds(300));
+    auto const tally =
+        readUniformBlocks(buffer, kBlock, 0.002f, std::chrono::milliseconds(300), [&writer](const ReadTally& read) {
+            return read.reads > kMinEach && writer.blocksWritten() > kMinEach;
+        });
     writer.stop();
 
-    EXPECT_GT(writer.blocksWritten(), 100);
-    EXPECT_GT(tally.reads, 100);
+    EXPECT_GT(writer.blocksWritten(), kMinEach);
+    EXPECT_GT(tally.reads, kMinEach);
     EXPECT_EQ(tally.torn, 0) << "Torn reads: " << tally.torn << "/" << tally.reads;
 }
 
@@ -107,13 +111,14 @@ TEST_F(DecimatingCaptureBufferConcurrentTest, ConcurrentWriteReadWithDecimation)
         }
     });
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    constexpr int kMinEach = 50;
+    letThreadsRun(std::chrono::milliseconds(300), [&] { return wc.load() > kMinEach && rc.load() > kMinEach; });
     running.store(false, std::memory_order_relaxed);
     writer.join();
     reader.join();
 
-    EXPECT_GT(wc.load(), 50);
-    EXPECT_GT(rc.load(), 50);
+    EXPECT_GT(wc.load(), kMinEach);
+    EXPECT_GT(rc.load(), kMinEach);
     EXPECT_EQ(metaBad.load(), 0);
 }
 
@@ -132,7 +137,6 @@ TEST_F(DecimatingCaptureBufferConcurrentTest, ReconfigureDuringConcurrentWriteDo
 
     std::atomic<bool> running{true};
     std::atomic<int> wc{0};
-    std::atomic<int> reconfigCount{0};
 
     // Writer thread simulates audio thread
     std::thread writer([&] {
@@ -147,24 +151,26 @@ TEST_F(DecimatingCaptureBufferConcurrentTest, ReconfigureDuringConcurrentWriteDo
         }
     });
 
-    // Main thread reconfigures repeatedly (message thread operation)
+    // Main thread reconfigures repeatedly (message thread operation): at least 20 times, and on
+    // until the writer has run through the reconfigurations.
     QualityPreset const presets[] = {QualityPreset::Eco, QualityPreset::Standard, QualityPreset::High,
                                      QualityPreset::Ultra};
-
-    for (int i = 0; i < 20; ++i)
-    {
-        auto const preset = presets[i % 4];
-        config.qualityPreset = preset;
-        buffer.configure(config, 44100);
-        reconfigCount.fetch_add(1, std::memory_order_relaxed);
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
+    constexpr int kMinReconfigurations = 20;
+    constexpr int kMinWrites = 50;
+    int reconfigurations = 0;
+    repeatAlongside(
+        kMinReconfigurations, [&] { return wc.load() > kMinWrites; },
+        [&] {
+            config.qualityPreset = presets[reconfigurations++ % 4];
+            buffer.configure(config, 44100);
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        });
 
     running.store(false, std::memory_order_relaxed);
     writer.join();
 
-    EXPECT_GT(wc.load(), 50) << "Writer should have processed many frames";
-    EXPECT_EQ(reconfigCount.load(), 20);
+    EXPECT_GT(wc.load(), kMinWrites) << "Writer should have processed many frames";
+    EXPECT_GE(reconfigurations, kMinReconfigurations);
 
     // Buffer must still be functional after all reconfigurations
     auto const buf = generateDCBuffer(256, 0.3f);
@@ -213,20 +219,24 @@ TEST_F(DecimatingCaptureBufferConcurrentTest, ReadDuringReconfigureDoesNotCrash)
         }
     });
 
-    for (int i = 0; i < 20; ++i)
-    {
-        config.qualityPreset = (i % 2 == 0) ? QualityPreset::Eco : QualityPreset::Standard;
-        buffer.configure(config, 44100);
+    // At least 20 reconfigurations, and on until the reader has run through them.
+    constexpr int kMinReads = 100;
+    int i = 0;
+    repeatAlongside(
+        20, [&] { return rc.load() > kMinReads; },
+        [&] {
+            config.qualityPreset = (i++ % 2 == 0) ? QualityPreset::Eco : QualityPreset::Standard;
+            buffer.configure(config, 44100);
 
-        auto const refillBuf = generateDCBuffer(1024, 0.7f);
-        buffer.write(refillBuf, meta);
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
+            auto const refillBuf = generateDCBuffer(1024, 0.7f);
+            buffer.write(refillBuf, meta);
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        });
 
     running.store(false, std::memory_order_relaxed);
     reader.join();
 
-    EXPECT_GT(rc.load(), 100) << "Reader should have completed many iterations";
+    EXPECT_GT(rc.load(), kMinReads) << "Reader should have completed many iterations";
 }
 
 // ============================================================================
@@ -275,14 +285,15 @@ TEST_F(DecimatingCaptureBufferConcurrentTest, MultipleReadersWithConcurrentWrite
         });
     }
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    constexpr int kMinEach = 100;
+    letThreadsRun(std::chrono::milliseconds(300), [&] { return wc.load() > kMinEach && totalRc.load() > kMinEach; });
     running.store(false, std::memory_order_relaxed);
     writer.join();
     for (auto& t : readers)
         t.join();
 
-    EXPECT_GT(wc.load(), 100);
-    EXPECT_GT(totalRc.load(), 100);
+    EXPECT_GT(wc.load(), kMinEach);
+    EXPECT_GT(totalRc.load(), kMinEach);
 }
 
 // ============================================================================
@@ -309,16 +320,19 @@ TEST_F(DecimatingCaptureBufferConcurrentTest, ClearDuringConcurrentWriteIsSafe)
         }
     });
 
-    for (int i = 0; i < 30; ++i)
-    {
-        buffer.clear();
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
+    // At least 30 clears, and on until the writer has run through them.
+    constexpr int kMinWrites = 50;
+    repeatAlongside(
+        30, [&] { return wc.load() > kMinWrites; },
+        [&] {
+            buffer.clear();
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        });
 
     running.store(false, std::memory_order_relaxed);
     writer.join();
 
-    EXPECT_GT(wc.load(), 50);
+    EXPECT_GT(wc.load(), kMinWrites);
 
     // Buffer must be functional after clear storm
     auto const buf = generateDCBuffer(256, 0.3f);

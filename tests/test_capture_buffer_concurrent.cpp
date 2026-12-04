@@ -19,9 +19,8 @@ using namespace multiscoper::test;
 
 namespace
 {
-// Writes the writer thread must make while the other side runs, and the limit on waiting for them.
+// Writes the writer thread must make while the other side runs.
 constexpr int kMinWrites = 10;
-constexpr int kDeadlineMs = 10'000;
 } // namespace
 
 class CaptureBufferConcurrentTest : public ::testing::Test
@@ -93,8 +92,7 @@ TEST_F(CaptureBufferConcurrentTest, OversizedWriteUnderConcurrency)
                 int const n = buffer->readBlocking(out.data(), 128, 0);
                 for (int j = 0; j < n; ++j)
                     EXPECT_NEAR(out[static_cast<size_t>(j)], 0.42f, 0.001f);
-            },
-            inMilliseconds(kDeadlineMs));
+            });
     });
 
     reader.join();
@@ -118,8 +116,7 @@ TEST_F(CaptureBufferConcurrentTest, StereoChannelConsistency)
         [&] {
             if (buffer->readBlocking(out, kBlock) == kBlock && !channelsMatch(out, 0.001f))
                 ++mismatched;
-        },
-        inMilliseconds(kDeadlineMs));
+        });
     writer.stop();
 
     EXPECT_GT(writer.blocksWritten(), kMinWrites);
@@ -159,8 +156,7 @@ TEST_F(CaptureBufferConcurrentTest, AnalysisMethodsReturnValidResults)
                     invalid.fetch_add(1, std::memory_order_relaxed);
                 if (rms < 0.0f || !std::isfinite(rms))
                     invalid.fetch_add(1, std::memory_order_relaxed);
-            },
-            inMilliseconds(kDeadlineMs));
+            });
     });
 
     analyzer.join();

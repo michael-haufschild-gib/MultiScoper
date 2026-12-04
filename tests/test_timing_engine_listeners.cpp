@@ -2,6 +2,7 @@
     MultiScoper - Timing Engine Tests (Listeners & Thread Safety)
 */
 
+#include "helpers/ThreadProgress.h"
 #include "test_timing_engine_fixture.h"
 
 class TestTimingListener : public TimingEngine::Listener
@@ -225,8 +226,9 @@ TEST_F(TimingEngineTest, ThreadSafety_ConcurrentConfigChanges)
         }
     });
 
-    // Run for a short time
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    // Run for a short time, and on until the mode changer has iterated
+    constexpr int kMinIterations = 10;
+    test::letThreadsRun(std::chrono::milliseconds(100), [&] { return iterations.load() > kMinIterations; });
     running = false;
 
     modeChanger.join();
@@ -234,7 +236,7 @@ TEST_F(TimingEngineTest, ThreadSafety_ConcurrentConfigChanges)
     intervalChanger.join();
 
     // Should have completed many iterations without crashing
-    EXPECT_GT(iterations.load(), 10);
+    EXPECT_GT(iterations.load(), kMinIterations);
 }
 
 TEST_F(TimingEngineTest, ThreadSafety_ManualTriggerAtomic)
@@ -263,7 +265,7 @@ TEST_F(TimingEngineTest, ThreadSafety_ManualTriggerAtomic)
         }
     });
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    test::letThreadsRun(std::chrono::milliseconds(50), [&] { return triggerCount.load() > 0; });
     running = false;
 
     requester.join();
