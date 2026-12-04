@@ -192,9 +192,17 @@ jobs:
           # clang-tidy adds checks to the enabled families and changes the gate.
           llvm_major="$(cd scripts && python3 -c 'import clang_tidy_lint; print(clang_tidy_lint.LLVM_MAJOR)')"
           brew install "llvm@${llvm_major}"
+          # The Debug configuration, which the pre-commit hook and the ClangTidyLint ctest
+          # lint (build/dev). In Release, jassert, DBG and the logging macros compile away:
+          # branches that differ only in what they log read as clones, and variables only
+          # an assertion reads as const-able, findings no local run reproduces. The
+          # database needs only the one generated header, BinaryData.h, built.
+          cmake -S . -B build/tidy -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DMULTISCOPER_BUILD_TESTS=OFF
+          cmake --build build/tidy --target MultiScoperBinaryData
           python3 scripts/clang_tidy_lint.py \
             --root . \
-            --build-dir "build/${{ matrix.cmake_preset }}" \
+            --build-dir build/tidy \
             --paths src \
             --jobs "$(sysctl -n hw.ncpu)" \
             --clang-tidy "$(brew --prefix "llvm@${llvm_major}")/bin/clang-tidy"

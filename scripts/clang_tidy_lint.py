@@ -97,8 +97,23 @@ def resolve_macos_sysroot() -> str | None:
         return None
 
 
-def run_one(exe: str, build_dir: str, extra_args: list[str], file_path: str) -> tuple[str, int, str]:
-    cmd = [exe, "-p", build_dir, *[a for ea in extra_args for a in ("--extra-arg", ea)], file_path]
+def header_filter(root: Path, given_root: Path) -> str:
+    """The header filter: findings in headers count in this repository's include/ only.
+
+    .clang-tidy's HeaderFilterRegex ('include/.*\\.h$') matches any include/ directory.
+    Its ExcludeHeaderFilterRegex keeps out the dependencies CPM fetches into build/*/_deps,
+    but not those in a CPM_SOURCE_CACHE elsewhere (CI keeps them in the runner's temp
+    directory), and several have include/ directories. The root is matched as given and
+    resolved, since the compile database may spell it either way.
+    """
+    roots = sorted({re.escape(path.as_posix()) for path in (root, given_root)})
+    return f"(?:{'|'.join(roots)})/include/.*\\.h$"
+
+
+def run_one(
+    exe: str, build_dir: str, options: list[str], extra_args: list[str], file_path: str
+) -> tuple[str, int, str]:
+    cmd = [exe, "-p", build_dir, *options, *[a for ea in extra_args for a in ("--extra-arg", ea)], file_path]
     # check=False is intentional: we inspect proc.returncode directly so
     # clang-tidy's normal non-zero "found issues" exit doesn't raise.
     # S603 is suppressed because ``exe`` is resolved via shutil.which() in
@@ -205,11 +220,13 @@ def select_files(root: Path, args: argparse.Namespace) -> list[Path] | str:
     return files or "no .cpp files matched — check --paths / --files."
 
 
-def run_all(exe: str, build_dir: str, extra_args: list[str], files: list[Path], root: Path, jobs: int):
+def run_all(
+    exe: str, build_dir: str, options: list[str], extra_args: list[str], files: list[Path], root: Path, jobs: int
+):
     """Run clang-tidy over every file; returns [(relative path, output)] for the failures."""
     failures: list[tuple[str, str]] = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
-        futs = [pool.submit(run_one, exe, build_dir, extra_args, str(f)) for f in files]
+        futs = [pool.submit(run_one, exe, build_dir, options, extra_args, str(f)) for f in files]
         for fut in concurrent.futures.as_completed(futs):
             path, rc, output = fut.result()
             rel = os.path.relpath(path, root)
@@ -274,19 +291,21 @@ def main() -> int:
     files = select_files(root, args)
     if isinstance(files, str):
         return fail_usage(files)
+    options = [f"--header-filter={header_filter(root, args.root.absolute())}"]
 
     print("Clang-tidy lint configuration:")
     print(f"  root: {root}")
     print(f"  build-dir: {build_dir}")
     print(f"  clang-tidy: {exe} (LLVM {major})")
     print(f"  extra-args: {extra_args}")
+    print(f"  {options[0]}")
     print(f"  scanned files: {len(files)}")
     print(f"  parallelism: {args.jobs}")
     with tempfile.TemporaryDirectory(prefix="clang-tidy-db-") as scratch:
         database_dir = single_arch_database(build_dir, Path(scratch))
         if database_dir != build_dir:
             print("  compile database: universal build, linted for its first architecture")
-        return report(run_all(exe, database_dir, extra_args, files, root, args.jobs))
+        return report(run_all(exe, database_dir, options, extra_args, files, root, args.jobs))
 
 
 if __name__ == "__main__":

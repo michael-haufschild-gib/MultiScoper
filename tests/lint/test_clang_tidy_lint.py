@@ -27,6 +27,7 @@ FAKE_TIDY = textwrap.dedent(
     #!/usr/bin/env python3
     import json
     import os
+    import re
     import shlex
     import sys
     if "--version" in sys.argv:
@@ -43,6 +44,14 @@ FAKE_TIDY = textwrap.dedent(
     with open(path, encoding="utf-8") as f:
         if "BAD" in f.read():
             print(f"{path}:1:1: error: seeded finding [fake-check,-warnings-as-errors]")
+            sys.exit(1)
+    # A finding in an included header counts only where the header filter matches it;
+    # without --header-filter the real one falls back to .clang-tidy's HeaderFilterRegex.
+    header = os.environ.get("FAKE_HEADER_FINDING")
+    if header:
+        given = [a.split("=", 1)[1] for a in sys.argv if a.startswith("--header-filter=")]
+        if re.search(given[0] if given else r"include/.*\\.h$", header):
+            print(f"{header}:1:1: error: seeded header finding [fake-check,-warnings-as-errors]")
             sys.exit(1)
     """
 )
@@ -68,9 +77,9 @@ class ClangTidyLintTests(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def run_lint(self, *scope: str, tidy_version: str = "23.1.6"):
+    def run_lint(self, *scope: str, tidy_version: str = "23.1.6", header_finding: str = ""):
         cmd = [sys.executable, SCRIPT, "--root", self.root, "--build-dir", "build", "--clang-tidy", self.tidy, *scope]
-        env = {**os.environ, "FAKE_TIDY_VERSION": tidy_version}
+        env = {**os.environ, "FAKE_TIDY_VERSION": tidy_version, "FAKE_HEADER_FINDING": header_finding}
         return subprocess.run(cmd, capture_output=True, text=True, check=False, env=env)
 
     def test_clean_listed_file_passes(self):
@@ -124,6 +133,20 @@ class ClangTidyLintTests(unittest.TestCase):
         self.assertIn("ok    src/good.cpp", result.stdout)
         with open(database_path, encoding="utf-8") as f:
             self.assertEqual(json.load(f), database, "the build's own database stays as CMake wrote it")
+
+    def test_findings_count_in_the_repositorys_own_headers_only(self):
+        # CI keeps the CPM dependencies outside the build tree (CPM_SOURCE_CACHE), where
+        # .clang-tidy's exclusion of build/*/_deps does not reach them; several have an
+        # include/ directory of their own.
+        dependency = os.path.join(self.root, os.pardir, "cpm", "clap", "include", "clap", "clap.h")
+        own = os.path.join(os.path.realpath(self.root), "include", "core", "Source.h")
+
+        result = self.run_lint("--files", "src/good.cpp", header_finding=os.path.normpath(dependency))
+        self.assertEqual(result.returncode, 0, msg=result.stdout + result.stderr)
+
+        result = self.run_lint("--files", "src/good.cpp", header_finding=own)
+        self.assertEqual(result.returncode, 1, msg=result.stdout + result.stderr)
+        self.assertIn("seeded header finding", result.stdout)
 
     def test_reports_the_llvm_major_it_ran(self):
         self.assertIn("(LLVM 23)", self.run_lint("--files", "src/good.cpp").stdout)
