@@ -19,13 +19,11 @@ on:
       - 'LICENSE'
   workflow_dispatch:
 
-env:
-  BUILD_TYPE: Release
-  # Consistent hashes for dependency caching
-  JUCE_VERSION: "8.0.12"
-  HTTPLIB_VERSION: "v0.38.0"
-  JSON_VERSION: "v3.12.0"
-  GTEST_VERSION: "v1.17.0"
+# Only GitHub-owned actions and this repository's own (.github/actions): the
+# repository's Actions policy refuses other third-party actions, and a workflow
+# that names one fails at startup without running a job.
+permissions:
+  contents: read
 
 jobs:
   # ============================================================
@@ -56,7 +54,11 @@ jobs:
         run: python3 scripts/e2e_test_lint.py --root .
 
       - name: Install clang-format
-        run: sudo apt-get update && sudo apt-get install -y clang-format
+        # The LLVM major the format and tidy gates are pinned to (scripts/clang_tidy_lint.py
+        # LLVM_MAJOR); Ubuntu's own clang-format is an older major that formats differently.
+        run: |
+          llvm_major="$(cd scripts && python3 -c 'import clang_tidy_lint; print(clang_tidy_lint.LLVM_MAJOR)')"
+          pip install "clang-format==${llvm_major}.*"
 
       - name: clang-format check
         # Delegates to scripts/format_lint.py so local `ctest --preset dev`
@@ -104,12 +106,13 @@ jobs:
     name: ${{ matrix.name }}
     needs: [lint]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: macOS
-            os: macos-14
+            os: macos-26
             cmake_preset: ci-macos
             pluginval_url: https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip
             pluginval_exe: pluginval.app/Contents/MacOS/pluginval
@@ -123,7 +126,7 @@ jobs:
             plugin_path: MultiScoper_artefacts/Release/VST3/MultiScoper.vst3
 
           - name: Linux
-            os: ubuntu-22.04
+            os: ubuntu-24.04
             cmake_preset: ci-linux
             pluginval_url: https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Linux.zip
             pluginval_exe: pluginval
@@ -135,31 +138,11 @@ jobs:
         with:
           submodules: recursive
 
-      # ============================================================
-      # CACHING - Aggressive caching to minimize build times
-      # ============================================================
-
-      # Cache FetchContent dependencies (JUCE, httplib, json, googletest)
-      # These rarely change and take significant time to download/configure
-      - name: Cache FetchContent dependencies
-        uses: actions/cache@v6
+      # ccache and the CPM dependency sources; saved by the last step, even on failure.
+      - name: Restore build cache
+        uses: ./.github/actions/build-cache
         with:
-          path: |
-            build/${{ matrix.cmake_preset }}/_deps
-          key: fetchcontent-${{ matrix.name }}-${{ env.JUCE_VERSION }}-${{ env.HTTPLIB_VERSION }}-${{ env.JSON_VERSION }}-${{ env.GTEST_VERSION }}
-          restore-keys: |
-            fetchcontent-${{ matrix.name }}-
-
-      # Cache CMake configuration (CMakeCache.txt, generated files)
-      - name: Cache CMake configuration
-        uses: actions/cache@v6
-        with:
-          path: |
-            build/${{ matrix.cmake_preset }}/CMakeCache.txt
-            build/${{ matrix.cmake_preset }}/CMakeFiles
-          key: cmake-config-${{ matrix.name }}-${{ hashFiles('CMakeLists.txt', 'CMakePresets.json') }}
-          restore-keys: |
-            cmake-config-${{ matrix.name }}-
+          key: ${{ matrix.name }}-release
 
       # Cache pluginval download
       - name: Cache pluginval
@@ -187,22 +170,25 @@ jobs:
         if: runner.os == 'Windows'
         run: choco install ninja
 
-      # Setup MSVC environment for Windows (required for Ninja to use MSVC instead of MinGW)
+      # The MSVC x64 developer environment for the following steps, so Ninja builds
+      # with cl.exe rather than MinGW: vcvars64.bat's changes to the environment,
+      # exported through GITHUB_ENV.
       - name: Setup MSVC (Windows)
         if: runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
-
-      # Setup ccache for faster rebuilds (aggressive settings)
-      - name: Setup ccache
-        uses: hendrikmuhs/ccache-action@v1.2.26
-        with:
-          key: ${{ matrix.name }}-${{ env.BUILD_TYPE }}-${{ github.ref_name }}
-          restore-keys: |
-            ${{ matrix.name }}-${{ env.BUILD_TYPE }}-${{ github.ref_name }}
-            ${{ matrix.name }}-${{ env.BUILD_TYPE }}-main
-            ${{ matrix.name }}-${{ env.BUILD_TYPE }}-
-          max-size: 1G
-          verbose: 2
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "No Visual Studio with the x64 C++ tools is installed." }
+          $before = @{}
+          Get-ChildItem env: | ForEach-Object { $before[$_.Name] = $_.Value }
+          $vcvars = cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set"
+          if ($LASTEXITCODE -ne 0) { throw "vcvars64.bat failed with exit code $LASTEXITCODE." }
+          foreach ($line in $vcvars) {
+            if ($line -match '^([^=]+)=(.*)$' -and $before[$matches[1]] -ne $matches[2]) {
+              "$($matches[1])=$($matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            }
+          }
 
       # Linux dependencies
       - name: Install Linux dependencies
@@ -223,7 +209,7 @@ jobs:
             libxrender-dev \
             libxi-dev \
             libegl-dev \
-            libwebkit2gtk-4.0-dev \
+            libwebkit2gtk-4.1-dev \
             libglu1-mesa-dev \
             mesa-common-dev \
             xvfb
@@ -244,15 +230,25 @@ jobs:
         run: |
           # Pinned LLVM major (scripts/clang_tidy_lint.py LLVM_MAJOR, ADR-006): a newer
           # clang-tidy adds checks to the enabled families and changes the gate.
-          brew install llvm@23
+          llvm_major="$(cd scripts && python3 -c 'import clang_tidy_lint; print(clang_tidy_lint.LLVM_MAJOR)')"
+          brew install "llvm@${llvm_major}"
           python3 scripts/clang_tidy_lint.py \
             --root . \
             --build-dir "build/${{ matrix.cmake_preset }}" \
             --paths src \
             --jobs "$(sysctl -n hw.ncpu)" \
-            --clang-tidy "$(brew --prefix llvm@23)/bin/clang-tidy"
+            --clang-tidy "$(brew --prefix "llvm@${llvm_major}")/bin/clang-tidy"
 
-      # Run unit tests
+      # Virtual display for Linux: the unit tests that build editors and GL
+      # contexts, and pluginval's editor tests, need an X server.
+      - name: Start Xvfb (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo /usr/bin/Xvfb :99 -screen 0 1280x1024x24 &
+          echo "XVFB_PID=$!" >> "$GITHUB_ENV"
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+
+      # Run unit tests (the ci test presets leave the lint tests to the lint job)
       - name: Run Unit Tests
         run: ctest --preset ${{ matrix.cmake_preset }}
 
@@ -273,14 +269,6 @@ jobs:
           else
             echo "Using cached pluginval"
           fi
-
-      # Start virtual display for Linux (required for pluginval GUI tests)
-      - name: Start Xvfb (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo /usr/bin/Xvfb :99 -screen 0 1280x1024x24 &
-          echo "XVFB_PID=$!" >> $GITHUB_ENV
-          echo "DISPLAY=:99" >> $GITHUB_ENV
 
       # Validate VST3 plugin with pluginval
       # Note: Using strictness level 5 on Linux due to XCB threading issues with
@@ -325,12 +313,17 @@ jobs:
           path: build/${{ matrix.cmake_preset }}/MultiScoper_artefacts/Release/Standalone/
           if-no-files-found: error
 
+      - name: Save build cache
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/build-cache-save
+
   # Code Coverage job
   # Generates HTML coverage report using Clang source-based code coverage
   coverage:
     name: Code Coverage
     needs: [lint]
     runs-on: ubuntu-24.04
+    timeout-minutes: 90
 
     steps:
       - name: Checkout repository
@@ -341,16 +334,10 @@ jobs:
       - name: Install Ninja
         run: sudo apt-get update && sudo apt-get install -y ninja-build
 
-      - name: Setup ccache
-        uses: hendrikmuhs/ccache-action@v1.2.26
+      - name: Restore build cache
+        uses: ./.github/actions/build-cache
         with:
-          key: coverage-${{ github.ref_name }}
-          restore-keys: |
-            coverage-${{ github.ref_name }}
-            coverage-main
-            coverage-
-          max-size: 1G
-          verbose: 2
+          key: coverage
 
       # Install Dependencies (Clang and Linux Audio Libs)
       - name: Install Dependencies
@@ -374,7 +361,8 @@ jobs:
             libegl-dev \
             libwebkit2gtk-4.1-dev \
             libglu1-mesa-dev \
-            mesa-common-dev
+            mesa-common-dev \
+            xvfb
 
       - name: Configure CMake (Coverage)
         run: |
@@ -387,8 +375,11 @@ jobs:
 
       - name: Run Tests
         run: |
-          export LLVM_PROFILE_FILE="coverage-%p.profraw"
-          ctest --preset coverage
+          # Every test runs in its own process from the build directory: an absolute
+          # path keeps the profiles where the report step looks, and %m merges them
+          # into one file per binary instead of one per process.
+          export LLVM_PROFILE_FILE="$GITHUB_WORKSPACE/coverage-%m.profraw"
+          xvfb-run -a ctest --preset coverage
 
       - name: Generate Coverage Report
         run: |
@@ -417,6 +408,10 @@ jobs:
           path: coverage_report/
           if-no-files-found: error
 
+      - name: Save build cache
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/build-cache-save
+
   # RealtimeSanitizer job - detects real-time safety violations in audio code
   # Catches: allocations, mutex locks, blocking syscalls in processBlock()
   # Note: Requires LLVM's official Clang 20+ (Ubuntu's packaged Clang doesn't include RTSan);
@@ -425,6 +420,7 @@ jobs:
     name: RealtimeSanitizer
     needs: [lint]
     runs-on: ubuntu-24.04
+    timeout-minutes: 90
 
     steps:
       - name: Checkout repository
@@ -432,29 +428,13 @@ jobs:
         with:
           submodules: recursive
 
-      # Cache FetchContent dependencies for RTSan build
-      - name: Cache FetchContent dependencies
-        uses: actions/cache@v6
-        with:
-          path: |
-            build/_deps
-          key: fetchcontent-rtsan-${{ env.JUCE_VERSION }}-${{ env.HTTPLIB_VERSION }}-${{ env.JSON_VERSION }}-${{ env.GTEST_VERSION }}
-          restore-keys: |
-            fetchcontent-rtsan-
-
       - name: Install Ninja
         run: sudo apt-get update && sudo apt-get install -y ninja-build
 
-      - name: Setup ccache
-        uses: hendrikmuhs/ccache-action@v1.2.26
+      - name: Restore build cache
+        uses: ./.github/actions/build-cache
         with:
-          key: rtsan-debug-${{ github.ref_name }}
-          restore-keys: |
-            rtsan-debug-${{ github.ref_name }}
-            rtsan-debug-main
-            rtsan-debug-
-          max-size: 1G
-          verbose: 2
+          key: rtsan-debug
 
       - name: Install LLVM 23 (with RTSan support)
         run: |
@@ -482,7 +462,8 @@ jobs:
             libegl-dev \
             libwebkit2gtk-4.1-dev \
             libglu1-mesa-dev \
-            mesa-common-dev
+            mesa-common-dev \
+            xvfb
 
       - name: Configure CMake with RTSan
         run: |
@@ -496,8 +477,13 @@ jobs:
       - name: Build with RTSan
         run: cmake --build build --target MultiScoperTests --parallel
 
+      # The lint tests run in the lint job, with pinned tools.
       - name: Run unit tests with RTSan
-        run: ctest --test-dir build --build-config Debug --output-on-failure
+        run: xvfb-run -a ctest --test-dir build --build-config Debug --output-on-failure --label-exclude lint
         env:
           # RTSan will abort on first violation - we want to catch them
           RTSAN_OPTIONS: "halt_on_error=1"
+
+      - name: Save build cache
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/build-cache-save

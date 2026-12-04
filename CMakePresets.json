@@ -195,10 +195,16 @@
     },
     {
       "name": "ci",
+      "description": "Unit tests only: the lint tests run in CI's own lint job, with pinned tools",
       "configurePreset": "ci",
       "output": {
         "outputOnFailure": true,
         "verbosity": "verbose"
+      },
+      "filter": {
+        "exclude": {
+          "label": "lint"
+        }
       },
       "execution": {
         "timeout": 30
@@ -206,43 +212,31 @@
     },
     {
       "name": "ci-macos",
-      "configurePreset": "ci-macos",
-      "output": {
-        "outputOnFailure": true,
-        "verbosity": "verbose"
-      },
-      "execution": {
-        "timeout": 30
-      }
+      "inherits": "ci",
+      "configurePreset": "ci-macos"
     },
     {
       "name": "ci-linux",
-      "configurePreset": "ci-linux",
-      "output": {
-        "outputOnFailure": true,
-        "verbosity": "verbose"
-      },
-      "execution": {
-        "timeout": 30
-      }
+      "inherits": "ci",
+      "configurePreset": "ci-linux"
     },
     {
       "name": "ci-windows",
-      "configurePreset": "ci-windows",
-      "output": {
-        "outputOnFailure": true,
-        "verbosity": "verbose"
-      },
-      "execution": {
-        "timeout": 30
-      }
+      "inherits": "ci",
+      "configurePreset": "ci-windows"
     },
     {
       "name": "coverage",
+      "description": "Unit tests only: coverage measures the C++ code, not the lint scripts",
       "configurePreset": "coverage",
       "output": {
         "outputOnFailure": true,
         "verbosity": "default"
+      },
+      "filter": {
+        "exclude": {
+          "label": "lint"
+        }
       },
       "execution": {
         "timeout": 30

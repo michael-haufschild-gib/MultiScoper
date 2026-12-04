@@ -1,0 +1,27 @@
+name: Save build cache
+description: >-
+  Saves the caches ./.github/actions/build-cache restored. Run it as the job's
+  last step with `if: ${{ !cancelled() }}`, so a failed build still leaves a
+  warm compiler cache for the run that fixes it.
+
+runs:
+  using: composite
+  steps:
+    - name: Show ccache statistics
+      if: env.BUILD_CACHE_CCACHE_KEY != ''
+      shell: bash
+      run: ccache --show-stats
+
+    - name: Save the compiler cache
+      if: env.BUILD_CACHE_CCACHE_KEY != ''
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ runner.temp }}/ccache
+        key: ${{ env.BUILD_CACHE_CCACHE_KEY }}
+
+    - name: Save the dependency sources
+      if: env.BUILD_CACHE_CPM_KEY != '' && env.BUILD_CACHE_CPM_HIT != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ runner.temp }}/cpm
+        key: ${{ env.BUILD_CACHE_CPM_KEY }}

@@ -26,6 +26,12 @@ on:
         type: choice
         options: ["false", "true"]
 
+# actions: read lets the baseline step find and download the bench-baseline
+# artifact of an earlier run.
+permissions:
+  contents: read
+  actions: read
+
 jobs:
   benchmarks:
     name: Google Benchmark (Ubuntu 24.04, Release)
@@ -41,16 +47,10 @@ jobs:
       - name: Install Ninja
         run: sudo apt-get update && sudo apt-get install -y ninja-build
 
-      - name: Setup ccache
-        uses: hendrikmuhs/ccache-action@v1.2.26
+      - name: Restore build cache
+        uses: ./.github/actions/build-cache
         with:
-          key: bench-${{ github.ref_name }}
-          restore-keys: |
-            bench-${{ github.ref_name }}
-            bench-main
-            bench-
-          max-size: 1G
-          verbose: 2
+          key: bench
 
       - name: Install JUCE dependencies
         run: |
@@ -129,43 +129,33 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-      # Download the latest main-branch baseline, if one has been captured.
-      # ``continue-on-error: true`` — first-ever run of this workflow on a fork
-      # has no baseline; we log-and-skip instead of failing the build.
-      #
-      # upload-artifact@v4 with a single-file ``path`` uploads the file at the
-      # zip root (no directory structure preserved), so the download lands a
-      # ``bench.json`` at whatever ``path`` we specify here. We route it to a
-      # dedicated ``baseline/`` directory so it doesn't collide with the
-      # current run's ``build/bench/bench.json``.
+      # Download the newest unexpired bench-baseline artifact from a main-branch
+      # run, if one has been captured; with none (a fresh repository or fork, or
+      # an expired baseline) the comparison is skipped. upload-artifact stores a
+      # single-file ``path`` at the archive root, so the download lands as
+      # baseline/bench.json, apart from this run's build/bench/bench.json.
       - name: Download baseline (latest main)
-        id: baseline
-        uses: dawidd6/action-download-artifact@v28
-        continue-on-error: true
-        with:
-          name: bench-baseline
-          branch: main
-          workflow: benchmarks.yml
-          path: baseline
-          if_no_artifact_found: warn
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=bench-baseline&per_page=100" \
+            --jq '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == "main")][0].workflow_run.id // empty')"
+          if [ -z "$run_id" ]; then
+            echo "::notice::No bench-baseline artifact from main; skipping the regression comparison."
+            exit 0
+          fi
+          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name bench-baseline --dir baseline
 
       # scipy is used by scripts/bench_compare.py for the Mann-Whitney U test;
       # when available it auto-selects the exact method for small samples.
       # The pure-Python fallback in the script also has an exact path but is
       # slower, so we install scipy on CI for both correctness and speed.
-      #
-      # ``steps.baseline.outcome == 'success'`` is not sufficient on its own:
-      # dawidd6/action-download-artifact with ``if_no_artifact_found: warn``
-      # reports a successful step outcome even when no baseline artifact was
-      # produced (cold-start repos, fresh forks). Additionally gate on the
-      # actual file being present so the compare step doesn't try to run
-      # against a nonexistent baseline path.
       - name: Install scipy (for bench_compare)
-        if: steps.baseline.outcome == 'success' && hashFiles('baseline/bench.json') != ''
+        if: hashFiles('baseline/bench.json') != ''
         run: python3 -m pip install --user scipy
 
       - name: Compare against baseline
-        if: steps.baseline.outcome == 'success' && hashFiles('baseline/bench.json') != ''
+        if: hashFiles('baseline/bench.json') != ''
         run: |
           ls -la baseline/bench.json build/bench/bench.json 2>/dev/null || true
           python3 scripts/bench_compare.py \
@@ -174,3 +164,7 @@ jobs:
             --metric cpu_time \
             --alpha 0.05 \
             --tolerance 0.10
+
+      - name: Save build cache
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/build-cache-save

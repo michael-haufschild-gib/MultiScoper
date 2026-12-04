@@ -142,7 +142,8 @@ Activation path:
    This captures 50 reps, uploads the result as the `bench-baseline`
    artifact, and sets the 90-day retention clock.
 2. From the next PR onward, every run of `benchmarks.yml` downloads
-   `bench-baseline` (via `dawidd6/action-download-artifact`) and runs
+   the newest unexpired `bench-baseline` from a main-branch run (`gh api` +
+   `gh run download`) and runs
    `scripts/bench_compare.py`. If no baseline exists, the comparison step is
    skipped — the workflow degrades gracefully to the pre-gate behavior.
 3. Refresh the baseline after intentional performance changes land on main

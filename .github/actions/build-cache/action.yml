@@ -1,0 +1,74 @@
+name: Restore build cache
+description: >-
+  Installs ccache and restores two caches: ccache's compiler cache and CPM's
+  dependency sources (JUCE and the other pinned packages). CMakeLists.txt
+  picks ccache up from PATH and cmake/CPM.cmake reads CPM_SOURCE_CACHE.
+  Pair it with ./.github/actions/build-cache-save at the end of the job, which
+  saves even when the build failed, so the next run starts warm.
+
+inputs:
+  key:
+    description: The job's cache namespace (one per OS, toolchain and build type)
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install ccache (Linux)
+      if: runner.os == 'Linux'
+      shell: bash
+      run: sudo apt-get update && sudo apt-get install -y ccache
+
+    - name: Install ccache (macOS)
+      if: runner.os == 'macOS'
+      shell: bash
+      run: brew install ccache
+
+    - name: Install ccache (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: choco install ccache -y --no-progress
+
+    - name: Set the cache locations and keys
+      shell: bash
+      env:
+        CACHE_KEY: ${{ inputs.key }}
+        # The files that declare CPMAddPackage pins.
+        DEPS_HASH: ${{ hashFiles('CMakeLists.txt', 'cmake/Tests.cmake', 'cmake/CPM.cmake', 'benchmarks/CMakeLists.txt') }}
+      run: |
+        # Forward slashes on Windows: CPM and CMake read these as CMake paths.
+        temp_dir="$RUNNER_TEMP"
+        if [ "$RUNNER_OS" = "Windows" ]; then temp_dir="$(cygpath -m "$RUNNER_TEMP")"; fi
+        {
+          echo "CCACHE_DIR=$temp_dir/ccache"
+          echo "CCACHE_MAXSIZE=1G"
+          echo "CPM_SOURCE_CACHE=$temp_dir/cpm"
+          echo "BUILD_CACHE_CCACHE_KEY=ccache-$CACHE_KEY-$GITHUB_REF_NAME-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          echo "BUILD_CACHE_CPM_KEY=cpm-$CACHE_KEY-$DEPS_HASH"
+        } >> "$GITHUB_ENV"
+
+    - name: Restore the dependency sources
+      id: cpm
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ runner.temp }}/cpm
+        key: ${{ env.BUILD_CACHE_CPM_KEY }}
+        restore-keys: cpm-${{ inputs.key }}-
+
+    - name: Restore the compiler cache
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ runner.temp }}/ccache
+        key: ${{ env.BUILD_CACHE_CCACHE_KEY }}
+        restore-keys: |
+          ccache-${{ inputs.key }}-${{ github.ref_name }}-
+          ccache-${{ inputs.key }}-main-
+
+    - name: Start counting cache hits
+      shell: bash
+      env:
+        CPM_HIT: ${{ steps.cpm.outputs.cache-hit }}
+      run: |
+        # An exact hit means the dependency sources are already saved under this key.
+        echo "BUILD_CACHE_CPM_HIT=$CPM_HIT" >> "$GITHUB_ENV"
+        ccache --zero-stats

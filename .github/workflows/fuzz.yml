@@ -1,5 +1,8 @@
 name: Fuzz
 
+permissions:
+  contents: read
+
 on:
   schedule:
     # Nightly at 02:00 UTC.
@@ -24,16 +27,10 @@ jobs:
       - name: Install Ninja
         run: sudo apt-get update && sudo apt-get install -y ninja-build
 
-      - name: Setup ccache
-        uses: hendrikmuhs/ccache-action@v1.2.26
+      - name: Restore build cache
+        uses: ./.github/actions/build-cache
         with:
-          key: fuzz-${{ github.ref_name }}
-          restore-keys: |
-            fuzz-${{ github.ref_name }}
-            fuzz-main
-            fuzz-
-          max-size: 1G
-          verbose: 2
+          key: fuzz
 
       # Same pattern as the rtsan job in build_and_test.yml: mainline LLVM
       # via apt.llvm.org, pinned to the project's LLVM major (ADR-006: the
@@ -115,6 +112,10 @@ jobs:
             -max_total_time=300 \
             -print_final_stats=1 \
             -artifact_prefix=artifacts/test_server_state/fuzz-
+
+      - name: Save build cache
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/build-cache-save
 
       - name: Upload crash artifacts
         if: failure()
