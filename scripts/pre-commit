@@ -13,6 +13,8 @@ GREEN='\033[0;32m'
 NC='\033[0m'
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
+# Whole-tree lints run with the arguments ctest and CI use (scripts/lint_suite.py).
+LINT_SUITE="$REPO_ROOT/scripts/lint_suite.py"
 FAILED=0
 
 # Collect staged C/C++ files
@@ -85,14 +87,10 @@ fi
 # ─── 2. Size lint ───
 if [ -n "$STAGED_CPP" ]; then
     echo -n "  size-lint... "
-    if require_tool "python3" "install python3" && require_script "$REPO_ROOT/scripts/size_lint.py"; then
+    if require_tool "python3" "install python3" && require_script "$LINT_SUITE"; then
         STAGED_FILE_LIST=$(mktemp)
         echo "$STAGED_CPP" > "$STAGED_FILE_LIST"
-        SIZE_OUTPUT=$(python3 "$REPO_ROOT/scripts/size_lint.py" \
-            --root "$REPO_ROOT" \
-            --paths include src tests test_harness \
-            --max-file-lines 500 \
-            --max-function-lines 75 2>&1 || true)
+        SIZE_OUTPUT=$(python3 "$LINT_SUITE" --only SizeLimitsLint 2>&1 || true)
         STAGED_VIOLATIONS=$(echo "$SIZE_OUTPUT" | grep -F -f "$STAGED_FILE_LIST" || true)
         rm -f "$STAGED_FILE_LIST"
         if [ -n "$STAGED_VIOLATIONS" ]; then
@@ -181,10 +179,9 @@ fi
 # ─── 4. Source registry lint ───
 if [ -n "$STAGED_CPP" ]; then
     echo -n "  source-registry... "
-    if require_tool "python3" "install python3" && require_script "$REPO_ROOT/scripts/source_registry_lint.py"; then
+    if require_tool "python3" "install python3" && require_script "$LINT_SUITE"; then
         SR_EXIT=0
-        SR_OUTPUT=$(python3 "$REPO_ROOT/scripts/source_registry_lint.py" \
-            --root "$REPO_ROOT" 2>&1) || SR_EXIT=$?
+        SR_OUTPUT=$(python3 "$LINT_SUITE" --only SourceRegistryLint 2>&1) || SR_EXIT=$?
         if [ $SR_EXIT -ne 0 ]; then
             echo -e "${RED}FAILED${NC}"
             echo "$SR_OUTPUT" | grep -E "(Orphan|Stale|Duplicate|FAILED)" | head -20
@@ -198,11 +195,9 @@ fi
 # ─── 5. TODO lint ───
 if [ -n "$STAGED_CPP" ]; then
     echo -n "  todo-lint... "
-    if require_tool "python3" "install python3" && require_script "$REPO_ROOT/scripts/todo_lint.py"; then
+    if require_tool "python3" "install python3" && require_script "$LINT_SUITE"; then
         TODO_EXIT=0
-        TODO_OUTPUT=$(python3 "$REPO_ROOT/scripts/todo_lint.py" \
-            --root "$REPO_ROOT" \
-            --paths include src 2>&1) || TODO_EXIT=$?
+        TODO_OUTPUT=$(python3 "$LINT_SUITE" --only TodoLint 2>&1) || TODO_EXIT=$?
         if [ $TODO_EXIT -ne 0 ]; then
             echo -e "${RED}FAILED${NC}"
             echo "$TODO_OUTPUT" | grep -E "(ERROR|FAILED|\[)" | head -20
@@ -216,11 +211,9 @@ fi
 # ─── 6. Architecture lint ───
 if [ -n "$STAGED_CPP" ]; then
     echo -n "  architecture... "
-    if require_tool "python3" "install python3" && require_script "$REPO_ROOT/scripts/architecture_lint.py"; then
+    if require_tool "python3" "install python3" && require_script "$LINT_SUITE"; then
         ARCH_EXIT=0
-        ARCH_OUTPUT=$(python3 "$REPO_ROOT/scripts/architecture_lint.py" \
-            --root "$REPO_ROOT" \
-            --paths include src 2>&1) || ARCH_EXIT=$?
+        ARCH_OUTPUT=$(python3 "$LINT_SUITE" --only ArchitectureLint 2>&1) || ARCH_EXIT=$?
         if [ $ARCH_EXIT -ne 0 ]; then
             echo -e "${RED}FAILED${NC}"
             echo "$ARCH_OUTPUT" | grep -E "(must not|FAILED)" | head -20
@@ -234,13 +227,9 @@ fi
 # ─── 7. Comment lint ───
 if [ -n "$STAGED_CPP" ]; then
     echo -n "  comment-lint... "
-    if require_tool "python3" "install python3" && require_script "$REPO_ROOT/scripts/comment_lint.py"; then
+    if require_tool "python3" "install python3" && require_script "$LINT_SUITE"; then
         CL_EXIT=0
-        CL_OUTPUT=$(python3 "$REPO_ROOT/scripts/comment_lint.py" \
-            --root "$REPO_ROOT" \
-            --paths include src tests test_harness \
-            --doc-paths include \
-            --max-violations 0 2>&1) || CL_EXIT=$?
+        CL_OUTPUT=$(python3 "$LINT_SUITE" --only CommentLint 2>&1) || CL_EXIT=$?
         if [ $CL_EXIT -ne 0 ]; then
             echo -e "${RED}FAILED${NC}"
             echo "$CL_OUTPUT" | grep -E "(ERROR|FAILED|violation)" | head -20
@@ -254,11 +243,9 @@ fi
 # ─── 8. Forbidden-patterns lint (ADR-019 + past-bug ratchets) ───
 if [ -n "$STAGED_CPP" ]; then
     echo -n "  forbidden-patterns... "
-    if require_tool "python3" "install python3" && require_script "$REPO_ROOT/scripts/forbidden_patterns_lint.py"; then
+    if require_tool "python3" "install python3" && require_script "$LINT_SUITE"; then
         FP_EXIT=0
-        FP_OUTPUT=$(python3 "$REPO_ROOT/scripts/forbidden_patterns_lint.py" \
-            --root "$REPO_ROOT" \
-            --paths include src 2>&1) || FP_EXIT=$?
+        FP_OUTPUT=$(python3 "$LINT_SUITE" --only ForbiddenPatternsLint 2>&1) || FP_EXIT=$?
         if [ $FP_EXIT -ne 0 ]; then
             echo -e "${RED}FAILED${NC}"
             echo "$FP_OUTPUT" | grep -E "(FAILED|forbidden|offenders)" | head -20
@@ -274,14 +261,28 @@ fi
 STAGED_HARNESS=$(echo "$STAGED_CPP" | grep -E '^test_harness/' || true)
 if [ -n "$STAGED_HARNESS" ]; then
     echo -n "  harness-mt-capture... "
-    if require_tool "python3" "install python3" && require_script "$REPO_ROOT/scripts/harness_mt_capture_lint.py"; then
+    if require_tool "python3" "install python3" && require_script "$LINT_SUITE"; then
         HM_EXIT=0
-        HM_OUTPUT=$(python3 "$REPO_ROOT/scripts/harness_mt_capture_lint.py" \
-            --root "$REPO_ROOT" \
-            --paths test_harness/src test_harness/include 2>&1) || HM_EXIT=$?
+        HM_OUTPUT=$(python3 "$LINT_SUITE" --only HarnessMtCaptureLint 2>&1) || HM_EXIT=$?
         if [ $HM_EXIT -ne 0 ]; then
             echo -e "${RED}FAILED${NC}"
             echo "$HM_OUTPUT" | grep -E "(FAILED|violation|offenders)" | head -20
+            FAILED=1
+        else
+            echo -e "${GREEN}OK${NC}"
+        fi
+    fi
+fi
+
+# ─── 9b. ODR lint (one definition per class or inline function name across files) ───
+if [ -n "$STAGED_CPP" ]; then
+    echo -n "  odr... "
+    if require_tool "python3" "install python3" && require_script "$LINT_SUITE"; then
+        ODR_EXIT=0
+        ODR_OUTPUT=$(python3 "$LINT_SUITE" --only OdrLint 2>&1) || ODR_EXIT=$?
+        if [ $ODR_EXIT -ne 0 ]; then
+            echo -e "${RED}FAILED${NC}"
+            echo "$ODR_OUTPUT" | grep -vE "^===" | head -20
             FAILED=1
         else
             echo -e "${GREEN}OK${NC}"

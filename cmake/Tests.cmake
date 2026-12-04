@@ -333,110 +333,22 @@ gtest_discover_tests(MultiScoperTests
 # Lint Test Targets
 # ============================================================================
 
-if(MULTISCOPER_ENABLE_SIZE_LIMIT_LINT)
-    add_test(NAME SizeLimitsLint
-        COMMAND ${Python3_EXECUTABLE} ${MULTISCOPER_SIZE_LINT_SCRIPT}
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-            --paths include src tests test_harness
-            --max-file-lines ${MULTISCOPER_MAX_FILE_LINES}
-            --max-function-lines ${MULTISCOPER_MAX_FUNCTION_LINES}
+# One test per lint in scripts/lint_suite.py, which holds each lint and its
+# arguments; the lint target and CI's lint job run the same file.
+if(MULTISCOPER_ENABLE_LINT)
+    set(MULTISCOPER_LINT_SUITE ${CMAKE_CURRENT_SOURCE_DIR}/scripts/lint_suite.py)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${MULTISCOPER_LINT_SUITE})
+    execute_process(
+        COMMAND ${Python3_EXECUTABLE} ${MULTISCOPER_LINT_SUITE} --list
+        OUTPUT_VARIABLE MULTISCOPER_LINTS
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        COMMAND_ERROR_IS_FATAL ANY
     )
-    set_tests_properties(SizeLimitsLint PROPERTIES LABELS "lint")
-endif()
-
-if(MULTISCOPER_ENABLE_TEST_QUALITY_LINT)
-    add_test(NAME TestQualityLint
-        COMMAND ${Python3_EXECUTABLE} ${MULTISCOPER_TEST_QUALITY_LINT_SCRIPT}
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-            --paths tests
-            --min-assertions ${MULTISCOPER_MIN_ASSERTIONS_PER_TEST}
-    )
-    set_tests_properties(TestQualityLint PROPERTIES LABELS "lint")
-endif()
-
-if(MULTISCOPER_ENABLE_SOURCE_REGISTRY_LINT)
-    add_test(NAME SourceRegistryLint
-        COMMAND ${Python3_EXECUTABLE} ${MULTISCOPER_SOURCE_REGISTRY_LINT_SCRIPT}
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(SourceRegistryLint PROPERTIES LABELS "lint")
-endif()
-
-if(MULTISCOPER_ENABLE_TODO_LINT)
-    add_test(NAME TodoLint
-        COMMAND ${Python3_EXECUTABLE} ${MULTISCOPER_TODO_LINT_SCRIPT}
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-            --paths include src
-    )
-    set_tests_properties(TodoLint PROPERTIES LABELS "lint")
-endif()
-
-if(MULTISCOPER_ENABLE_ARCHITECTURE_LINT)
-    add_test(NAME ArchitectureLint
-        COMMAND ${Python3_EXECUTABLE} ${MULTISCOPER_ARCHITECTURE_LINT_SCRIPT}
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-            --paths include src
-    )
-    set_tests_properties(ArchitectureLint PROPERTIES LABELS "lint")
-endif()
-
-if(MULTISCOPER_ENABLE_COMMENT_LINT)
-    add_test(NAME CommentLint
-        COMMAND ${Python3_EXECUTABLE} ${MULTISCOPER_COMMENT_LINT_SCRIPT}
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-            --paths include src tests test_harness
-            --doc-paths include
-            --max-violations 0
-    )
-    set_tests_properties(CommentLint PROPERTIES LABELS "lint")
-endif()
-
-if(MULTISCOPER_ENABLE_FORBIDDEN_PATTERNS_LINT)
-    add_test(NAME ForbiddenPatternsLint
-        COMMAND ${Python3_EXECUTABLE} ${MULTISCOPER_FORBIDDEN_PATTERNS_LINT_SCRIPT}
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-            --paths include src
-    )
-    set_tests_properties(ForbiddenPatternsLint PROPERTIES LABELS "lint")
-endif()
-
-if(MULTISCOPER_ENABLE_HARNESS_MT_CAPTURE_LINT)
-    add_test(NAME HarnessMtCaptureLint
-        COMMAND ${Python3_EXECUTABLE} ${MULTISCOPER_HARNESS_MT_CAPTURE_LINT_SCRIPT}
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-            --paths test_harness/src test_harness/include
-    )
-    set_tests_properties(HarnessMtCaptureLint PROPERTIES LABELS "lint")
-endif()
-
-# clang-format check — matches the CI format gate so local ctest surfaces
-# formatting drift before it reaches CI. Skips with a helpful message if
-# clang-format is not on PATH.
-if(MULTISCOPER_ENABLE_FORMAT_LINT)
-    add_test(NAME FormatLint
-        COMMAND ${Python3_EXECUTABLE} ${MULTISCOPER_FORMAT_LINT_SCRIPT}
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-            --paths include src tests test_harness
-    )
-    set_tests_properties(FormatLint PROPERTIES LABELS "lint")
-endif()
-
-# e2e test quality: no skip/xfail, no unexplained sleeps (scripts/e2e_test_lint.py).
-if(MULTISCOPER_ENABLE_PYTHON_LINT)
-    add_test(NAME E2ETestLint
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/e2e_test_lint.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(E2ETestLint PROPERTIES LABELS "lint")
-endif()
-
-# docs/test-element-ids.md: every documented ID is one the code registers (scripts/element_id_doc_lint.py).
-if(MULTISCOPER_ENABLE_PYTHON_LINT)
-    add_test(NAME ElementIdDocLint
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/element_id_doc_lint.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(ElementIdDocLint PROPERTIES LABELS "lint")
+    string(REGEX REPLACE "[\r\n]+" ";" MULTISCOPER_LINTS "${MULTISCOPER_LINTS}")
+    foreach(lint IN LISTS MULTISCOPER_LINTS)
+        add_test(NAME ${lint} COMMAND ${Python3_EXECUTABLE} ${MULTISCOPER_LINT_SUITE} --only ${lint})
+        set_tests_properties(${lint} PROPERTIES LABELS "lint")
+    endforeach()
 endif()
 
 # Ruff — Python lint and formatting, both errors (see ruff.toml for the pin).
@@ -467,15 +379,4 @@ if(MULTISCOPER_ENABLE_CLANG_TIDY_LINT)
             --jobs 2
     )
     set_tests_properties(ClangTidyLint PROPERTIES LABELS "lint;slow" TIMEOUT 3600)
-endif()
-
-# Unit tests for the lint scripts themselves. These seed a synthetic source
-# tree and assert the scripts' exit codes and reports — so regressions of
-# the lint SCRIPTS are caught even if the real repo happens to stay clean.
-if(MULTISCOPER_ENABLE_FORBIDDEN_PATTERNS_LINT OR MULTISCOPER_ENABLE_HARNESS_MT_CAPTURE_LINT)
-    add_test(NAME LintScriptsUnitTests
-        COMMAND ${Python3_EXECUTABLE} -m unittest discover
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/lint
-    )
-    set_tests_properties(LintScriptsUnitTests PROPERTIES LABELS "lint")
 endif()

@@ -50,9 +50,6 @@ jobs:
           ruff check .
           ruff format --check .
 
-      - name: E2E test quality lint (no skip/xfail, no unexplained sleeps)
-        run: python3 scripts/e2e_test_lint.py --root .
-
       - name: Install clang-format
         # The LLVM major the format and tidy gates are pinned to (scripts/clang_tidy_lint.py
         # LLVM_MAJOR); Ubuntu's own clang-format is an older major that formats differently.
@@ -60,47 +57,10 @@ jobs:
           llvm_major="$(cd scripts && python3 -c 'import clang_tidy_lint; print(clang_tidy_lint.LLVM_MAJOR)')"
           pip install "clang-format==${llvm_major}.*"
 
-      - name: clang-format check
-        # Delegates to scripts/format_lint.py so local `ctest --preset dev`
-        # (FormatLint) and CI enforce the identical file set / flag set.
-        run: |
-          python3 scripts/format_lint.py \
-            --root . \
-            --paths include src tests test_harness
-
-      - name: Size lint (max file/function lines)
-        run: |
-          python3 scripts/size_lint.py \
-            --root . \
-            --paths include src tests test_harness \
-            --max-file-lines 500 \
-            --max-function-lines 75
-
-      - name: Test quality lint (shallow test detection)
-        run: |
-          python3 scripts/test_quality_lint.py \
-            --root . \
-            --paths tests \
-            --min-assertions 1
-
-      - name: Source registry lint (orphan/missing files)
-        run: python3 scripts/source_registry_lint.py --root .
-
-      - name: TODO lint (placeholder detection)
-        run: python3 scripts/todo_lint.py --root . --paths include src
-
-      - name: Architecture lint (dependency boundaries)
-        run: python3 scripts/architecture_lint.py --root . --paths include src
-
-      - name: Comment lint (empty comments, missing doc comments)
-        run: |
-          python3 scripts/comment_lint.py \
-            --root . \
-            --paths include src tests test_harness \
-            --doc-paths include
-
-      - name: Forbidden-patterns lint (ADR-019 + past-bug ratchets)
-        run: python3 scripts/forbidden_patterns_lint.py --root . --paths include src
+      - name: Lint suite
+        # Every whole-tree lint, with the arguments ctest and the lint target use
+        # (scripts/lint_suite.py); clang-tidy runs in the macOS build job.
+        run: python3 scripts/lint_suite.py
 
   build:
     name: ${{ matrix.name }}

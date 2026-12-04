@@ -15,13 +15,13 @@ Accepted
 
 `BEHAVIORAL_INDICATORS` (lines 89–99) list patterns that mean a test is legitimately exercising behavior even with a single assertion: `EXPECT_DEATH`, `EXPECT_THROW`, `EXPECT_ANY_THROW`, `EXPECT_THAT`, `.processBlock(`, `.process(`, `.paint(`, `.resized(`.
 
-`MULTISCOPER_MIN_ASSERTIONS_PER_TEST` is currently `1` (`CMakeLists.txt:99`).
+The minimum (`--min-assertions` in the `TestQualityLint` entry of `scripts/lint_suite.py`) is currently `1`.
 
 An earlier audit recommendation proposed raising this to `2` on the grounds that it would catch shallow tests. That recommendation is now withdrawn.
 
 ## Decision
 
-`MULTISCOPER_MIN_ASSERTIONS_PER_TEST` remains at `1`. The primary defense against shallow tests is the combination of:
+The minimum stays at `1`. The primary defense against shallow tests is the combination of:
 
 - the existence-only check (rule 2),
 - the tautology check (rule 3),

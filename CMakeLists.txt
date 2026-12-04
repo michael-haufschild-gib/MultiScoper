@@ -94,98 +94,25 @@ if(MULTISCOPER_ENABLE_CLANG_TIDY)
     endif()
 endif()
 
-# Option for source-size linting (prevents god files/functions)
-option(MULTISCOPER_ENABLE_SIZE_LIMIT_LINT "Enable max file/function line lint checks" ON)
-set(MULTISCOPER_MAX_FILE_LINES "500" CACHE STRING "Maximum allowed lines per C/C++ file")
-set(MULTISCOPER_MAX_FUNCTION_LINES "75" CACHE STRING "Maximum allowed lines per C/C++ function")
-set(MULTISCOPER_SIZE_LINT_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/scripts/size_lint.py")
+# Lint suite (scripts/lint_suite.py): every whole-tree lint and its arguments.
+# ctest runs each as a test labelled "lint", the lint target runs them all and
+# CI's lint job runs the same file.
+option(MULTISCOPER_ENABLE_LINT "Register the lint suite as ctest tests and in the lint target" ON)
 
-# Option for test quality linting (prevents shallow/vibecoded tests)
-option(MULTISCOPER_ENABLE_TEST_QUALITY_LINT "Enable shallow test detection lint checks" ON)
-set(MULTISCOPER_MIN_ASSERTIONS_PER_TEST "1" CACHE STRING "Minimum assertions per test function")
-set(MULTISCOPER_TEST_QUALITY_LINT_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_quality_lint.py")
-
-# Option for source registry linting (prevents orphan/missing files in Sources.cmake)
-option(MULTISCOPER_ENABLE_SOURCE_REGISTRY_LINT "Enable source file registration lint checks" ON)
-set(MULTISCOPER_SOURCE_REGISTRY_LINT_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/scripts/source_registry_lint.py")
-
-# Option for TODO/placeholder linting (prevents deferred work markers)
-option(MULTISCOPER_ENABLE_TODO_LINT "Enable TODO/FIXME/placeholder detection" ON)
-set(MULTISCOPER_TODO_LINT_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/scripts/todo_lint.py")
-
-# Option for architecture boundary linting (prevents layer violations)
-option(MULTISCOPER_ENABLE_ARCHITECTURE_LINT "Enable include dependency boundary checks" ON)
-set(MULTISCOPER_ARCHITECTURE_LINT_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/scripts/architecture_lint.py")
-
-# Option for comment quality linting (prevents empty comments, enforces doc comments on public API)
-option(MULTISCOPER_ENABLE_COMMENT_LINT "Enable comment quality lint checks" ON)
-set(MULTISCOPER_COMMENT_LINT_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/scripts/comment_lint.py")
-
-# Option for forbidden-patterns linting (ratchets against past bug reintroductions)
-option(MULTISCOPER_ENABLE_FORBIDDEN_PATTERNS_LINT "Enable forbidden-patterns lint checks" ON)
-set(MULTISCOPER_FORBIDDEN_PATTERNS_LINT_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/scripts/forbidden_patterns_lint.py")
-
-# Option for harness MT-dispatch capture linting (ADR-016: lambdas passed to
-# runOnTrackSync / runOnMessageThreadBlocking must own their payload via
-# shared_ptr captures, not reference captures).
-option(MULTISCOPER_ENABLE_HARNESS_MT_CAPTURE_LINT "Enable harness MT-dispatch capture lint (ADR-016)" ON)
-set(MULTISCOPER_HARNESS_MT_CAPTURE_LINT_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/scripts/harness_mt_capture_lint.py")
-
-# Option for clang-format linting (matches CI's clang-format --Werror step).
-# Local ctest catches formatting drift before CI does.
-option(MULTISCOPER_ENABLE_FORMAT_LINT "Enable clang-format lint check" ON)
-set(MULTISCOPER_FORMAT_LINT_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/scripts/format_lint.py")
-
-# Option for clang-tidy linting via ctest (matches CI's "Run clang-tidy" step).
-# Disabled by default because clang-tidy runs are slow (~1 min on a typical
-# dev box) — enable locally before pushing or in CI.
+# clang-tidy via ctest (CI runs it in the macOS build job). Off by default: every
+# translation unit is parsed again.
 option(MULTISCOPER_ENABLE_CLANG_TIDY_LINT "Enable clang-tidy lint CTest" OFF)
-
-# Option for Ruff (Python lint + format) via ctest; matches CI's Ruff step.
-option(MULTISCOPER_ENABLE_PYTHON_LINT "Enable Ruff Python lint and format CTests" ON)
 set(MULTISCOPER_CLANG_TIDY_LINT_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/scripts/clang_tidy_lint.py")
 
-if(MULTISCOPER_ENABLE_SIZE_LIMIT_LINT OR MULTISCOPER_ENABLE_TEST_QUALITY_LINT
-   OR MULTISCOPER_ENABLE_SOURCE_REGISTRY_LINT OR MULTISCOPER_ENABLE_TODO_LINT
-   OR MULTISCOPER_ENABLE_ARCHITECTURE_LINT OR MULTISCOPER_ENABLE_COMMENT_LINT
-   OR MULTISCOPER_ENABLE_FORBIDDEN_PATTERNS_LINT
-   OR MULTISCOPER_ENABLE_HARNESS_MT_CAPTURE_LINT
-   OR MULTISCOPER_ENABLE_FORMAT_LINT
-   OR MULTISCOPER_ENABLE_CLANG_TIDY_LINT)
+# Ruff (Python lint + format) via ctest; matches CI's Ruff step.
+option(MULTISCOPER_ENABLE_PYTHON_LINT "Enable Ruff Python lint and format CTests" ON)
+
+if(MULTISCOPER_ENABLE_LINT OR MULTISCOPER_ENABLE_CLANG_TIDY_LINT)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
 endif()
 
-if(MULTISCOPER_ENABLE_SIZE_LIMIT_LINT)
-    if(NOT EXISTS "${MULTISCOPER_SIZE_LINT_SCRIPT}")
-        message(FATAL_ERROR "MULTISCOPER_ENABLE_SIZE_LIMIT_LINT is ON but lint script was not found: ${MULTISCOPER_SIZE_LINT_SCRIPT}")
-    endif()
-endif()
-
-if(MULTISCOPER_ENABLE_TEST_QUALITY_LINT)
-    if(NOT EXISTS "${MULTISCOPER_TEST_QUALITY_LINT_SCRIPT}")
-        message(FATAL_ERROR "MULTISCOPER_ENABLE_TEST_QUALITY_LINT is ON but lint script was not found: ${MULTISCOPER_TEST_QUALITY_LINT_SCRIPT}")
-    endif()
-endif()
-
-if(MULTISCOPER_ENABLE_FORBIDDEN_PATTERNS_LINT)
-    if(NOT EXISTS "${MULTISCOPER_FORBIDDEN_PATTERNS_LINT_SCRIPT}")
-        message(FATAL_ERROR "MULTISCOPER_ENABLE_FORBIDDEN_PATTERNS_LINT is ON but lint script was not found: ${MULTISCOPER_FORBIDDEN_PATTERNS_LINT_SCRIPT}")
-    endif()
-endif()
-
-if(MULTISCOPER_ENABLE_HARNESS_MT_CAPTURE_LINT)
-    if(NOT EXISTS "${MULTISCOPER_HARNESS_MT_CAPTURE_LINT_SCRIPT}")
-        message(FATAL_ERROR "MULTISCOPER_ENABLE_HARNESS_MT_CAPTURE_LINT is ON but lint script was not found: ${MULTISCOPER_HARNESS_MT_CAPTURE_LINT_SCRIPT}")
-    endif()
-endif()
-
-if(MULTISCOPER_ENABLE_FORMAT_LINT)
-    if(NOT EXISTS "${MULTISCOPER_FORMAT_LINT_SCRIPT}")
-        message(FATAL_ERROR "MULTISCOPER_ENABLE_FORMAT_LINT is ON but lint script was not found: ${MULTISCOPER_FORMAT_LINT_SCRIPT}")
-    endif()
-    # clang-format is optional at configure time — the test is gated at
-    # runtime with a helpful message. Check availability to let users
-    # know up front that the test will skip if the tool is missing.
+if(MULTISCOPER_ENABLE_LINT)
+    # FormatLint needs clang-format of the pinned LLVM major; say so up front.
     find_program(CLANG_FORMAT_EXECUTABLE clang-format)
     if(NOT CLANG_FORMAT_EXECUTABLE)
         message(STATUS "clang-format not found on PATH — FormatLint will report FAILED at ctest time. Install LLVM 23's (the pinned major, scripts/clang_tidy_lint.py LLVM_MAJOR): brew install clang-format (macOS) / pip install 'clang-format==23.*'")
@@ -210,12 +137,6 @@ if(MULTISCOPER_ENABLE_PYTHON_LINT)
     else()
         message(STATUS "Neither uvx nor ruff found — PythonLint will FAIL at ctest time. Install: brew install uv, or pip install ruff==${MULTISCOPER_RUFF_VERSION}")
         set(MULTISCOPER_RUFF_COMMAND ruff)
-    endif()
-endif()
-
-if(MULTISCOPER_ENABLE_CLANG_TIDY_LINT)
-    if(NOT EXISTS "${MULTISCOPER_CLANG_TIDY_LINT_SCRIPT}")
-        message(FATAL_ERROR "MULTISCOPER_ENABLE_CLANG_TIDY_LINT is ON but lint script was not found: ${MULTISCOPER_CLANG_TIDY_LINT_SCRIPT}")
     endif()
 endif()
 
@@ -432,196 +353,29 @@ if(MULTISCOPER_CLANG_TIDY_CMD)
     endforeach()
 endif()
 
-# Repo-wide source size linting target
-if(MULTISCOPER_ENABLE_SIZE_LIMIT_LINT)
-    add_custom_target(size_lint
-        COMMAND ${Python3_EXECUTABLE} ${MULTISCOPER_SIZE_LINT_SCRIPT}
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-            --paths include src tests test_harness
-            --max-file-lines ${MULTISCOPER_MAX_FILE_LINES}
-            --max-function-lines ${MULTISCOPER_MAX_FUNCTION_LINES}
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-        COMMENT "Running source size lint checks"
-        VERBATIM
-    )
-endif()
-
-# Repo-wide test quality linting target
-if(MULTISCOPER_ENABLE_TEST_QUALITY_LINT)
-    add_custom_target(test_quality_lint
-        COMMAND ${Python3_EXECUTABLE} ${MULTISCOPER_TEST_QUALITY_LINT_SCRIPT}
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-            --paths tests
-            --min-assertions ${MULTISCOPER_MIN_ASSERTIONS_PER_TEST}
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-        COMMENT "Running test quality lint checks"
-        VERBATIM
-    )
-endif()
-
-# Repo-wide source registry linting target
-if(MULTISCOPER_ENABLE_SOURCE_REGISTRY_LINT)
-    add_custom_target(source_registry_lint
-        COMMAND ${Python3_EXECUTABLE} ${MULTISCOPER_SOURCE_REGISTRY_LINT_SCRIPT}
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-        COMMENT "Running source registry lint checks"
-        VERBATIM
-    )
-endif()
-
-# Repo-wide TODO/placeholder linting target
-if(MULTISCOPER_ENABLE_TODO_LINT)
-    add_custom_target(todo_lint
-        COMMAND ${Python3_EXECUTABLE} ${MULTISCOPER_TODO_LINT_SCRIPT}
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-            --paths include src
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-        COMMENT "Running TODO/placeholder lint checks"
-        VERBATIM
-    )
-endif()
-
-# Repo-wide architecture boundary linting target
-if(MULTISCOPER_ENABLE_ARCHITECTURE_LINT)
-    add_custom_target(architecture_lint
-        COMMAND ${Python3_EXECUTABLE} ${MULTISCOPER_ARCHITECTURE_LINT_SCRIPT}
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-            --paths include src
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-        COMMENT "Running architecture boundary lint checks"
-        VERBATIM
-    )
-endif()
-
-# Repo-wide comment quality linting target
-if(MULTISCOPER_ENABLE_COMMENT_LINT)
-    add_custom_target(comment_lint
-        COMMAND ${Python3_EXECUTABLE} ${MULTISCOPER_COMMENT_LINT_SCRIPT}
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-            --paths include src tests test_harness
-            --doc-paths include
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-        COMMENT "Running comment quality lint checks"
-        VERBATIM
-    )
-endif()
-
-# Repo-wide forbidden-patterns linting target (ratchets past-bug regressions)
-if(MULTISCOPER_ENABLE_FORBIDDEN_PATTERNS_LINT)
-    add_custom_target(forbidden_patterns_lint
-        COMMAND ${Python3_EXECUTABLE} ${MULTISCOPER_FORBIDDEN_PATTERNS_LINT_SCRIPT}
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-            --paths include src
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-        COMMENT "Running forbidden-patterns lint checks"
-        VERBATIM
-    )
-endif()
-
-# Repo-wide harness MT-dispatch capture linting target (ADR 016)
-if(MULTISCOPER_ENABLE_HARNESS_MT_CAPTURE_LINT)
-    add_custom_target(harness_mt_capture_lint
-        COMMAND ${Python3_EXECUTABLE} ${MULTISCOPER_HARNESS_MT_CAPTURE_LINT_SCRIPT}
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-            --paths test_harness/src test_harness/include
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-        COMMENT "Running harness MT-dispatch capture lint checks"
-        VERBATIM
-    )
-endif()
-
-# Repo-wide clang-format linting target (matches CI format gate)
-if(MULTISCOPER_ENABLE_FORMAT_LINT)
-    add_custom_target(format_lint
-        COMMAND ${Python3_EXECUTABLE} ${MULTISCOPER_FORMAT_LINT_SCRIPT}
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-            --paths include src tests test_harness
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-        COMMENT "Running clang-format lint checks"
-        VERBATIM
-    )
-endif()
-
-# Ruff lint + format check over every Python file (scripts, tests, harness tools).
-if(MULTISCOPER_ENABLE_PYTHON_LINT)
-    add_custom_target(python_lint
-        COMMAND ${MULTISCOPER_RUFF_COMMAND} check .
-        COMMAND ${MULTISCOPER_RUFF_COMMAND} format --check .
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/e2e_test_lint.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-        COMMENT "Running Ruff lint and format checks"
-        VERBATIM
-    )
-endif()
-
-# Unit tests for the lint SCRIPTS themselves (seed synthetic trees).
-# Exposed as a convenience target so `cmake --build --target lint_scripts`
-# runs them without going through ctest.
-if(MULTISCOPER_ENABLE_FORBIDDEN_PATTERNS_LINT OR MULTISCOPER_ENABLE_HARNESS_MT_CAPTURE_LINT)
-    add_custom_target(lint_scripts
-        COMMAND ${Python3_EXECUTABLE} -m unittest discover
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tests/lint
-        COMMENT "Running lint-script unit tests"
-        VERBATIM
-    )
-endif()
-
-# Repo-wide clang-tidy lint target (opt-in — slow).
-if(MULTISCOPER_ENABLE_CLANG_TIDY_LINT)
-    add_custom_target(clang_tidy_lint
-        COMMAND ${Python3_EXECUTABLE} ${MULTISCOPER_CLANG_TIDY_LINT_SCRIPT}
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-            --build-dir ${CMAKE_CURRENT_BINARY_DIR}
-            --paths src
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-        COMMENT "Running clang-tidy on project sources"
-        VERBATIM
-    )
-endif()
-
-# Unified lint target — runs all enabled lint checks in one command
+# lint target: the lint suite, Ruff and (when enabled) clang-tidy in one command.
 # Usage: cmake --build --preset dev --target lint
-set(MULTISCOPER_LINT_DEPENDENCIES "")
-if(MULTISCOPER_ENABLE_SIZE_LIMIT_LINT)
-    list(APPEND MULTISCOPER_LINT_DEPENDENCIES size_lint)
-endif()
-if(MULTISCOPER_ENABLE_TEST_QUALITY_LINT)
-    list(APPEND MULTISCOPER_LINT_DEPENDENCIES test_quality_lint)
-endif()
-if(MULTISCOPER_ENABLE_SOURCE_REGISTRY_LINT)
-    list(APPEND MULTISCOPER_LINT_DEPENDENCIES source_registry_lint)
-endif()
-if(MULTISCOPER_ENABLE_TODO_LINT)
-    list(APPEND MULTISCOPER_LINT_DEPENDENCIES todo_lint)
-endif()
-if(MULTISCOPER_ENABLE_ARCHITECTURE_LINT)
-    list(APPEND MULTISCOPER_LINT_DEPENDENCIES architecture_lint)
-endif()
-if(MULTISCOPER_ENABLE_COMMENT_LINT)
-    list(APPEND MULTISCOPER_LINT_DEPENDENCIES comment_lint)
-endif()
-if(MULTISCOPER_ENABLE_FORBIDDEN_PATTERNS_LINT)
-    list(APPEND MULTISCOPER_LINT_DEPENDENCIES forbidden_patterns_lint)
-endif()
-if(MULTISCOPER_ENABLE_HARNESS_MT_CAPTURE_LINT)
-    list(APPEND MULTISCOPER_LINT_DEPENDENCIES harness_mt_capture_lint)
-endif()
-if(MULTISCOPER_ENABLE_FORMAT_LINT)
-    list(APPEND MULTISCOPER_LINT_DEPENDENCIES format_lint)
+set(MULTISCOPER_LINT_COMMANDS "")
+if(MULTISCOPER_ENABLE_LINT)
+    list(APPEND MULTISCOPER_LINT_COMMANDS COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/lint_suite.py)
 endif()
 if(MULTISCOPER_ENABLE_PYTHON_LINT)
-    list(APPEND MULTISCOPER_LINT_DEPENDENCIES python_lint)
+    list(APPEND MULTISCOPER_LINT_COMMANDS
+        COMMAND ${MULTISCOPER_RUFF_COMMAND} check .
+        COMMAND ${MULTISCOPER_RUFF_COMMAND} format --check .)
 endif()
-if(MULTISCOPER_ENABLE_CLANG_TIDY_LINT AND TARGET clang_tidy_lint)
-    list(APPEND MULTISCOPER_LINT_DEPENDENCIES clang_tidy_lint)
+if(MULTISCOPER_ENABLE_CLANG_TIDY_LINT)
+    list(APPEND MULTISCOPER_LINT_COMMANDS
+        COMMAND ${Python3_EXECUTABLE} ${MULTISCOPER_CLANG_TIDY_LINT_SCRIPT}
+            --root ${CMAKE_CURRENT_SOURCE_DIR} --build-dir ${CMAKE_CURRENT_BINARY_DIR} --paths src)
 endif()
-if(TARGET lint_scripts)
-    list(APPEND MULTISCOPER_LINT_DEPENDENCIES lint_scripts)
-endif()
-if(MULTISCOPER_LINT_DEPENDENCIES)
-    add_custom_target(lint DEPENDS ${MULTISCOPER_LINT_DEPENDENCIES})
+if(MULTISCOPER_LINT_COMMANDS)
+    add_custom_target(lint ${MULTISCOPER_LINT_COMMANDS}
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        COMMENT "Running the lint suite"
+        VERBATIM
+        USES_TERMINAL
+    )
 endif()
 
 # Suppress warnings from JUCE third-party dependencies (Harfbuzz, VST3 SDK)

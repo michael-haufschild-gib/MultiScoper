@@ -152,12 +152,13 @@ that passes `[&]` captures into `runOnTrackSync` /
 scripts now enforce this automatically:
 
 - `scripts/forbidden_patterns_lint.py` — catches the broader set of
-  past-bug regressions (gated by `MULTISCOPER_ENABLE_FORBIDDEN_PATTERNS_LINT`).
+  past-bug regressions.
 - `scripts/harness_mt_capture_lint.py` — specifically flags `[&]` and
   stack-borrowing captures feeding `runOnTrackSync` /
-  `runOnMessageThreadBlocking` / `callAsync` under `test_harness/`
-  (gated by `MULTISCOPER_ENABLE_HARNESS_MT_CAPTURE_LINT`; both CMake switches
-  default ON in the `dev` preset).
+  `runOnMessageThreadBlocking` / `callAsync` under `test_harness/`.
+
+Both run in the lint suite (`scripts/lint_suite.py`): as ctest tests, in the
+`lint` target and in CI's lint job.
 
 Reviewers should still flag the pattern on sight — the linters shrink the
 blast radius but cannot substitute for reading the diff.
