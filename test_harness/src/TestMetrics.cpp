@@ -13,8 +13,9 @@
     #include <mach/task.h>
     #include <malloc/malloc.h>
 #elif JUCE_WINDOWS
-    #include <psapi.h>
     #include <windows.h>
+    // psapi.h declares its functions with the types windows.h defines, so it comes second.
+    #include <psapi.h>
 #elif JUCE_LINUX
     #include <fstream>
     #include <malloc.h>
