@@ -189,7 +189,9 @@ TEST_F(DecimationFilterTest, KeepingEveryNthOutputMatchesFilteringEverySample)
         float const everySample = fullRate.processSample(x);
         filter.push(x);
         if (n % 4 == 0)
+        {
             ASSERT_FLOAT_EQ(filter.output(), everySample) << "sample " << n;
+        }
     }
 }
 

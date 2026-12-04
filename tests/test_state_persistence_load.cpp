@@ -111,28 +111,28 @@ TEST_F(StatePersistenceLoadTest, ConstructFromValidXml)
         </MultiScoperState>
     )";
 
-    MultiScoperState const state(xml);
+    MultiScoperState const loaded(xml);
 
-    EXPECT_EQ(state.getThemeName(), "Constructed Theme");
+    EXPECT_EQ(loaded.getThemeName(), "Constructed Theme");
 }
 
 // Test: Construct from invalid XML
 TEST_F(StatePersistenceLoadTest, ConstructFromInvalidXml)
 {
-    MultiScoperState const state("invalid xml content");
+    MultiScoperState const loaded("invalid xml content");
 
-    // Should have default state
-    EXPECT_EQ(state.getSchemaVersion(), MultiScoperState::CURRENT_SCHEMA_VERSION);
-    EXPECT_EQ(state.getThemeName(), "Dark Professional");
+    // Should have default loaded
+    EXPECT_EQ(loaded.getSchemaVersion(), MultiScoperState::CURRENT_SCHEMA_VERSION);
+    EXPECT_EQ(loaded.getThemeName(), "Dark Professional");
 }
 
 // Test: Construct from empty string
 TEST_F(StatePersistenceLoadTest, ConstructFromEmptyString)
 {
-    MultiScoperState const state("");
+    MultiScoperState const loaded("");
 
-    // Should have default state
-    EXPECT_EQ(state.getSchemaVersion(), MultiScoperState::CURRENT_SCHEMA_VERSION);
+    // Should have default loaded
+    EXPECT_EQ(loaded.getSchemaVersion(), MultiScoperState::CURRENT_SCHEMA_VERSION);
 }
 
 // Test: Display options defaults

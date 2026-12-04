@@ -121,7 +121,7 @@ TEST(FramePacer, ViewsTickingBeforeTheFramesPaintAllStartTogether)
 // half the message thread and together took all of it (harness resets timed out at 10 s).
 TEST(FramePacer, ManyEditorsTogetherTakeAboutHalfTheThreadAndShareItEvenly)
 {
-    for (auto const [views, paintMs] : {std::pair{16, 10.0}, std::pair{16, 40.0}, std::pair{4, 300.0}})
+    for (auto const& [views, paintMs] : {std::pair{16, 10.0}, std::pair{16, 40.0}, std::pair{4, 300.0}})
     {
         auto const run = simulate(views, paintMs);
         EXPECT_LE(run.paintingShare, 0.55) << views << " views × " << paintMs << " ms";

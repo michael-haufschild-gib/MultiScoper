@@ -116,19 +116,19 @@ TEST_F(SignalProcessorEdgeTest, DecimateSameLength)
 {
     const int length = 100;
     std::vector<float> input(length);
-    std::vector<float> output(length);
+    std::vector<float> decimated(length);
 
     for (int i = 0; i < length; ++i)
     {
         input[static_cast<size_t>(i)] = static_cast<float>(i) / static_cast<float>(length);
     }
 
-    SignalProcessor::decimate(input, output, true);
+    SignalProcessor::decimate(input, decimated, true);
 
     // Should be roughly the same
     for (int i = 0; i < length; ++i)
     {
-        EXPECT_NEAR(output[static_cast<size_t>(i)], input[static_cast<size_t>(i)], 0.01f);
+        EXPECT_NEAR(decimated[static_cast<size_t>(i)], input[static_cast<size_t>(i)], 0.01f);
     }
 }
 
@@ -144,39 +144,39 @@ TEST_F(SignalProcessorEdgeTest, DecimateToOneSample)
     }
     input[500] = 1.0f; // Peak
 
-    std::vector<float> output(1);
+    std::vector<float> decimated(1);
 
-    SignalProcessor::decimate(input, output, true);
+    SignalProcessor::decimate(input, decimated, true);
 
     // Should have the peak
-    EXPECT_FLOAT_EQ(output[0], 1.0f);
+    EXPECT_FLOAT_EQ(decimated[0], 1.0f);
 }
 
 // Test: Decimate from single sample (upsampling case)
 TEST_F(SignalProcessorEdgeTest, DecimateFromOneSample)
 {
     std::vector<float> input = {0.75f};
-    std::vector<float> output(10, 0.0f);
+    std::vector<float> decimated(10, 0.0f);
 
-    SignalProcessor::decimate(input, output, true);
+    SignalProcessor::decimate(input, decimated, true);
 
-    // All output samples should be filled with the input value (sample-and-hold)
+    // All decimated samples should be filled with the input value (sample-and-hold)
     for (int i = 0; i < 10; ++i)
     {
-        EXPECT_FLOAT_EQ(output[static_cast<size_t>(i)], 0.75f);
+        EXPECT_FLOAT_EQ(decimated[static_cast<size_t>(i)], 0.75f);
     }
 }
 
 // Test: Decimate zero samples
 TEST_F(SignalProcessorEdgeTest, DecimateZeroSamples)
 {
-    std::vector<float> output(10, 1.0f);
+    std::vector<float> decimated(10, 1.0f);
 
-    SignalProcessor::decimate({}, output, true);
+    SignalProcessor::decimate({}, decimated, true);
 
-    // With zero input samples, output should remain at its initial values
-    // (decimate with empty input is a no-op for output content)
-    EXPECT_EQ(output.size(), 10u);
+    // With zero input samples, decimated should remain at its initial values
+    // (decimate with empty input is a no-op for decimated content)
+    EXPECT_EQ(decimated.size(), 10u);
 }
 
 // Test: Decimate without peak preservation
@@ -188,13 +188,13 @@ TEST_F(SignalProcessorEdgeTest, DecimateWithoutPeakPreservation)
     std::vector<float> input(inputLength, 0.0f);
     input[500] = 1.0f;
 
-    std::vector<float> output(outputLength);
+    std::vector<float> decimated(outputLength);
 
-    SignalProcessor::decimate(input, output, false);
+    SignalProcessor::decimate(input, decimated, false);
 
     // Without peak preservation, peak might be averaged away
     // Test should not crash
-    EXPECT_EQ(output.size(), static_cast<size_t>(outputLength));
+    EXPECT_EQ(decimated.size(), static_cast<size_t>(outputLength));
 }
 
 // =============================================================================

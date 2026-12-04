@@ -108,7 +108,7 @@ TEST_F(StatePersistenceSaveTest, ColumnLayoutPersistence)
 // Test: XML serialization round-trip
 TEST_F(StatePersistenceSaveTest, XmlSerializationRoundTrip)
 {
-    auto state =
+    auto original =
         StateBuilder()
             .withThemeName("High Contrast")
             .withDoubleColumn()
@@ -119,7 +119,7 @@ TEST_F(StatePersistenceSaveTest, XmlSerializationRoundTrip)
             .buildUnique();
 
     // Serialize to XML
-    juce::String const xmlString = state->toXmlString();
+    juce::String const xmlString = original->toXmlString();
     EXPECT_FALSE(xmlString.isEmpty());
 
     // Restore from XML
@@ -188,14 +188,14 @@ TEST_F(StatePersistenceSaveTest, MultipleOscillatorsSameSource)
 {
     SourceId const sharedSource = SourceId::generate();
 
-    auto state =
+    auto built =
         StateBuilder()
             .withOscillator(OscillatorBuilder().withSourceId(sharedSource).asMid().withName("Mid View").build())
             .withOscillator(OscillatorBuilder().withSourceId(sharedSource).asSide().withName("Side View").build())
             .withOscillator(OscillatorBuilder().withSourceId(sharedSource).asMono().withName("Mono View").build())
             .buildUnique();
 
-    auto const oscillators = state->getOscillators();
+    auto const oscillators = built->getOscillators();
     EXPECT_EQ(oscillators.size(), 3);
 
     // All should reference the same source
@@ -254,12 +254,12 @@ TEST_F(StatePersistenceSaveTest, SidebarPersistence)
 // Test: Many oscillators
 TEST_F(StatePersistenceSaveTest, ManyOscillators)
 {
-    auto state = createStateWithOscillators(100);
+    auto original = createStateWithOscillators(100);
 
-    EXPECT_EQ(state->getOscillators().size(), 100);
+    EXPECT_EQ(original->getOscillators().size(), 100);
 
     // Serialize and restore
-    juce::String const xml = state->toXmlString();
+    juce::String const xml = original->toXmlString();
     EXPECT_FALSE(xml.isEmpty());
 
     MultiScoperState restored;

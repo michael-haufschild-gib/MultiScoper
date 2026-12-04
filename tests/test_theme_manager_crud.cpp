@@ -363,7 +363,9 @@ TEST_F(ThemeManagerCRUDTest, AllAvailableThemesRetrievable)
         const auto* theme = getThemeManager().getTheme(name);
         EXPECT_NE(theme, nullptr) << "Theme '" << name.toStdString() << "' not retrievable";
         if (theme != nullptr)
+        {
             EXPECT_FALSE(theme->name.isEmpty());
+        }
     }
 }
 

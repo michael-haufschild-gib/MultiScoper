@@ -212,13 +212,13 @@ TEST_F(SignalProcessorTest, DecimationPreservesPeaks)
     std::vector<float> input(inputLength, 0.0f);
     input[500] = 1.0f; // Peak in middle
 
-    std::vector<float> output(outputLength);
+    std::vector<float> decimated(outputLength);
 
-    SignalProcessor::decimate(input, output, true);
+    SignalProcessor::decimate(input, decimated, true);
 
-    // Peak should be preserved somewhere in output
+    // Peak should be preserved somewhere in decimated
     float maxOutput = 0.0f;
-    for (float const val : output)
+    for (float const val : decimated)
     {
         maxOutput = std::max(maxOutput, std::abs(val));
     }
@@ -333,11 +333,15 @@ TEST_F(SignalProcessorTest, ProcessWithNaN)
     for (int i = 0; i < numSamples; ++i)
     {
         if (i != 50)
+        {
             EXPECT_TRUE(std::isfinite(output.channel1[static_cast<size_t>(i)]))
                 << "channel1[" << i << "] is not finite";
+        }
         if (i != 75)
+        {
             EXPECT_TRUE(std::isfinite(output.channel2[static_cast<size_t>(i)]))
                 << "channel2[" << i << "] is not finite";
+        }
     }
 }
 
@@ -358,8 +362,10 @@ TEST_F(SignalProcessorTest, ProcessWithNaNMonoContainment)
     for (int i = 0; i < numSamples; ++i)
     {
         if (i != 50)
+        {
             EXPECT_TRUE(std::isfinite(output.channel1[static_cast<size_t>(i)]))
                 << "channel1[" << i << "] is not finite";
+        }
     }
 }
 

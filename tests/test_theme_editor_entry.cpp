@@ -131,7 +131,9 @@ TEST_F(ThemeEditorEntryTest, TheOptionsThemeRowOpensTheThemeEditor)
     for (auto* button : themeEditor->getChildren())
     {
         if (auto const* b = dynamic_cast<MultiScoperButton*>(button))
+        {
             EXPECT_FALSE(b->isLabelTruncated()) << b->getTestId().toStdString() << " label is cut off";
+        }
     }
 
     closeThemeEditor(*themeEditor);

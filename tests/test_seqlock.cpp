@@ -89,7 +89,7 @@ TEST(SeqLockTest, LargePayloadConsistency)
     SeqLock<LargePayload> lock;
 
     LargePayload payload;
-    for (long long& value : payload.values)
+    for (int64_t& value : payload.values)
         value = 999;
 
     lock.write(payload);
@@ -237,7 +237,7 @@ TEST(SeqLockTest, ConcurrentLargePayloadConsistency)
         for (int64_t i = 1; running.load(std::memory_order_relaxed); ++i)
         {
             LargePayload payload;
-            for (long long& value : payload.values)
+            for (int64_t& value : payload.values)
                 value = i;
             lock.write(payload);
             writeCount.fetch_add(1, std::memory_order_relaxed);

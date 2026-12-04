@@ -60,12 +60,12 @@ TEST_F(SignalProcessorStereoTest, AdaptiveDecimatorProcess)
         input[static_cast<size_t>(i)] = std::sin(2.0f * std::numbers::pi_v<float> * static_cast<float>(i) / 100.0f);
     }
 
-    std::vector<float> output;
-    decimator.process(input, output);
+    std::vector<float> decimated;
+    decimator.process(input, decimated);
 
     // Output should be reduced from input, exact ratio depends on implementation
-    EXPECT_GT(output.size(), 0u);
-    EXPECT_LE(output.size(), 1000u);
+    EXPECT_GT(decimated.size(), 0u);
+    EXPECT_LE(decimated.size(), 1000u);
 }
 
 // Test: AdaptiveDecimator envelope processing
