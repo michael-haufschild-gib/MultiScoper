@@ -17,6 +17,13 @@
 using namespace multiscoper;
 using namespace multiscoper::test;
 
+namespace
+{
+// Writes the writer thread must make while the other side runs, and the limit on waiting for them.
+constexpr int kMinWrites = 10;
+constexpr int kDeadlineMs = 10'000;
+} // namespace
+
 class CaptureBufferConcurrentTest : public ::testing::Test
 {
 protected:
@@ -80,18 +87,20 @@ TEST_F(CaptureBufferConcurrentTest, OversizedWriteUnderConcurrency)
     });
     std::thread reader([&] {
         std::vector<float> out(128);
-        for (int i = 0; i < kReaderIterations; ++i)
-        {
-            int const n = buffer->readBlocking(out.data(), 128, 0);
-            for (int j = 0; j < n; ++j)
-                EXPECT_NEAR(out[static_cast<size_t>(j)], 0.42f, 0.001f);
-        }
+        repeatAlongside(
+            kReaderIterations, [&] { return wc.load(std::memory_order_relaxed) > kMinWrites; },
+            [&] {
+                int const n = buffer->readBlocking(out.data(), 128, 0);
+                for (int j = 0; j < n; ++j)
+                    EXPECT_NEAR(out[static_cast<size_t>(j)], 0.42f, 0.001f);
+            },
+            inMilliseconds(kDeadlineMs));
     });
 
     reader.join();
     running.store(false, std::memory_order_relaxed);
     writer.join();
-    EXPECT_GT(wc.load(), 10);
+    EXPECT_GT(wc.load(), kMinWrites);
 }
 
 TEST_F(CaptureBufferConcurrentTest, StereoChannelConsistency)
@@ -104,12 +113,16 @@ TEST_F(CaptureBufferConcurrentTest, StereoChannelConsistency)
     // The AudioBuffer overload reads both channels within one epoch check
     int mismatched = 0;
     juce::AudioBuffer<float> out(2, kBlock);
-    for (int i = 0; i < kReads; ++i)
-        if (buffer->readBlocking(out, kBlock) == kBlock && !channelsMatch(out, 0.001f))
-            ++mismatched;
+    repeatAlongside(
+        kReads, [&] { return writer.blocksWritten() > kMinWrites; },
+        [&] {
+            if (buffer->readBlocking(out, kBlock) == kBlock && !channelsMatch(out, 0.001f))
+                ++mismatched;
+        },
+        inMilliseconds(kDeadlineMs));
     writer.stop();
 
-    EXPECT_GT(writer.blocksWritten(), 10);
+    EXPECT_GT(writer.blocksWritten(), kMinWrites);
     EXPECT_EQ(mismatched, 0) << "Stereo channels were desynchronized";
 }
 
@@ -123,7 +136,7 @@ TEST_F(CaptureBufferConcurrentTest, AnalysisMethodsReturnValidResults)
     std::atomic<bool> running{true};
     std::atomic<int> wc{0};
     std::atomic<int> invalid{0};
-    std::atomic<int> analysisCompleted{0};
+    int analysisCompleted = 0;
 
     std::thread writer([&] {
         while (running.load(std::memory_order_relaxed))
@@ -133,28 +146,28 @@ TEST_F(CaptureBufferConcurrentTest, AnalysisMethodsReturnValidResults)
         }
     });
 
-    // Iteration-based: run a fixed number of analysis rounds instead of
-    // relying on wall-clock time which varies under CI load.
+    // At least kTargetIterations rounds, and on until the writer has run: CI load only stretches it.
     std::thread analyzer([&] {
-        for (int i = 0; i < kTargetIterations; ++i)
-        {
-            float const peak = buffer->getPeakLevel(0, 64);
-            float const rms = buffer->getRMSLevel(0, 64);
-            // Each method independently validates its epoch, so peak and rms
-            // may come from different snapshots. Only check individual validity.
-            if (peak < 0.0f || !std::isfinite(peak))
-                invalid.fetch_add(1, std::memory_order_relaxed);
-            if (rms < 0.0f || !std::isfinite(rms))
-                invalid.fetch_add(1, std::memory_order_relaxed);
-            analysisCompleted.fetch_add(1, std::memory_order_relaxed);
-        }
+        analysisCompleted = repeatAlongside(
+            kTargetIterations, [&] { return wc.load(std::memory_order_relaxed) > kMinWrites; },
+            [&] {
+                float const peak = buffer->getPeakLevel(0, 64);
+                float const rms = buffer->getRMSLevel(0, 64);
+                // Each method independently validates its epoch, so peak and rms
+                // may come from different snapshots. Only check individual validity.
+                if (peak < 0.0f || !std::isfinite(peak))
+                    invalid.fetch_add(1, std::memory_order_relaxed);
+                if (rms < 0.0f || !std::isfinite(rms))
+                    invalid.fetch_add(1, std::memory_order_relaxed);
+            },
+            inMilliseconds(kDeadlineMs));
     });
 
     analyzer.join();
     running.store(false, std::memory_order_relaxed);
     writer.join();
 
-    EXPECT_GT(wc.load(), 10);
-    EXPECT_EQ(analysisCompleted.load(), kTargetIterations);
+    EXPECT_GT(wc.load(), kMinWrites);
+    EXPECT_GE(analysisCompleted, kTargetIterations);
     EXPECT_EQ(invalid.load(), 0) << "Invalid analysis results under concurrency";
 }

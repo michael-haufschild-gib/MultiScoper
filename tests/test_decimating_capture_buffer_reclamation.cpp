@@ -8,6 +8,8 @@
 
 #include "core/DecimatingCaptureBuffer.h"
 
+#include "helpers/ConcurrentCapture.h"
+
 #include <atomic>
 #include <cmath>
 #include <gtest/gtest.h>
@@ -112,20 +114,30 @@ TEST(DecimatingBufferReclamationTest, ReconfiguringWhileAudioFlowsKeepsNothingOn
         }
     });
 
+    // At least 30 reconfigures, and on until audio and snapshots have run through them.
+    constexpr int kMinEach = 50;
     CaptureQualityConfig cfg;
-    for (int i = 0; i < 30; ++i)
-    {
-        cfg.qualityPreset = (i % 2 == 0) ? QualityPreset::Eco : QualityPreset::Ultra;
-        cfg.bufferDuration = (i % 3 == 0) ? BufferDuration::Short : BufferDuration::Long;
-        buffer->configure(cfg, (i % 2 == 0) ? 44100 : 96000);
-    }
+    int i = 0;
+    test::repeatAlongside(
+        30,
+        [&] {
+            return writeCount.load(std::memory_order_relaxed) > kMinEach &&
+                   snapshotCount.load(std::memory_order_relaxed) > kMinEach;
+        },
+        [&] {
+            cfg.qualityPreset = (i % 2 == 0) ? QualityPreset::Eco : QualityPreset::Ultra;
+            cfg.bufferDuration = (i % 3 == 0) ? BufferDuration::Short : BufferDuration::Long;
+            buffer->configure(cfg, (i % 2 == 0) ? 44100 : 96000);
+            ++i;
+        },
+        test::inMilliseconds(10'000));
 
     running.store(false, std::memory_order_relaxed);
     audioThread.join();
     snapshotReader.join();
 
-    EXPECT_GT(writeCount.load(), 50);
-    EXPECT_GT(snapshotCount.load(), 50);
+    EXPECT_GT(writeCount.load(), kMinEach);
+    EXPECT_GT(snapshotCount.load(), kMinEach);
     EXPECT_EQ(badSamples.load(), 0);
 
     // Whatever a stalled access left behind goes with the next reconfigure

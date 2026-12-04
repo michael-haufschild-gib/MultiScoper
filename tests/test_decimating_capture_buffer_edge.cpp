@@ -5,6 +5,8 @@
 
 #include "core/DecimatingCaptureBuffer.h"
 
+#include "helpers/ConcurrentCapture.h"
+
 #include <atomic>
 #include <cmath>
 #include <gtest/gtest.h>
@@ -337,8 +339,8 @@ void runAudioWriter(DecimatingCaptureBuffer& buffer, std::atomic<bool> const& ru
     }
 }
 
-// Helper: run periodic reconfigures, then signal stop
-void runReconfigurer(DecimatingCaptureBuffer& buffer, std::atomic<bool>& running, std::atomic<int>& reconfigureCount)
+// Helper: the i-th of a cycle of reconfigures through the presets, durations and sample rates
+void reconfigure(DecimatingCaptureBuffer& buffer, int i)
 {
     CaptureQualityConfig configs[4];
     configs[0].qualityPreset = QualityPreset::Eco;
@@ -351,12 +353,7 @@ void runReconfigurer(DecimatingCaptureBuffer& buffer, std::atomic<bool>& running
     configs[3].bufferDuration = BufferDuration::VeryLong;
     int const rates[] = {44100, 48000, 88200, 96000, 192000};
 
-    for (int i = 0; running.load(std::memory_order_relaxed) && i < 50; ++i)
-    {
-        buffer.configure(configs[i % 4], rates[i % 5]);
-        reconfigureCount.fetch_add(1, std::memory_order_relaxed);
-    }
-    running.store(false, std::memory_order_relaxed);
+    buffer.configure(configs[i % 4], rates[i % 5]);
 }
 
 // Helper: read buffer continuously, checking for non-finite values
@@ -395,8 +392,15 @@ TEST(DecimatingBufferConcurrencyTest, AudioWriteDuringReconfigureDoesNotCorruptO
     std::thread audioThread([&] { runAudioWriter(buffer, running, writeCount); });
     std::thread readerThread([&] { runReader(buffer, running, readCount, invalidReads); });
 
-    // configure() is message-thread only, and the test thread is JUCE's message thread.
-    runReconfigurer(buffer, running, reconfigureCount);
+    // configure() is message-thread only, and the test thread is JUCE's message thread. At least 50
+    // reconfigures, and on until the audio and reader threads have run through them.
+    test::repeatAlongside(
+        50,
+        [&] {
+            return writeCount.load(std::memory_order_relaxed) > 100 && readCount.load(std::memory_order_relaxed) > 10;
+        },
+        [&] { reconfigure(buffer, reconfigureCount.fetch_add(1, std::memory_order_relaxed)); },
+        test::inMilliseconds(10'000));
     running.store(false, std::memory_order_relaxed);
     audioThread.join();
     readerThread.join();

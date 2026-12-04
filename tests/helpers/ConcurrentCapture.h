@@ -116,4 +116,20 @@ inline std::chrono::steady_clock::time_point inMilliseconds(int ms)
     return std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
 }
 
+/// Calls @p step at least @p minCalls times, and on until @p othersRan() holds, so the calls overlap
+/// the other threads however late the scheduler starts them (a fixed call count can finish before a
+/// thread's first write on Windows). Stops at @p deadline regardless, leaving the caller's own progress
+/// assertions to report the shortfall. Returns the number of calls.
+template <typename Ready, typename Step>
+int repeatAlongside(int minCalls, Ready&& othersRan, Step&& step, std::chrono::steady_clock::time_point deadline)
+{
+    int calls = 0;
+    while ((calls < minCalls || !othersRan()) && std::chrono::steady_clock::now() < deadline)
+    {
+        step();
+        ++calls;
+    }
+    return calls;
+}
+
 } // namespace multiscoper::test
