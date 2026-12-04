@@ -26,6 +26,12 @@ on:
         type: choice
         options: ["false", "true"]
 
+# A newer push to the same branch or pull request supersedes a run still in
+# progress; a manual run is only superseded by another manual run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 # actions: read lets the baseline step find and download the bench-baseline
 # artifact of an earlier run.
 permissions:

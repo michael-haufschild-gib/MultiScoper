@@ -19,6 +19,12 @@ on:
       - 'LICENSE'
   workflow_dispatch:
 
+# A newer push to the same branch or pull request supersedes a run still in
+# progress; a manual run is only superseded by another manual run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 # Only GitHub-owned actions and this repository's own (.github/actions): the
 # repository's Actions policy refuses other third-party actions, and a workflow
 # that names one fails at startup without running a job.
