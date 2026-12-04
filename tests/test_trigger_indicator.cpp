@@ -42,8 +42,9 @@ std::vector<float> sine(int count, float amplitude)
     return out;
 }
 
-/// Pixel within a small distance of a theme colour (antialiased edges blend away)
-auto near(juce::Colour target)
+/// Pixel within a small distance of a theme colour (antialiased edges blend away). Not
+/// "near": <windows.h> defines near (and far) as empty macros.
+auto nearColour(juce::Colour target)
 {
     return [target](juce::Colour c) {
         return std::abs(c.getRed() - target.getRed()) <= 30 && std::abs(c.getGreen() - target.getGreen()) <= 30 &&
@@ -97,8 +98,9 @@ protected:
     std::shared_ptr<MockCaptureBuffer> buffer = std::make_shared<MockCaptureBuffer>();
     WaveformComponent waveform{theme, shaders, pacer};
     juce::Rectangle<int> badge = layoutTriggerIndicator(kArea, 0.0f, 1.0f, false).badge.toNearestInt();
-    std::function<bool(juce::Colour)> isActive = near(theme.getCurrentTheme().controlActive);  // TRIG'D, level marker
-    std::function<bool(juce::Colour)> isWarning = near(theme.getCurrentTheme().statusWarning); // AUTO
+    std::function<bool(juce::Colour)> isActive =
+        nearColour(theme.getCurrentTheme().controlActive); // TRIG'D, level marker
+    std::function<bool(juce::Colour)> isWarning = nearColour(theme.getCurrentTheme().statusWarning); // AUTO
 
     void SetUp() override
     {
