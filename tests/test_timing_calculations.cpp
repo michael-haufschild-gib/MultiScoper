@@ -15,7 +15,7 @@
 
 using namespace multiscoper;
 
-class TimingConfigTest : public ::testing::Test
+class TimingCalculationsTest : public ::testing::Test
 {
 protected:
     TimingConfig config;
@@ -31,32 +31,32 @@ protected:
 // getIntervalInSamples — production function under test
 // ============================================================================
 
-TEST_F(TimingConfigTest, IntervalInSamplesAt44100With500ms)
+TEST_F(TimingCalculationsTest, IntervalInSamplesAt44100With500ms)
 {
     config.setTimeInterval(500.0f);
     EXPECT_EQ(config.getIntervalInSamples(44100.0f), 22050);
 }
 
-TEST_F(TimingConfigTest, IntervalInSamplesAt48000)
+TEST_F(TimingCalculationsTest, IntervalInSamplesAt48000)
 {
     config.setTimeInterval(50.0f);
     EXPECT_EQ(config.getIntervalInSamples(48000.0f), 2400);
 }
 
-TEST_F(TimingConfigTest, IntervalInSamplesAt96000)
+TEST_F(TimingCalculationsTest, IntervalInSamplesAt96000)
 {
     config.setTimeInterval(50.0f);
     EXPECT_EQ(config.getIntervalInSamples(96000.0f), 4800);
 }
 
-TEST_F(TimingConfigTest, SmallIntervalProducesPositiveSamples)
+TEST_F(TimingCalculationsTest, SmallIntervalProducesPositiveSamples)
 {
     config.setTimeInterval(TimingConfig::MIN_TIME_INTERVAL_MS);
     int const samples = config.getIntervalInSamples(44100.0f);
     EXPECT_GT(samples, 0);
 }
 
-TEST_F(TimingConfigTest, LargeIntervalProducesCorrectSamples)
+TEST_F(TimingCalculationsTest, LargeIntervalProducesCorrectSamples)
 {
     config.setTimeInterval(TimingConfig::MAX_TIME_INTERVAL_MS);
     int const samples = config.getIntervalInSamples(44100.0f);
@@ -68,7 +68,7 @@ TEST_F(TimingConfigTest, LargeIntervalProducesCorrectSamples)
 // calculateActualInterval — TIME mode
 // ============================================================================
 
-TEST_F(TimingConfigTest, TimeModeClampsToValidRange)
+TEST_F(TimingCalculationsTest, TimeModeClampsToValidRange)
 {
     config.setTimingMode(TimingMode::TIME);
 
@@ -79,7 +79,7 @@ TEST_F(TimingConfigTest, TimeModeClampsToValidRange)
     EXPECT_LE(config.actualIntervalMs, TimingConfig::MAX_TIME_INTERVAL_MS);
 }
 
-TEST_F(TimingConfigTest, TimeModeUsesDirectInterval)
+TEST_F(TimingCalculationsTest, TimeModeUsesDirectInterval)
 {
     config.setTimingMode(TimingMode::TIME);
     config.setTimeInterval(100.0f);
@@ -90,7 +90,7 @@ TEST_F(TimingConfigTest, TimeModeUsesDirectInterval)
 // calculateActualInterval — MELODIC mode
 // ============================================================================
 
-TEST_F(TimingConfigTest, MelodicModeQuarterNoteAt120Bpm)
+TEST_F(TimingCalculationsTest, MelodicModeQuarterNoteAt120Bpm)
 {
     config.setTimingMode(TimingMode::MELODIC);
     config.setHostBPM(120.0f);
@@ -99,7 +99,7 @@ TEST_F(TimingConfigTest, MelodicModeQuarterNoteAt120Bpm)
     EXPECT_NEAR(config.actualIntervalMs, 500.0f, 0.1f);
 }
 
-TEST_F(TimingConfigTest, MelodicModeHalfNoteAt120Bpm)
+TEST_F(TimingCalculationsTest, MelodicModeHalfNoteAt120Bpm)
 {
     config.setTimingMode(TimingMode::MELODIC);
     config.setHostBPM(120.0f);
@@ -108,7 +108,7 @@ TEST_F(TimingConfigTest, MelodicModeHalfNoteAt120Bpm)
     EXPECT_NEAR(config.actualIntervalMs, 1000.0f, 0.1f);
 }
 
-TEST_F(TimingConfigTest, MelodicModeEighthNoteAt120Bpm)
+TEST_F(TimingCalculationsTest, MelodicModeEighthNoteAt120Bpm)
 {
     config.setTimingMode(TimingMode::MELODIC);
     config.setHostBPM(120.0f);
@@ -117,7 +117,7 @@ TEST_F(TimingConfigTest, MelodicModeEighthNoteAt120Bpm)
     EXPECT_NEAR(config.actualIntervalMs, 250.0f, 0.1f);
 }
 
-TEST_F(TimingConfigTest, MelodicModeAt60Bpm)
+TEST_F(TimingCalculationsTest, MelodicModeAt60Bpm)
 {
     config.setTimingMode(TimingMode::MELODIC);
     config.setHostBPM(60.0f);
@@ -126,7 +126,7 @@ TEST_F(TimingConfigTest, MelodicModeAt60Bpm)
     EXPECT_NEAR(config.actualIntervalMs, 1000.0f, 0.1f);
 }
 
-TEST_F(TimingConfigTest, MelodicModeClampsBpmToRange)
+TEST_F(TimingCalculationsTest, MelodicModeClampsBpmToRange)
 {
     config.setTimingMode(TimingMode::MELODIC);
     config.setNoteInterval(NoteInterval::QUARTER);
@@ -142,7 +142,7 @@ TEST_F(TimingConfigTest, MelodicModeClampsBpmToRange)
 // NaN safety
 // ============================================================================
 
-TEST_F(TimingConfigTest, NaNTimeIntervalFallsBackToDefault)
+TEST_F(TimingCalculationsTest, NaNTimeIntervalFallsBackToDefault)
 {
     config.setTimingMode(TimingMode::TIME);
     config.setTimeInterval(std::numeric_limits<float>::quiet_NaN());
@@ -150,7 +150,7 @@ TEST_F(TimingConfigTest, NaNTimeIntervalFallsBackToDefault)
     EXPECT_NEAR(config.actualIntervalMs, TimingConfig::DEFAULT_TIME_INTERVAL_MS, 0.01f);
 }
 
-TEST_F(TimingConfigTest, NaNBpmFallsBackToDefault)
+TEST_F(TimingCalculationsTest, NaNBpmFallsBackToDefault)
 {
     config.setTimingMode(TimingMode::MELODIC);
     config.setHostBPM(std::numeric_limits<float>::quiet_NaN());
@@ -162,7 +162,7 @@ TEST_F(TimingConfigTest, NaNBpmFallsBackToDefault)
 // Gain dB conversion (verifying the formula used across the codebase)
 // ============================================================================
 
-TEST_F(TimingConfigTest, GainDbToLinearConversion)
+TEST_F(TimingCalculationsTest, GainDbToLinearConversion)
 {
     // These verify the dB→linear formula used in waveform rendering
     auto const dbToLinear = [](float dB) { return std::pow(10.0f, dB / 20.0f); };
@@ -177,7 +177,7 @@ TEST_F(TimingConfigTest, GainDbToLinearConversion)
 // Enum values (regression guard — serialization depends on these)
 // ============================================================================
 
-TEST_F(TimingConfigTest, TimingModeEnumValuesStable)
+TEST_F(TimingCalculationsTest, TimingModeEnumValuesStable)
 {
     EXPECT_EQ(static_cast<int>(TimingMode::TIME), 0);
     EXPECT_EQ(static_cast<int>(TimingMode::MELODIC), 1);
@@ -187,13 +187,13 @@ TEST_F(TimingConfigTest, TimingModeEnumValuesStable)
 // isHostSyncAvailable
 // ============================================================================
 
-TEST_F(TimingConfigTest, HostSyncAvailableWithValidBpm)
+TEST_F(TimingCalculationsTest, HostSyncAvailableWithValidBpm)
 {
     config.hostBPM = 120.0f;
     EXPECT_TRUE(config.isHostSyncAvailable());
 }
 
-TEST_F(TimingConfigTest, HostSyncNotAvailableWithZeroBpm)
+TEST_F(TimingCalculationsTest, HostSyncNotAvailableWithZeroBpm)
 {
     config.hostBPM = 0.0f;
     EXPECT_FALSE(config.isHostSyncAvailable());

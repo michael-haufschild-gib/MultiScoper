@@ -41,6 +41,9 @@ protected:
     void TearDown() override { registry_.reset(); }
 };
 
+// Internal linkage: another test file has a listener of the same name (ODR).
+namespace
+{
 class CountingRegistryListener final : public InstanceRegistryListener
 {
 public:
@@ -52,6 +55,7 @@ public:
     int removedCount = 0;
     int updatedCount = 0;
 };
+} // namespace
 
 // === Null/Invalid Input Tests ===
 
