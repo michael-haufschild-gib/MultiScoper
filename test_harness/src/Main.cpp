@@ -29,8 +29,6 @@ class TestHarnessWindow : public juce::DocumentWindow
 public:
     TestHarnessWindow(TestDAW& daw, TestHttpServer& server)
         : DocumentWindow("MultiScoper Test Harness", juce::Colours::darkgrey, DocumentWindow::allButtons)
-        , daw_(daw)
-        , server_(server)
     {
         setUsingNativeTitleBar(true);
         setContentOwned(new StatusComponent(daw, server), true);
@@ -311,9 +309,6 @@ private:
 
         bool wasPlaying_ = true;
     };
-
-    TestDAW& daw_;
-    TestHttpServer& server_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TestHarnessWindow)
 };
