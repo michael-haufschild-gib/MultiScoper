@@ -10,11 +10,13 @@
 
 #include "MultiScoperTestFixtures.h"
 #include "MultiScoperTestUtils.h"
+#include "helpers/ThreadProgress.h"
 #include "plugin/PluginProcessor.h"
 #include "rendering/PresetManager.h"
 #include "rendering/ShaderRegistry.h"
 
 #include <atomic>
+#include <chrono>
 #include <gtest/gtest.h>
 #include <thread>
 
@@ -289,20 +291,23 @@ TEST_F(PluginProcessorStateTest, StateAccessDuringProcessing)
     processor->prepareToPlay(44100.0, 512);
 
     std::atomic<bool> running{true};
+    std::atomic<int> blocksProcessed{0};
+    std::atomic<int> stateReads{0};
 
     // Thread that processes audio
-    std::thread audioThread([this, &running] {
+    std::thread audioThread([this, &running, &blocksProcessed] {
         while (running)
         {
             juce::AudioBuffer<float> buffer(2, 256);
             buffer.clear();
             juce::MidiBuffer midiBuffer;
             processor->processBlock(buffer, midiBuffer);
+            ++blocksProcessed;
         }
     });
 
     // Thread that accesses state
-    std::thread stateThread([this, &running] {
+    std::thread stateThread([this, &running, &stateReads] {
         while (running)
         {
             juce::MemoryBlock stateData;
@@ -310,15 +315,21 @@ TEST_F(PluginProcessorStateTest, StateAccessDuringProcessing)
 
             auto const& engine = processor->getTimingEngine();
             (void) engine.getConfig();
+            ++stateReads;
         }
     });
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    constexpr int kMinEach = 10;
+    letThreadsRun(std::chrono::milliseconds(50),
+                  [&] { return blocksProcessed.load() > kMinEach && stateReads.load() > kMinEach; });
     running = false;
 
     audioThread.join();
     stateThread.join();
 
+    // Both sides ran alongside each other; neither blocked the other.
+    EXPECT_GT(blocksProcessed.load(), kMinEach) << "processBlock stalled while the state was read";
+    EXPECT_GT(stateReads.load(), kMinEach) << "getStateInformation stalled while audio was processed";
     // Verify processor state is consistent after concurrent access
     EXPECT_DOUBLE_EQ(processor->getSampleRate(), 44100.0);
     EXPECT_GE(processor->getCpuUsage(), 0.0f);
