@@ -14,9 +14,12 @@
 #include "helpers/MockCaptureBuffer.h"
 #include "rendering/ShaderRegistry.h"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <gtest/gtest.h>
+#include <map>
 #include <numbers>
 #include <vector>
 
@@ -28,8 +31,8 @@ namespace
 {
 constexpr int kWidth = 300;
 constexpr int kHeight = 200;
-// 9 px antialiased caption text leaves only a handful of exact-colour pixels; nothing
-// else in these frames uses the badge colours.
+// 9 px antialiased caption text: its stems give a handful of pixels at least half covered
+// by the ink; nothing else in these frames is drawn in the badge colours.
 constexpr int kTextPixels = 5;
 const juce::Rectangle<float> kArea{0.0f, 0.0f, static_cast<float>(kWidth), static_cast<float>(kHeight)};
 
@@ -49,6 +52,43 @@ auto nearColour(juce::Colour target)
     return [target](juce::Colour c) {
         return std::abs(c.getRed() - target.getRed()) <= 30 && std::abs(c.getGreen() - target.getGreen()) <= 30 &&
                std::abs(c.getBlue() - target.getBlue()) <= 30;
+    };
+}
+
+/// The colour most of a region shows: a badge's own background (its text and border are thin)
+juce::Colour dominantColour(const juce::Image& image, juce::Rectangle<int> region)
+{
+    std::map<juce::uint32, int> counts;
+    for (int y = region.getY(); y < region.getBottom(); ++y)
+        for (int x = region.getX(); x < region.getRight(); ++x)
+            ++counts[image.getPixelAt(x, y).getARGB()];
+    auto const most = std::ranges::max_element(counts, {}, [](const auto& entry) { return entry.second; });
+    return juce::Colour(most->first);
+}
+
+/// Pixel drawn in ink over background with at least half coverage: it lies on the blend from
+/// background to ink, at least halfway along. Exact ink pixels depend on the rasteriser (glyph
+/// outlines drawn unhinted, as on Linux, rarely cover a pixel fully); half-covered stems do not.
+std::function<bool(juce::Colour)> inkOver(juce::Colour background, juce::Colour ink)
+{
+    auto const rgb = [](juce::Colour c) { return std::array{c.getFloatRed(), c.getFloatGreen(), c.getFloatBlue()}; };
+    return [bg = rgb(background), in = rgb(ink), rgb](juce::Colour c) {
+        auto const p = rgb(c);
+        float along = 0.0f;
+        float length = 0.0f;
+        for (size_t k = 0; k < 3; ++k)
+        {
+            along += (p[k] - bg[k]) * (in[k] - bg[k]);
+            length += (in[k] - bg[k]) * (in[k] - bg[k]);
+        }
+        float const coverage = along / length;
+        float offLine = 0.0f;
+        for (size_t k = 0; k < 3; ++k)
+        {
+            float const residual = p[k] - bg[k] - (coverage * (in[k] - bg[k]));
+            offLine += residual * residual;
+        }
+        return coverage >= 0.5f && std::sqrt(offLine) <= 30.0f / 255.0f;
     };
 }
 
@@ -100,7 +140,6 @@ protected:
     juce::Rectangle<int> badge = layoutTriggerIndicator(kArea, 0.0f, 1.0f, false).badge.toNearestInt();
     std::function<bool(juce::Colour)> isActive =
         nearColour(theme.getCurrentTheme().controlActive); // TRIG'D, level marker
-    std::function<bool(juce::Colour)> isWarning = nearColour(theme.getCurrentTheme().statusWarning); // AUTO
 
     void SetUp() override
     {
@@ -112,6 +151,15 @@ protected:
         waveform.setDisplaySamples(512);
         waveform.setSize(kWidth, kHeight);
     }
+
+    /// Badge pixels inked in the given colour (inkOver the badge's own background)
+    int badgeInk(const juce::Image& image, juce::Colour ink) const
+    {
+        return countPixels(image, badge, inkOver(dominantColour(image, badge), ink));
+    }
+
+    [[nodiscard]] juce::Colour active() const { return theme.getCurrentTheme().controlActive; }
+    [[nodiscard]] juce::Colour warning() const { return theme.getCurrentTheme().statusWarning; }
 
     void trigger(bool enabled, float level)
     {
@@ -140,8 +188,8 @@ TEST_F(WaveformTriggerIndicatorTest, ATriggeredFrameShowsTrigdAndTheLevelWhereTh
     const auto image = paintFrame(sine(4096, 0.8f));
 
     ASSERT_TRUE(waveform.isFrameTriggered());
-    EXPECT_GT(countPixels(image, badge, isActive), kTextPixels) << "TRIG'D badge in the active colour";
-    EXPECT_EQ(countPixels(image, badge, isWarning), 0);
+    EXPECT_GT(badgeInk(image, active()), kTextPixels) << "TRIG'D badge in the active colour";
+    EXPECT_EQ(badgeInk(image, warning()), 0);
     // Level 0.25 at unit scale: 100 - 0.25 * 100 = 75 px
     EXPECT_TRUE(isActive(image.getPixelAt(1, 75))) << "edge marker at the level";
     EXPECT_FALSE(isActive(image.getPixelAt(1, 40))) << "and nowhere else on the edge";
@@ -153,8 +201,8 @@ TEST_F(WaveformTriggerIndicatorTest, AFrameWithoutACrossingShowsAuto)
     const auto image = paintFrame(std::vector<float>(4096, 0.1f)); // Never reaches the level
 
     ASSERT_FALSE(waveform.isFrameTriggered());
-    EXPECT_GT(countPixels(image, badge, isWarning), kTextPixels) << "AUTO badge in the warning colour";
-    EXPECT_EQ(countPixels(image, badge, isActive), 0);
+    EXPECT_GT(badgeInk(image, warning()), kTextPixels) << "AUTO badge in the warning colour";
+    EXPECT_EQ(badgeInk(image, active()), 0);
 }
 
 TEST_F(WaveformTriggerIndicatorTest, NothingIsDrawnWithTheTriggerOffOrOnAGoniometer)
@@ -165,6 +213,5 @@ TEST_F(WaveformTriggerIndicatorTest, NothingIsDrawnWithTheTriggerOffOrOnAGoniome
     trigger(true, 0.25f);
     waveform.setProcessingMode(ProcessingMode::Goniometer);
     const auto gonio = paintFrame(sine(4096, 0.8f));
-    EXPECT_EQ(countPixels(gonio, badge, isActive) + countPixels(gonio, badge, isWarning), 0)
-        << "an XY plot has no trigger";
+    EXPECT_EQ(badgeInk(gonio, active()) + badgeInk(gonio, warning()), 0) << "an XY plot has no trigger";
 }
