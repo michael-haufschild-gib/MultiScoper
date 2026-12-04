@@ -455,7 +455,9 @@ endif()
 # clang-tidy check — opt-in because it is slow (every translation unit is parsed
 # again: about 30 min for the whole tree on a laptop at 2 jobs).
 # Enable via `cmake --preset dev -DMULTISCOPER_ENABLE_CLANG_TIDY_LINT=ON`
-# then `ctest --preset dev -R ClangTidy`. Same paths as the CI clang-tidy step.
+# then `ctest --preset dev -R ClangTidy`. CI's clang-tidy step (macOS build job)
+# lints src only, to fit the runner's time; this test also covers include, tests
+# and test_harness.
 if(MULTISCOPER_ENABLE_CLANG_TIDY_LINT)
     add_test(NAME ClangTidyLint
         COMMAND ${Python3_EXECUTABLE} ${MULTISCOPER_CLANG_TIDY_LINT_SCRIPT}

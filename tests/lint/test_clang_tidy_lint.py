@@ -1,13 +1,16 @@
 """Unit tests for scripts/clang_tidy_lint.py.
 
-A stand-in clang-tidy (a small script) fails any file containing "BAD" and reports
-the LLVM version in FAKE_TIDY_VERSION, so the tests pin the lint's contract without
-a real LLVM install: exit codes, which files are scanned, the per-file report, the
-laptop-safe parallelism default and the pinned LLVM major.
+A stand-in clang-tidy (a small script) fails any file containing "BAD", reports
+the LLVM version in FAKE_TIDY_VERSION and, like the real one, rejects a compile
+command that is not exactly one compiler job (one ``-arch``). The tests pin the
+lint's contract without a real LLVM install: exit codes, which files are scanned,
+the per-file report, the laptop-safe parallelism default, the pinned LLVM major and
+universal macOS builds.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import stat
 import subprocess
@@ -22,12 +25,21 @@ SCRIPT = os.path.join(REPO_ROOT, "scripts", "clang_tidy_lint.py")
 FAKE_TIDY = textwrap.dedent(
     """\
     #!/usr/bin/env python3
+    import json
     import os
+    import shlex
     import sys
     if "--version" in sys.argv:
         print("Homebrew LLVM version " + os.environ.get("FAKE_TIDY_VERSION", "23.1.6"))
         sys.exit(0)
     path = sys.argv[-1]
+    database_dir = sys.argv[sys.argv.index("-p") + 1]
+    with open(os.path.join(database_dir, "compile_commands.json"), encoding="utf-8") as f:
+        for entry in json.load(f):
+            args = entry.get("arguments") or shlex.split(entry["command"])
+            if os.path.realpath(entry["file"]) == os.path.realpath(path) and args.count("-arch") != 1:
+                print("error: unable to handle compilation, expected exactly one compiler job")
+                sys.exit(1)
     with open(path, encoding="utf-8") as f:
         if "BAD" in f.read():
             print(f"{path}:1:1: error: seeded finding [fake-check,-warnings-as-errors]")
@@ -96,6 +108,22 @@ class ClangTidyLintTests(unittest.TestCase):
         self.assertIn("pinned to LLVM 23", result.stderr)
         self.assertIn("brew install llvm@23", result.stderr)
         self.assertNotIn("seeded finding", result.stdout, "no file may be linted by the wrong clang-tidy")
+
+    def test_a_universal_macos_build_is_linted_for_one_architecture(self):
+        # ci-macos builds arm64;x86_64, so every command carries two -arch flags, which
+        # clang-tidy rejects for every file ("expected exactly one compiler job").
+        good = os.path.join(self.root, "src", "good.cpp")
+        command = f"/usr/bin/clang++ -arch arm64 -arch x86_64 -std=c++20 -o good.o -c {good}"
+        database = [{"directory": self.root, "file": good, "command": command}]
+        database_path = os.path.join(self.root, "build", "compile_commands.json")
+        write(database_path, json.dumps(database))
+
+        result = self.run_lint("--files", "src/good.cpp")
+
+        self.assertEqual(result.returncode, 0, msg=result.stdout + result.stderr)
+        self.assertIn("ok    src/good.cpp", result.stdout)
+        with open(database_path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), database, "the build's own database stays as CMake wrote it")
 
     def test_reports_the_llvm_major_it_ran(self):
         self.assertIn("(LLVM 23)", self.run_lint("--files", "src/good.cpp").stdout)

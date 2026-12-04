@@ -30,12 +30,15 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import json
 import os
 import platform
 import re
+import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 # Findings printed per failing file.
@@ -138,11 +141,56 @@ def resolve_clang_tidy(requested: str | None) -> str | None:
     return shutil.which(candidate) or (candidate if Path(candidate).is_file() else None)
 
 
-def clang_tidy_major(exe: str) -> int | None:
-    """The LLVM major version a clang-tidy reports, or None when it reports none."""
+def llvm_major(exe: str) -> int | None:
+    """The LLVM major version an LLVM tool (clang-tidy, clang-format) reports, or None when it reports none."""
     proc = subprocess.run([exe, "--version"], capture_output=True, text=True, check=False)
     match = re.search(r"version (\d+)\.", proc.stdout + proc.stderr)
     return int(match.group(1)) if match else None
+
+
+def keep_first_arch(args: list[str]) -> list[str]:
+    """The compiler arguments with every ``-arch X`` after the first removed."""
+    out: list[str] = []
+    seen_arch = False
+    it = iter(args)
+    for arg in it:
+        if arg != "-arch":
+            out.append(arg)
+            continue
+        value = next(it, None)
+        if not seen_arch and value is not None:
+            out.extend([arg, value])
+            seen_arch = True
+    return out
+
+
+def single_arch_database(build_dir: str, scratch: Path) -> str:
+    """The directory of a compile database clang-tidy can parse.
+
+    clang-tidy needs exactly one compiler job per file. A macOS universal build
+    (CMAKE_OSX_ARCHITECTURES "arm64;x86_64", the ci-macos preset) passes two
+    ``-arch`` flags, and every file then fails with "expected exactly one compiler
+    job". Such entries are linted for their first architecture from a copy written
+    to ``scratch``; a single-architecture database is used where it is.
+    """
+    database = json.loads((Path(build_dir) / "compile_commands.json").read_text(encoding="utf-8"))
+    changed = False
+    for entry in database:
+        if "arguments" in entry:
+            args = entry["arguments"]
+        elif entry.get("command", "").count("-arch") > 1:
+            args = shlex.split(entry["command"])
+        else:
+            continue
+        reduced = keep_first_arch(args)
+        if reduced != args:
+            entry["arguments"] = reduced
+            entry.pop("command", None)
+            changed = True
+    if not changed:
+        return build_dir
+    (scratch / "compile_commands.json").write_text(json.dumps(database), encoding="utf-8")
+    return str(scratch)
 
 
 def select_files(root: Path, args: argparse.Namespace) -> list[Path] | str:
@@ -209,7 +257,7 @@ def main() -> int:
             f"clang-tidy not found. Install LLVM {LLVM_MAJOR}: brew install llvm@{LLVM_MAJOR} (macOS) / "
             f"apt-get install clang-tidy-{LLVM_MAJOR} (Linux)."
         )
-    major = clang_tidy_major(exe)
+    major = llvm_major(exe)
     if major != LLVM_MAJOR:
         return fail_usage(
             f"{exe} is LLVM {major if major is not None else '(unknown)'}; the gate is pinned to LLVM {LLVM_MAJOR}, "
@@ -234,7 +282,11 @@ def main() -> int:
     print(f"  extra-args: {extra_args}")
     print(f"  scanned files: {len(files)}")
     print(f"  parallelism: {args.jobs}")
-    return report(run_all(exe, build_dir, extra_args, files, root, args.jobs))
+    with tempfile.TemporaryDirectory(prefix="clang-tidy-db-") as scratch:
+        database_dir = single_arch_database(build_dir, Path(scratch))
+        if database_dir != build_dir:
+            print("  compile database: universal build, linted for its first architecture")
+        return report(run_all(exe, database_dir, extra_args, files, root, args.jobs))
 
 
 if __name__ == "__main__":

@@ -5,7 +5,9 @@ Runs ``clang-format --dry-run --Werror`` on every C/C++/ObjC++ source file
 under the listed paths. Exits non-zero if any file would be reformatted.
 
 This mirrors the CI "clang-format check" step so a local ``ctest --preset
-dev`` catches formatting drift before it reaches CI. Auto-fix support is
+dev`` catches formatting drift before it reaches CI. Every clang-format major
+formats some code differently, so the gate is pinned to the LLVM major of the
+clang-tidy gate (clang_tidy_lint.LLVM_MAJOR); another major is a usage error. Auto-fix support is
 intentionally NOT provided here; the pre-commit hook
 (``scripts/pre-commit``) is the sanctioned auto-fix path.
 
@@ -20,6 +22,8 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+from clang_tidy_lint import LLVM_MAJOR, llvm_major
 
 EXTENSIONS = {".cpp", ".cc", ".cxx", ".c", ".h", ".hpp", ".hxx", ".mm"}
 # Skip generated/third-party trees even if they slip into the path list.
@@ -58,8 +62,17 @@ def main() -> int:
     if exe is None:
         print(
             f"FAILED: '{args.clang_format}' not found on PATH. "
-            "Install it (macOS: brew install clang-format; "
-            "Linux: apt-get install clang-format) or pass --clang-format <path>.",
+            f"Install LLVM {LLVM_MAJOR}'s (macOS: brew install clang-format; "
+            f"elsewhere: pip install 'clang-format=={LLVM_MAJOR}.*') or pass --clang-format <path>.",
+            file=sys.stderr,
+        )
+        return 2
+    major = llvm_major(exe)
+    if major != LLVM_MAJOR:
+        print(
+            f"FAILED: {exe} is LLVM {major if major is not None else '(unknown)'}; the format gate is pinned to "
+            f"LLVM {LLVM_MAJOR} because each clang-format major formats some code differently. "
+            f"Install it: pip install 'clang-format=={LLVM_MAJOR}.*', or pass --clang-format <path>.",
             file=sys.stderr,
         )
         return 2
@@ -68,7 +81,7 @@ def main() -> int:
     print("Format lint configuration:")
     print(f"  root: {root}")
     print(f"  paths: {', '.join(args.paths)}")
-    print(f"  clang-format: {exe}")
+    print(f"  clang-format: {exe} (LLVM {major})")
     print(f"  scanned files: {len(files)}")
 
     if not files:

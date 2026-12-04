@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -37,7 +38,9 @@ class FormatLintTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if CLANG_FORMAT is None:
-            raise AssertionError("clang-format is required: brew install clang-format / apt-get install clang-format")
+            raise AssertionError(
+                "clang-format 23 is required: brew install clang-format / pip install 'clang-format==23.*'"
+            )
 
     def _seed_tree(self, tmp: str) -> None:
         # Copy the project's .clang-format so the temp tree uses identical rules.
@@ -107,6 +110,21 @@ class FormatLintTests(unittest.TestCase):
             result = subprocess.run(cmd, capture_output=True, text=True, check=False)
             self.assertEqual(result.returncode, 2)
             self.assertIn("not found on PATH", result.stderr)
+
+    def test_a_clang_format_of_another_llvm_major_is_a_usage_error_not_a_pass(self):
+        # Ubuntu's apt clang-format is LLVM 18; it formats some code differently from
+        # the pinned major, so it must not run (this stand-in would pass every file).
+        with tempfile.TemporaryDirectory() as tmp:
+            self._seed_tree(tmp)
+            write(os.path.join(tmp, "src", "bad.cpp"), "int main() {\n return 0;\n}\n")
+            fake = os.path.join(tmp, "clang-format-18")
+            write(fake, "#!/bin/sh\necho 'Ubuntu clang-format version 18.1.3'\n")
+            os.chmod(fake, os.stat(fake).st_mode | stat.S_IEXEC)
+            cmd = [sys.executable, SCRIPT, "--root", tmp, "--paths", "src", "--clang-format", fake]
+            result = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 2, msg=result.stdout + result.stderr)
+            self.assertIn("pinned to LLVM 23", result.stderr)
+            self.assertNotIn("PASSED", result.stdout)
 
     def test_real_repo_passes(self):
         result = run_script(REPO_ROOT, paths=("include", "src", "tests", "test_harness"))

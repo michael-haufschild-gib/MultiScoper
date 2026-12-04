@@ -183,7 +183,7 @@ if(MULTISCOPER_ENABLE_FORMAT_LINT)
     # know up front that the test will skip if the tool is missing.
     find_program(CLANG_FORMAT_EXECUTABLE clang-format)
     if(NOT CLANG_FORMAT_EXECUTABLE)
-        message(STATUS "clang-format not found on PATH — FormatLint will report FAILED at ctest time. Install: brew install clang-format (macOS) / apt-get install clang-format (Linux)")
+        message(STATUS "clang-format not found on PATH — FormatLint will report FAILED at ctest time. Install LLVM 23's (the pinned major, scripts/clang_tidy_lint.py LLVM_MAJOR): brew install clang-format (macOS) / pip install 'clang-format==23.*'")
     endif()
 endif()
 
