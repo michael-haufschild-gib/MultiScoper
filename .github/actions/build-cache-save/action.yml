@@ -1,8 +1,9 @@
 name: Save build cache
 description: >-
   Saves the caches ./.github/actions/build-cache restored. Run it as the job's
-  last step with `if: ${{ !cancelled() }}`, so a failed build still leaves a
-  warm compiler cache for the run that fixes it.
+  last step under the condition "not cancelled", so a failed build still
+  leaves a warm compiler cache for the run that fixes it. (The runner
+  evaluates expressions even in this description, so none is written here.)
 
 runs:
   using: composite
