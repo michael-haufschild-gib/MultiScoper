@@ -74,7 +74,7 @@ void PerformanceMetricsController::publishFps(double nowMs)
 
     // Show it when it drifts >= 2 (users can't tell 58 vs 58.4), on the first reading after a
     // reset, and whenever the display goes idle or starts drawing again
-    bool const idleChanged = (fps == 0.0f) != (lastFpsDisplayed_ == 0.0f);
+    bool const idleChanged = juce::exactlyEqual(fps, 0.0f) != juce::exactlyEqual(lastFpsDisplayed_, 0.0f);
     if (lastFpsDisplayed_ < 0.0f || idleChanged || std::abs(fps - lastFpsDisplayed_) >= 2.0f)
     {
         statusBar_.setFps(fps);

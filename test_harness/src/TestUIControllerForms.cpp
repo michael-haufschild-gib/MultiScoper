@@ -136,7 +136,7 @@ bool TestUIController::adjustSlider(const juce::String& elementId, int direction
         if (auto* multiscoperSlider = dynamic_cast<multiscoper::MultiScoperSlider*>(component))
         {
             double step = multiscoperSlider->getStep();
-            if (step == 0.0)
+            if (juce::exactlyEqual(step, 0.0))
                 step = (multiscoperSlider->getMaximum() - multiscoperSlider->getMinimum()) / 100.0;
             multiscoperSlider->setValue(multiscoperSlider->getValue() + step * direction);
             return true;
@@ -144,7 +144,7 @@ bool TestUIController::adjustSlider(const juce::String& elementId, int direction
         if (auto* slider = dynamic_cast<juce::Slider*>(component))
         {
             double interval = slider->getInterval();
-            if (interval == 0.0)
+            if (juce::exactlyEqual(interval, 0.0))
                 interval = (slider->getMaximum() - slider->getMinimum()) / 100.0;
             slider->setValue(slider->getValue() + interval * direction, juce::sendNotification);
             return true;

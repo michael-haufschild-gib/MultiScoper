@@ -152,8 +152,9 @@ void PaneBody::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWh
     // Sideways scrolling moves through time; plain vertical scrolling still reaches the
     // editor's viewport. Positive deltas move the view left, into the past, as a
     // juce::Viewport scrolls its content.
-    float const sideways = wheel.deltaX != 0.0f ? wheel.deltaX : (event.mods.isShiftDown() ? wheel.deltaY : 0.0f);
-    if (sideways == 0.0f || !waveformStack_ || waveformStack_->getOscillatorCount() == 0)
+    float const sideways =
+        !juce::exactlyEqual(wheel.deltaX, 0.0f) ? wheel.deltaX : (event.mods.isShiftDown() ? wheel.deltaY : 0.0f);
+    if (juce::exactlyEqual(sideways, 0.0f) || !waveformStack_ || waveformStack_->getOscillatorCount() == 0)
     {
         juce::Component::mouseWheelMove(event, wheel);
         return;

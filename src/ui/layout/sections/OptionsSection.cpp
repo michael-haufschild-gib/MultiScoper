@@ -50,7 +50,8 @@ void OptionsSection::setupGainControls()
         // Signed so a boost reads differently from a cut at a glance. The sign follows the shown
         // (rounded) value: the 0.1 dB steps land a hair off zero, which must still read "0.0 dB".
         double const shown = std::round(db * 10.0) / 10.0;
-        return juce::String(shown > 0.0 ? "+" : "") + juce::String(shown == 0.0 ? 0.0 : shown, 1) + " dB";
+        return juce::String(shown > 0.0 ? "+" : "") + juce::String(juce::exactlyEqual(shown, 0.0) ? 0.0 : shown, 1) +
+               " dB";
     });
     gainSlider_->onValueChanged = [this](double value) {
         currentGainDb_ = static_cast<float>(value);

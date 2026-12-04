@@ -18,7 +18,7 @@ namespace
 float crossingFraction(float a, float b, float level)
 {
     const float delta = b - a;
-    if (delta == 0.0f)
+    if (juce::exactlyEqual(delta, 0.0f))
         return 0.0f;
     return std::clamp((level - a) / delta, 0.0f, 1.0f);
 }
