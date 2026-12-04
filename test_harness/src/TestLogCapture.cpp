@@ -22,7 +22,7 @@ void TestLogCapture::logMessage(const juce::String& message)
     entry.message = message.toStdString();
 
     // Also print to stderr for debugging
-    fprintf(stderr, "[%lld] %s\n", entry.timestampMs, entry.message.c_str());
+    fprintf(stderr, "[%lld] %s\n", static_cast<long long>(entry.timestampMs), entry.message.c_str());
 
     // juce::logAssertion's wording; JUCE_LOG_ASSERTIONS routes it here
     const bool isAssertion = message.startsWith("JUCE Assertion failure in ");

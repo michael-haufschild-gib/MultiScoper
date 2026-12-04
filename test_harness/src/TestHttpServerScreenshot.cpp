@@ -72,9 +72,12 @@ void TestHttpServer::resolveScreenshotTarget(ScreenshotTarget& target)
     // A native capture spans the whole window frame (title bar included); a
     // snapshot spans the top-level component at scale 1.
     target.windowId = target.wantSnapshot ? 0 : screenshot::nativeWindowId(window);
-    juce::BorderSize<int> frame;
+    juce::BorderSize<int> frame; // None while the window manager has not reported it (Linux, briefly)
     if (auto const* peer = window->getPeer(); peer != nullptr && target.windowId != 0)
-        frame = peer->getFrameSize();
+    {
+        if (auto const size = peer->getFrameSizeIfPresent())
+            frame = *size;
+    }
     if (target.probe)
         target.probeInImage = window->getLocalArea(editor, *target.probe).translated(frame.getLeft(), frame.getTop());
     target.imageWidthPoints = window->getWidth() + frame.getLeftAndRight();
