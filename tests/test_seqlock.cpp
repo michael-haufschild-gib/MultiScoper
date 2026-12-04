@@ -319,8 +319,22 @@ TEST(SeqLockTest, ReaderSeesLatestAfterWriterStops)
 
 TEST(SeqLockTest, CaptureFrameMetadataConcurrentConsistency)
 {
-    // Torn reads on the real production metadata struct
+    // Torn reads on the real production metadata struct: every field of write i derives from i, so
+    // a snapshot that mixes two writes breaks one of the relations the reader checks.
+    auto const metadataFor = [](int i) {
+        CaptureFrameMetadata m;
+        m.sampleRate = 1000.0 * i;
+        m.numChannels = 2;
+        m.timestamp = static_cast<int64_t>(i) * 100;
+        m.numSamples = i;
+        m.isPlaying = (i % 2 == 0);
+        m.bpm = static_cast<double>(i);
+        return m;
+    };
+    // The lock starts out holding write 0, not CaptureFrameMetadata's defaults (120 BPM at 44.1 kHz),
+    // which match no write: a reader that runs before the writer's first write would count them as torn.
     SeqLock<CaptureFrameMetadata> lock;
+    lock.write(metadataFor(0));
     std::atomic<bool> running{true};
     std::atomic<int> wc{0};
     std::atomic<int> rc{0};
@@ -329,14 +343,7 @@ TEST(SeqLockTest, CaptureFrameMetadataConcurrentConsistency)
     std::thread writer([&] {
         for (int i = 1; running.load(std::memory_order_relaxed); ++i)
         {
-            CaptureFrameMetadata m;
-            m.sampleRate = 1000.0 * i;
-            m.numChannels = 2;
-            m.timestamp = static_cast<int64_t>(i) * 100;
-            m.numSamples = i;
-            m.isPlaying = (i % 2 == 0);
-            m.bpm = static_cast<double>(i);
-            lock.write(m);
+            lock.write(metadataFor(i));
             wc.fetch_add(1, std::memory_order_relaxed);
         }
     });
@@ -344,15 +351,11 @@ TEST(SeqLockTest, CaptureFrameMetadataConcurrentConsistency)
         while (running.load(std::memory_order_relaxed))
         {
             auto const s = lock.readBlocking();
-            if (s.bpm >= 1.0)
-            {
-                bool const ok = std::abs(s.sampleRate - 1000.0 * s.bpm) < 0.01 &&
-                                s.timestamp == static_cast<int64_t>(s.bpm) * 100 &&
-                                s.numSamples == static_cast<int>(s.bpm) &&
-                                s.isPlaying == (static_cast<int>(s.bpm) % 2 == 0);
-                if (!ok)
-                    bad.fetch_add(1, std::memory_order_relaxed);
-            }
+            bool const ok =
+                std::abs(s.sampleRate - 1000.0 * s.bpm) < 0.01 && s.timestamp == static_cast<int64_t>(s.bpm) * 100 &&
+                s.numSamples == static_cast<int>(s.bpm) && s.isPlaying == (static_cast<int>(s.bpm) % 2 == 0);
+            if (!ok)
+                bad.fetch_add(1, std::memory_order_relaxed);
             rc.fetch_add(1, std::memory_order_relaxed);
         }
     });
