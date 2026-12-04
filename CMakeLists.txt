@@ -364,7 +364,8 @@ target_compile_definitions(MultiScoper
 )
 
 # Strict warnings — applied via interface library so only project targets link it.
-# JUCE and other deps are not affected. JUCE headers use SYSTEM includes.
+# JUCE's module sources compile inside the targets that link a module, so they get
+# these flags too; the end of this file makes their warnings non-fatal.
 add_library(MultiScoperStrictWarnings INTERFACE)
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     target_compile_options(MultiScoperStrictWarnings INTERFACE -Wall -Wextra -Wpedantic -Werror)
@@ -670,3 +671,25 @@ option(MULTISCOPER_BUILD_BENCHMARKS "Build Google Benchmark microbenchmarks" OFF
 if(MULTISCOPER_BUILD_BENCHMARKS)
     add_subdirectory(benchmarks)
 endif()
+
+# JUCE module sources: warnings shown, never fatal. Linking a JUCE module compiles
+# its sources inside the linking target, under that target's MultiScoperStrictWarnings
+# -Werror; but their warnings are JUCE's to fix (GCC 13 reports -Wdangling-reference
+# in juce_LookAndFeel_V2.cpp), so -Werror stays with the project's own code.
+file(GLOB MULTISCOPER_JUCE_MODULE_SOURCES
+    "${JUCE_SOURCE_DIR}/modules/*/*.c"
+    "${JUCE_SOURCE_DIR}/modules/*/*.cpp"
+    "${JUCE_SOURCE_DIR}/modules/*/*.mm"
+)
+set(MULTISCOPER_JUCE_CONSUMERS MultiScoper)
+foreach(consumer MultiScoperTests MultiScoperTestHarness MultiScoperBenchmarks fuzz_multiscoper_state_fromxml)
+    if(TARGET ${consumer})
+        list(APPEND MULTISCOPER_JUCE_CONSUMERS ${consumer})
+    endif()
+endforeach()
+# TARGET_DIRECTORY: each consumer's directory scope (fuzz, benchmarks and the
+# harness are subdirectories).
+set_source_files_properties(${MULTISCOPER_JUCE_MODULE_SOURCES}
+    TARGET_DIRECTORY ${MULTISCOPER_JUCE_CONSUMERS}
+    PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/WX-,-Wno-error>"
+)

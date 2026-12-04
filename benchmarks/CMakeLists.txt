@@ -94,6 +94,13 @@ target_link_libraries(MultiScoperBenchmarks PRIVATE
     MultiScoperWarningSuppressions
 )
 
+# As in every other target: no web browser or curl (juce_audio_processors pulls in
+# juce_gui_extra, whose browser needs GTK and WebKit on Linux).
+target_compile_definitions(MultiScoperBenchmarks PRIVATE
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+)
+
 # Force release-like optimization regardless of parent CMAKE_BUILD_TYPE. Keep
 # -g for symbol quality in perf/Instruments captures. On MSVC, /O2 is the
 # equivalent optimization level.
