@@ -136,7 +136,7 @@ std::vector<Oscillator> MultiScoperState::getOscillators() const
     auto const oscillatorsNode = getOscillatorsNode();
     for (int i = 0; i < oscillatorsNode.getNumChildren(); ++i)
     {
-        auto child = oscillatorsNode.getChild(i);
+        auto const child = oscillatorsNode.getChild(i);
         if (child.hasType(StateIds::Oscillator))
         {
             result.emplace_back(child);

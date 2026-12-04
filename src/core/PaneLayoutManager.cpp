@@ -341,7 +341,7 @@ void PaneLayoutManager::fromValueTree(const juce::ValueTree& state)
 
     for (int i = 0; i < state.getNumChildren(); ++i)
     {
-        auto child = state.getChild(i);
+        auto const child = state.getChild(i);
         if (child.hasType(PaneIds::Pane))
         {
             panes_.emplace_back(child);
