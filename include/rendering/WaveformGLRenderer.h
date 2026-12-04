@@ -79,6 +79,10 @@ public:
     WaveformGLRenderer();
     ~WaveformGLRenderer() override;
 
+    /// Oldest GL API the render engine runs on: its shaders are GLSL 3.30, and it draws through
+    /// vertex arrays and framebuffers. On an older context it stays down (see getStatus()).
+    static inline const juce::OpenGLVersion MIN_GL_VERSION{3, 3};
+
     // juce::OpenGLRenderer interface
     void newOpenGLContextCreated() override;
     void renderOpenGL() override;

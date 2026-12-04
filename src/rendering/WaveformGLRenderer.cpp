@@ -108,20 +108,30 @@ void WaveformGLRenderer::newOpenGLContextCreated()
     DBG("WaveformGLRenderer: OpenGL context created");
     cleanupPerformed_.store(false, std::memory_order_release);
 
-    if constexpr (DEBUG_RENDER_MODE)
+    // The context the driver created decides what may run. Below MIN_GL_VERSION (Microsoft's
+    // software OpenGL 1.1 in a VM or a Remote Desktop session, say) JUCE leaves the newer entry
+    // points null, and the first shader compile would call through one. The engine then stays
+    // down: getStatus() reports a context without an engine, and the editor switches to
+    // software rendering.
+    const auto version = context_ != nullptr ? context_->getVersion() : juce::OpenGLVersion{};
+    glMajor_.store(version.major);
+    glMinor_.store(version.minor);
+    coreProfile_.store(context_ != nullptr && context_->getProfile() == juce::OpenGLContext::Profile::core);
+
+    if (version >= MIN_GL_VERSION)
     {
-        GL_LOG("DEBUG_RENDER_MODE enabled, compiling debug shader");
-        compileDebugShader();
+        if constexpr (DEBUG_RENDER_MODE)
+        {
+            GL_LOG("DEBUG_RENDER_MODE enabled, compiling debug shader");
+            compileDebugShader();
+        }
+
+        initializeRenderEngine();
     }
-
-    initializeRenderEngine();
-
-    if (context_ != nullptr)
+    else
     {
-        const auto version = context_->getVersion();
-        glMajor_.store(version.major);
-        glMinor_.store(version.minor);
-        coreProfile_.store(context_->getProfile() == juce::OpenGLContext::Profile::core);
+        GL_LOG("OpenGL " << version.major << "." << version.minor << " is older than " << MIN_GL_VERSION.major << "."
+                         << MIN_GL_VERSION.minor << "; the render engine stays down");
     }
 
     // Initialize frame timing

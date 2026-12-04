@@ -53,7 +53,7 @@ void OpenGLLifecycleManager::configureContext(juce::OpenGLContext& context)
     // Shaders are GLSL 3.30 core. JUCE 9 requests version and profile separately and
     // defaults desktop contexts to the compatibility profile, which macOS serves as a
     // legacy 2.1 context that cannot compile them. Core 3.3 maps to macOS's 4.1 core.
-    context.setPreferredVersion(MIN_GL_VERSION);
+    context.setPreferredVersion(WaveformGLRenderer::MIN_GL_VERSION);
     context.setPreferredProfile(juce::OpenGLContext::Profile::core);
 #else
     juce::ignoreUnused(context);

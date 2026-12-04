@@ -26,9 +26,6 @@ public:
     void setGpuRenderingEnabled(bool enabled);
     bool isGpuRenderingEnabled() const { return gpuRenderingEnabled_; }
 
-    /// Oldest GL API the waveform shaders compile on (GLSL 3.30 core).
-    static inline const juce::OpenGLVersion MIN_GL_VERSION{3, 3};
-
     /// Pixel format, repaint policy and the core-profile version request applied
     /// before the context is attached.
     static void configureContext(juce::OpenGLContext& context);
