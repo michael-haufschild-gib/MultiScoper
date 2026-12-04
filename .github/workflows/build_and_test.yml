@@ -218,9 +218,9 @@ jobs:
       - name: Configure CMake
         run: cmake --preset ${{ matrix.cmake_preset }}
 
-      # Build using presets
+      # Build using presets. -k 0: report every compile error in one run, not the first.
       - name: Build
-        run: cmake --build --preset ${{ matrix.cmake_preset }}
+        run: cmake --build --preset ${{ matrix.cmake_preset }} -- -k 0
 
       # Run clang-tidy static analysis (macOS only — requires compile_commands.json from CMake).
       # Delegates to scripts/clang_tidy_lint.py so CI and local ctest
@@ -256,7 +256,7 @@ jobs:
       - name: Build E2E Test Harness
         run: |
           cmake --preset ${{ matrix.cmake_preset }} -DMULTISCOPER_BUILD_TEST_HARNESS=ON
-          cmake --build --preset ${{ matrix.cmake_preset }} --target MultiScoperTestHarness
+          cmake --build --preset ${{ matrix.cmake_preset }} --target MultiScoperTestHarness -- -k 0
 
       # Download pluginval (skip if cached)
       - name: Download pluginval
@@ -371,7 +371,7 @@ jobs:
             -DCMAKE_CXX_COMPILER=clang++
 
       - name: Build
-        run: cmake --build --preset coverage
+        run: cmake --build --preset coverage -- -k 0
 
       - name: Run Tests
         run: |
@@ -475,7 +475,7 @@ jobs:
             -DMULTISCOPER_BUILD_TESTS=ON
 
       - name: Build with RTSan
-        run: cmake --build build --target MultiScoperTests --parallel
+        run: cmake --build build --target MultiScoperTests --parallel -- -k 0
 
       # The lint tests run in the lint job, with pinned tools.
       - name: Run unit tests with RTSan

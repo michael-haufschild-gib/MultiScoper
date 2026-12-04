@@ -82,7 +82,7 @@ jobs:
             -DMULTISCOPER_COPY_PLUGIN_AFTER_BUILD=OFF
 
       - name: Build MultiScoperBenchmarks
-        run: cmake --build build/bench --target MultiScoperBenchmarks --parallel
+        run: cmake --build build/bench --target MultiScoperBenchmarks --parallel -- -k 0
 
       # See docs/decisions/012-benchmarks-no-regression-gate.md for the full
       # rationale. Regression comparison is now wired via scripts/bench_compare.py

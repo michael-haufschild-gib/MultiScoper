@@ -75,13 +75,13 @@ jobs:
             -DMULTISCOPER_COPY_PLUGIN_AFTER_BUILD=OFF
 
       - name: Build fuzz_multiscoper_state_fromxml
-        run: cmake --build build/fuzz --target fuzz_multiscoper_state_fromxml --parallel
+        run: cmake --build build/fuzz --target fuzz_multiscoper_state_fromxml --parallel -- -k 0
 
       - name: Build fuzz_multiscoper_state_roundtrip
-        run: cmake --build build/fuzz --target fuzz_multiscoper_state_roundtrip --parallel
+        run: cmake --build build/fuzz --target fuzz_multiscoper_state_roundtrip --parallel -- -k 0
 
       - name: Build fuzz_plugin_test_server_state
-        run: cmake --build build/fuzz --target fuzz_plugin_test_server_state --parallel
+        run: cmake --build build/fuzz --target fuzz_plugin_test_server_state --parallel -- -k 0
 
       - name: Run fuzz_multiscoper_state_fromxml (5 min)
         working-directory: build/fuzz
